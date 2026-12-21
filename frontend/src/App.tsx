@@ -97,6 +97,7 @@ export default function App() {
   const [introPlaying, setIntroPlaying] = useState(false);
   const [introNonce, setIntroNonce] = useState(0);
   const [search, setSearch] = useState('');
+  const [libraryTab, setLibraryTab] = useState<'all' | 'recent'>('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
@@ -243,11 +244,29 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
+  const effectiveTheme: UITheme = settings.theme;
+  const activeTheme = getThemeDefinition(effectiveTheme);
+  const isConsoleRibbon = activeTheme.layout === 'ps5' || activeTheme.layout === 'ps4';
+
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return games;
-    return games.filter((g) => g.title.toLowerCase().includes(q));
-  }, [games, search]);
+    const base = q ? games.filter((g) => g.title.toLowerCase().includes(q)) : games;
+    if (!isConsoleRibbon && libraryTab === 'recent') {
+      return [...base]
+        .filter((g) => Boolean(g.lastPlayedAt) || runningIds.has(g.id))
+        .sort((a, b) => {
+          const aRun = runningIds.has(a.id) ? 1 : 0;
+          const bRun = runningIds.has(b.id) ? 1 : 0;
+          if (aRun !== bRun) return bRun - aRun;
+          return (b.lastPlayedAt || '').localeCompare(a.lastPlayedAt || '');
+        });
+    }
+    return base;
+  }, [games, search, isConsoleRibbon, libraryTab, runningIds]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [libraryTab]);
 
   useEffect(() => {
     if (selectedIndex >= filteredGames.length) {
@@ -432,10 +451,6 @@ export default function App() {
     [runningIds, showToast]
   );
 
-  const effectiveTheme: UITheme =
-    isFullscreen && settings.theme === 'pixelnite' ? 'ps5' : settings.theme;
-  const activeTheme = getThemeDefinition(effectiveTheme);
-  const isConsoleRibbon = activeTheme.layout === 'ps5' || activeTheme.layout === 'ps4';
   const hasIntroVideo = Boolean(settings.introVideoPath);
   const needsVigemInstall = Boolean(bridge && !bridge.vigemInstalled);
   const homeActionIds = useMemo(() => {
@@ -897,7 +912,7 @@ export default function App() {
 
       <main className="library-area">
         <div className="library-inner">
-          {filteredGames.length === 0 ? (
+          {games.length === 0 ? (
             <div className="empty-state">
               <div className="empty-icon">🕹️</div>
               <h2>Sua biblioteca está vazia</h2>
@@ -1167,11 +1182,48 @@ export default function App() {
 
               <section className="shelf-section">
                 <div className="shelf-header">
-                  <h3>Sua Biblioteca</h3>
+                  <div className="shelf-tabs" role="tablist" aria-label="Filtro da biblioteca">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={libraryTab === 'all'}
+                      className={`shelf-tab ${libraryTab === 'all' ? 'active' : ''}`}
+                      onClick={() => setLibraryTab('all')}
+                    >
+                      Biblioteca
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={libraryTab === 'recent'}
+                      className={`shelf-tab ${libraryTab === 'recent' ? 'active' : ''}`}
+                      onClick={() => setLibraryTab('recent')}
+                    >
+                      Últimos jogados
+                    </button>
+                  </div>
                   <span>{filteredGames.length} jogo(s)</span>
                 </div>
 
-                <div className="game-grid">
+                {filteredGames.length === 0 ? (
+                  <div className="recent-empty">
+                    <p>
+                      {libraryTab === 'recent'
+                        ? 'Nenhum jogo recente ainda. Abra um jogo para aparecer aqui.'
+                        : 'Nenhum jogo encontrado para esta busca.'}
+                    </p>
+                    {libraryTab === 'recent' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setLibraryTab('all')}
+                      >
+                        Ver biblioteca completa
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="game-grid">
                   {filteredGames.map((game, idx) => {
                     const isSelected = idx === selectedIndex;
                     const isRunning = runningIds.has(game.id);
@@ -1222,7 +1274,8 @@ export default function App() {
                       </article>
                     );
                   })}
-                </div>
+                  </div>
+                )}
               </section>
             </>
           )}

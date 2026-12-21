@@ -360,14 +360,56 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
-.shelf-header h3 {
-  margin: 0;
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
+.shelf-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.shelf-tab {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.shelf-tab:hover {
+  color: var(--text);
+}
+
+.shelf-tab.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.recent-empty {
+  padding: 36px 24px;
+  border-radius: 14px;
+  border: 1px dashed var(--border);
+  background: rgba(21, 26, 37, 0.45);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.recent-empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .shelf-header span {
