@@ -2,6 +2,15 @@ using System.Runtime.InteropServices;
 
 namespace Pixelnite.InputBridge;
 
+public readonly struct XInputNavState
+{
+    public string? Direction { get; init; }
+    public bool Confirm { get; init; }
+    public bool Back { get; init; }
+    public bool Edit { get; init; }
+    public bool Home { get; init; }
+}
+
 public sealed class XInputMonitor
 {
     private const uint ERROR_SUCCESS = 0;
@@ -17,7 +26,16 @@ public sealed class XInputMonitor
     private const byte BATTERY_LEVEL_MEDIUM = 0x02;
     private const byte BATTERY_LEVEL_FULL = 0x03;
 
+    private const ushort XINPUT_GAMEPAD_DPAD_UP = 0x0001;
+    private const ushort XINPUT_GAMEPAD_DPAD_DOWN = 0x0002;
+    private const ushort XINPUT_GAMEPAD_DPAD_LEFT = 0x0004;
+    private const ushort XINPUT_GAMEPAD_DPAD_RIGHT = 0x0008;
     private const ushort XINPUT_GAMEPAD_GUIDE = 0x0400;
+    private const ushort XINPUT_GAMEPAD_A = 0x1000;
+    private const ushort XINPUT_GAMEPAD_B = 0x2000;
+    private const ushort XINPUT_GAMEPAD_X = 0x4000;
+
+    private const short STICK_THRESHOLD = 18000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct XINPUT_BATTERY_INFORMATION
@@ -115,6 +133,46 @@ public sealed class XInputMonitor
         }
 
         return result;
+    }
+
+    public XInputNavState PollNavState()
+    {
+        string? dir = null;
+        bool confirm = false;
+        bool back = false;
+        bool edit = false;
+        bool home = false;
+
+        for (uint i = 0; i < 4; i++)
+        {
+            if (!TryGetState(i, out var state))
+                continue;
+
+            var g = state.Gamepad;
+            ushort b = g.wButtons;
+
+            if (dir is null)
+            {
+                if ((b & XINPUT_GAMEPAD_DPAD_UP) != 0 || g.sThumbLY > STICK_THRESHOLD) dir = "up";
+                else if ((b & XINPUT_GAMEPAD_DPAD_DOWN) != 0 || g.sThumbLY < -STICK_THRESHOLD) dir = "down";
+                else if ((b & XINPUT_GAMEPAD_DPAD_LEFT) != 0 || g.sThumbLX < -STICK_THRESHOLD) dir = "left";
+                else if ((b & XINPUT_GAMEPAD_DPAD_RIGHT) != 0 || g.sThumbLX > STICK_THRESHOLD) dir = "right";
+            }
+
+            if ((b & XINPUT_GAMEPAD_A) != 0) confirm = true;
+            if ((b & XINPUT_GAMEPAD_B) != 0) back = true;
+            if ((b & XINPUT_GAMEPAD_X) != 0) edit = true;
+            if ((b & XINPUT_GAMEPAD_GUIDE) != 0) home = true;
+        }
+
+        return new XInputNavState
+        {
+            Direction = dir,
+            Confirm = confirm,
+            Back = back,
+            Edit = edit,
+            Home = home,
+        };
     }
 
     public bool PollGuideButtonPressed()

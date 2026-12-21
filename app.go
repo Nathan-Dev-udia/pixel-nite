@@ -47,6 +47,11 @@ func NewApp() *App {
 				runtime.EventsEmit(app.ctx, "controller:home", source)
 			}
 		},
+		func(action string) {
+			if app.ctx != nil {
+				runtime.EventsEmit(app.ctx, "controller:nav", action)
+			}
+		},
 	)
 	app.launcher = launcher.NewManager(store, app.bridge, func(evt launcher.StateEvent) {
 		if app.ctx != nil {

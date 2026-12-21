@@ -49,6 +49,8 @@ export default function App() {
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [toast, setToast] = useState<string>('');
   const lastHomeToggleRef = useRef(0);
+  const navHandlerRef = useRef<(action: string) => void>(() => {});
+  const sidecarAvailable = Boolean(bridge?.sidecarAvailable);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -112,11 +114,17 @@ export default function App() {
       toggleHomeMenu();
     });
 
+    EventsOn('controller:nav', (action: string) => {
+      if (!document.hasFocus()) return;
+      navHandlerRef.current(action);
+    });
+
     return () => {
       EventsOff('game:state');
       EventsOff('bridge:status');
       EventsOff('controller:telemetry');
       EventsOff('controller:home');
+      EventsOff('controller:nav');
     };
   }, [loadInitialData, showToast, toggleHomeMenu]);
 
@@ -212,31 +220,77 @@ export default function App() {
     [filteredGames.length, homeActionCount, homeMenuOpen, modalOpen]
   );
 
-  const controllers = useGamepad({
-    onNavigate: navigateGrid,
-    onConfirm: () => {
-      if (homeMenuOpen) {
-        triggerHomeAction(homeFocusedIndex);
+  const handleNavAction = useCallback(
+    (action: string) => {
+      if (action === 'home') {
+        toggleHomeMenu();
         return;
       }
-      if (!modalOpen && selectedGame) {
-        handleLaunchOrStop(selectedGame);
+      if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
+        navigateGrid(action);
+        return;
       }
+      if (action === 'confirm') {
+        if (homeMenuOpen) {
+          triggerHomeAction(homeFocusedIndex);
+          return;
+        }
+        if (!modalOpen && selectedGame) {
+          handleLaunchOrStop(selectedGame);
+        }
+        return;
+      }
+      if (action === 'back') {
+        if (homeMenuOpen) {
+          setHomeMenuOpen(false);
+          return;
+        }
+        if (modalOpen) setModalOpen(false);
+        return;
+      }
+      if (action === 'edit') {
+        if (!homeMenuOpen && !modalOpen && selectedGame) {
+          setEditingGame(selectedGame);
+          setModalOpen(true);
+        }
+      }
+    },
+    [
+      homeFocusedIndex,
+      homeMenuOpen,
+      modalOpen,
+      selectedGame,
+      handleLaunchOrStop,
+      navigateGrid,
+      toggleHomeMenu,
+      triggerHomeAction,
+    ]
+  );
+
+  useEffect(() => {
+    navHandlerRef.current = handleNavAction;
+  }, [handleNavAction]);
+
+  const controllers = useGamepad({
+    onNavigate: (dir) => {
+      if (!sidecarAvailable) navigateGrid(dir);
+    },
+    onConfirm: () => {
+      if (sidecarAvailable) return;
+      handleNavAction('confirm');
     },
     onBack: () => {
-      if (homeMenuOpen) {
-        setHomeMenuOpen(false);
-        return;
-      }
-      if (modalOpen) setModalOpen(false);
+      if (sidecarAvailable) return;
+      handleNavAction('back');
     },
     onEdit: () => {
-      if (!homeMenuOpen && !modalOpen && selectedGame) {
-        setEditingGame(selectedGame);
-        setModalOpen(true);
-      }
+      if (sidecarAvailable) return;
+      handleNavAction('edit');
     },
-    onHome: toggleHomeMenu,
+    onHome: () => {
+      if (sidecarAvailable) return;
+      toggleHomeMenu();
+    },
   });
 
   useEffect(() => {

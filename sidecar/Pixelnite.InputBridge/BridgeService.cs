@@ -29,6 +29,8 @@ public sealed class BridgeService : IDisposable
 
     private readonly Action<object> _emit;
     private readonly XInputMonitor _xinput = new();
+    private readonly NavTracker _ds4Nav = new();
+    private readonly NavTracker _xinputNav = new();
     private readonly object _gate = new();
     private readonly object _ds4StateGate = new();
 
@@ -199,7 +201,24 @@ public sealed class BridgeService : IDisposable
         {
             try
             {
-                if (_xinput.PollGuideButtonPressed())
+                if (!_emulationActive)
+                {
+                    var nav = _xinput.PollNavState();
+                    _xinputNav.Update(
+                        nav.Direction,
+                        nav.Confirm,
+                        nav.Back,
+                        nav.Edit,
+                        nav.Home,
+                        action => _emit(new
+                        {
+                            type = "nav",
+                            action,
+                            source = "xinput"
+                        })
+                    );
+                }
+                else if (_xinput.PollGuideButtonPressed())
                 {
                     _emit(new
                     {
@@ -268,6 +287,7 @@ public sealed class BridgeService : IDisposable
             {
                 UpdateDs4Telemetry(null);
                 _prevDs4PsPressed = false;
+                _ds4Nav.Reset();
                 try
                 {
                     await Task.Delay(1500, token);
@@ -303,7 +323,21 @@ public sealed class BridgeService : IDisposable
                     if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
                         continue;
 
-                    HandleDs4StateTelemetryAndHome(name, state);
+                    HandleDs4StateTelemetryOnly(name, state);
+                    string? ds4Dir = ResolveDs4Direction(state);
+                    _ds4Nav.Update(
+                        ds4Dir,
+                        state.Cross,
+                        state.Circle,
+                        state.Square,
+                        state.Ps,
+                        action => _emit(new
+                        {
+                            type = "nav",
+                            action,
+                            source = "ds4"
+                        })
+                    );
                 }
             }
             catch (OperationCanceledException)
@@ -315,6 +349,7 @@ public sealed class BridgeService : IDisposable
                 // Device disconnected or busy; wait and retry
                 UpdateDs4Telemetry(null);
                 _prevDs4PsPressed = false;
+                _ds4Nav.Reset();
                 try
                 {
                     await Task.Delay(1000, token);
@@ -468,6 +503,40 @@ public sealed class BridgeService : IDisposable
         ));
     }
 
+    private void HandleDs4StateTelemetryOnly(string name, Ds4State state)
+    {
+        _prevDs4PsPressed = state.Ps;
+
+        string label = state.BatteryPercent >= 0
+            ? (state.IsCharging ? $"{state.BatteryPercent}% (Carregando)" : $"{state.BatteryPercent}%")
+            : "Desconhecida";
+
+        UpdateDs4Telemetry(new ControllerTelemetry(
+            Name: name,
+            Kind: "ds4",
+            BatteryPercent: state.BatteryPercent,
+            BatteryLabel: label,
+            IsCharging: state.IsCharging,
+            IsWired: state.IsCharging
+        ));
+    }
+
+    private static string? ResolveDs4Direction(Ds4State s)
+    {
+        if (s.DPad is 0) return "up";
+        if (s.DPad is 2) return "right";
+        if (s.DPad is 4) return "down";
+        if (s.DPad is 6) return "left";
+        if (s.DPad is 1 or 7) return "up";
+        if (s.DPad is 3 or 5) return "down";
+
+        if (s.LeftY < 64) return "up";
+        if (s.LeftY > 192) return "down";
+        if (s.LeftX < 64) return "left";
+        if (s.LeftX > 192) return "right";
+        return null;
+    }
+
     private void UpdateDs4Telemetry(ControllerTelemetry? telemetry)
     {
         lock (_ds4StateGate)
@@ -526,6 +595,10 @@ public sealed class BridgeService : IDisposable
         catch
         {
             // Fallback below
+        }
+        if (KnownDs4VendorIds.Contains(device.VendorID) && KnownDs4ProductIds.Contains(device.ProductID))
+        {
+            return "DualShock 4";
         }
         return $"HID {device.VendorID:X4}:{device.ProductID:X4}";
     }

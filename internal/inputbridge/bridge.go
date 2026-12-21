@@ -23,6 +23,7 @@ type ControllerTelemetry struct {
 
 type sidecarEvent struct {
 	Type        string                `json:"type"`
+	Action      string                `json:"action"`
 	GameID      string                `json:"gameId"`
 	Controller  string                `json:"controller"`
 	Source      string                `json:"source"`
@@ -57,15 +58,17 @@ type Manager struct {
 	onStatusFunc    func(Status)
 	onTelemetryFunc func([]ControllerTelemetry)
 	onHomeFunc      func(string)
+	onNavFunc       func(string)
 }
 
 // NewManager creates a bridge manager and probes the local system.
-func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(string)) *Manager {
+func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(string), onNav func(string)) *Manager {
 	m := &Manager{
 		controllers:     []ControllerTelemetry{},
 		onStatusFunc:    onStatus,
 		onTelemetryFunc: onTelemetry,
 		onHomeFunc:      onHome,
+		onNavFunc:       onNav,
 	}
 	m.Refresh()
 	return m
@@ -289,6 +292,16 @@ func (m *Manager) readSidecarOutput(stdout io.ReadCloser) {
 			m.mu.Unlock()
 			if cb != nil {
 				cb(evt.Source)
+			}
+			continue
+		}
+
+		if evt.Type == "nav" && evt.Action != "" {
+			m.mu.Lock()
+			cb := m.onNavFunc
+			m.mu.Unlock()
+			if cb != nil {
+				cb(evt.Action)
 			}
 			continue
 		}
