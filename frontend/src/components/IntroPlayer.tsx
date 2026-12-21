@@ -1,0 +1,125 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { IntroVideoFit } from '../types';
+
+interface IntroPlayerProps {
+  isOpen: boolean;
+  fit: IntroVideoFit;
+  nonce: number;
+  onFinish: () => void;
+  onError?: (msg: string) => void;
+}
+
+export const IntroPlayer: React.FC<IntroPlayerProps> = ({
+  isOpen,
+  fit,
+  nonce,
+  onFinish,
+  onError,
+}) => {
+  const [closing, setClosing] = useState(false);
+  const fgRef = useRef<HTMLVideoElement | null>(null);
+  const bgRef = useRef<HTMLVideoElement | null>(null);
+  const finishedRef = useRef(false);
+
+  const triggerClose = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setClosing(true);
+    try {
+      fgRef.current?.pause();
+      bgRef.current?.pause();
+    } catch {
+      // Ignore pause errors
+    }
+    window.setTimeout(() => {
+      setClosing(false);
+      onFinish();
+    }, 280);
+  }, [onFinish]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      finishedRef.current = false;
+      setClosing(false);
+      return;
+    }
+    finishedRef.current = false;
+    setClosing(false);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        triggerClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, nonce, triggerClose]);
+
+  const syncBackground = useCallback(() => {
+    const fg = fgRef.current;
+    const bg = bgRef.current;
+    if (!fg || !bg) return;
+    try {
+      if (Math.abs(bg.currentTime - fg.currentTime) > 0.25) {
+        bg.currentTime = fg.currentTime;
+      }
+      bg.play().catch(() => {
+        // Ignore autoplay rejection on muted background clone
+      });
+    } catch {
+      // Ignore seek errors
+    }
+  }, []);
+
+  if (!isOpen) return null;
+
+  const src = `/local-media/intro-video?v=${nonce}`;
+
+  return (
+    <div
+      className={`intro-overlay ${closing ? 'closing' : ''}`}
+      onClick={triggerClose}
+      role="dialog"
+      aria-label="Vídeo de abertura"
+    >
+      {fit === 'ambient' && (
+        <video
+          key={`bg-${nonce}`}
+          ref={bgRef}
+          className="intro-bg-video"
+          src={src}
+          muted
+          playsInline
+          autoPlay
+          loop
+          aria-hidden="true"
+        />
+      )}
+
+      <video
+        key={`fg-${nonce}`}
+        ref={fgRef}
+        className={`intro-fg-video fit-${fit}`}
+        src={src}
+        autoPlay
+        playsInline
+        onPlay={syncBackground}
+        onTimeUpdate={() => {
+          if (fit === 'ambient' && bgRef.current && fgRef.current) {
+            if (Math.abs(bgRef.current.currentTime - fgRef.current.currentTime) > 0.4) {
+              bgRef.current.currentTime = fgRef.current.currentTime;
+            }
+          }
+        }}
+        onEnded={triggerClose}
+        onError={() => {
+          onError?.('Não foi possível reproduzir o vídeo de abertura. Verifique o formato (MP4/WebM).');
+          triggerClose();
+        }}
+      />
+
+      <div className="intro-skip-hint">Pressione A / B / Esc para pular</div>
+    </div>
+  );
+};

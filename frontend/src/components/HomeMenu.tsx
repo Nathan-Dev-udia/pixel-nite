@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { ConnectedController } from '../hooks/useGamepad';
-import { BridgeStatus, ControllerTelemetry, Game } from '../types';
+import { AppSettings, BridgeStatus, ControllerTelemetry, Game, IntroVideoFit } from '../types';
 
 export interface HomeMenuAction {
   id: string;
@@ -17,6 +17,7 @@ interface HomeMenuProps {
   bridge: BridgeStatus | null;
   isFullscreen: boolean;
   activeGame: Game | null;
+  settings: AppSettings;
   focusedIndex: number;
   onFocusChange: (index: number) => void;
   onClose: () => void;
@@ -24,6 +25,10 @@ interface HomeMenuProps {
   onStopActiveGame: () => void;
   onRefreshBridge: () => void;
   onFetchAllMetadata: () => void;
+  onPickIntroVideo: () => void;
+  onCycleIntroFit: () => void;
+  onPreviewIntro: () => void;
+  onClearIntroVideo: () => void;
   fetchingAll?: boolean;
   installingVigem?: boolean;
   onInstallVigem?: () => void;
@@ -32,6 +37,18 @@ interface HomeMenuProps {
 function shortenName(id: string): string {
   const cleaned = id.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
   return cleaned.length > 34 ? `${cleaned.slice(0, 34)}…` : cleaned || 'Controle conectado';
+}
+
+function fileNameFromPath(fullPath: string): string {
+  if (!fullPath) return '';
+  const parts = fullPath.split(/[\\/]/);
+  return parts[parts.length - 1] || fullPath;
+}
+
+export function formatIntroFitLabel(fit: IntroVideoFit): string {
+  if (fit === 'cover') return 'Preencher tela';
+  if (fit === 'contain') return 'Bordas pretas';
+  return 'Ambient Blur';
 }
 
 function batteryColorClass(pct: number, isWired: boolean): string {
@@ -49,6 +66,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   bridge,
   isFullscreen,
   activeGame,
+  settings,
   focusedIndex,
   onFocusChange,
   onClose,
@@ -56,10 +74,16 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onStopActiveGame,
   onRefreshBridge,
   onFetchAllMetadata,
+  onPickIntroVideo,
+  onCycleIntroFit,
+  onPreviewIntro,
+  onClearIntroVideo,
   fetchingAll,
   installingVigem,
   onInstallVigem,
 }) => {
+  const introName = fileNameFromPath(settings.introVideoPath);
+
   const actions: HomeMenuAction[] = [
     {
       id: 'fullscreen',
@@ -84,6 +108,35 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       sublabel: 'Busca metadados e troféus da Steam para jogos sem info',
       onSelect: onFetchAllMetadata,
     },
+    {
+      id: 'pick-intro',
+      label: 'Vídeo de abertura',
+      sublabel: introName ? `Atual: ${introName}` : 'Escolher arquivo .mp4/.webm',
+      onSelect: onPickIntroVideo,
+    },
+    {
+      id: 'cycle-intro-fit',
+      label: `Modo Ultrawide: ${formatIntroFitLabel(settings.introVideoFit)}`,
+      sublabel: 'Alterna entre Ambient Blur, Preencher tela e Bordas pretas',
+      onSelect: onCycleIntroFit,
+    },
+    ...(settings.introVideoPath
+      ? [
+          {
+            id: 'preview-intro',
+            label: 'Testar vídeo de abertura',
+            sublabel: 'Reproduz agora no modo Ultrawide escolhido',
+            onSelect: onPreviewIntro,
+          },
+          {
+            id: 'clear-intro',
+            label: 'Remover vídeo de abertura',
+            sublabel: 'Desativa a abertura ao entrar em tela cheia',
+            danger: true,
+            onSelect: onClearIntroVideo,
+          },
+        ]
+      : []),
     ...(bridge && !bridge.vigemInstalled && onInstallVigem
       ? [
           {

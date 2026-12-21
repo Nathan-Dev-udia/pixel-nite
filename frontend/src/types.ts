@@ -67,3 +67,11 @@ export interface GameStateEvent {
   startedAtUnixMs?: number;
   error?: string;
 }
+
+export type IntroVideoFit = 'ambient' | 'cover' | 'contain';
+
+export interface AppSettings {
+  introVideoPath: string;
+  introVideoFit: IntroVideoFit;
+  playIntroOnFullscreen: boolean;
+}

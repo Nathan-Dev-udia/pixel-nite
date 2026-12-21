@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -12,6 +13,7 @@ import (
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
 	"pixelnite/internal/metadata"
+	"pixelnite/internal/settings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -20,6 +22,7 @@ import (
 type App struct {
 	ctx      context.Context
 	store    *library.Store
+	settings *settings.Store
 	bridge   *inputbridge.Manager
 	launcher *launcher.Manager
 }
@@ -30,8 +33,12 @@ func NewApp() *App {
 	if err != nil {
 		panic(fmt.Sprintf("falha ao inicializar biblioteca: %v", err))
 	}
+	settingsStore, err := settings.NewStore()
+	if err != nil {
+		panic(fmt.Sprintf("falha ao inicializar configurações: %v", err))
+	}
 
-	app := &App{store: store}
+	app := &App{store: store, settings: settingsStore}
 	app.bridge = inputbridge.NewManager(
 		func(st inputbridge.Status) {
 			if app.ctx != nil {
@@ -179,6 +186,41 @@ func (a *App) ToggleFullscreen() bool {
 	}
 	runtime.WindowFullscreen(a.ctx)
 	return true
+}
+
+func (a *App) GetSettings() settings.Settings {
+	return a.settings.Get()
+}
+
+func (a *App) UpdateSettings(next settings.Settings) (settings.Settings, error) {
+	return a.settings.Update(next)
+}
+
+// PickIntroVideo opens a native file dialog to pick a fullscreen intro video.
+func (a *App) PickIntroVideo() (string, error) {
+	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Selecionar vídeo de abertura",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Vídeos (*.mp4;*.webm;*.mov;*.mkv)", Pattern: "*.mp4;*.webm;*.mov;*.mkv"},
+			{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
+		},
+	})
+}
+
+// serveIntroVideo streams the configured local intro video with HTTP Range support.
+func (a *App) serveIntroVideo(w http.ResponseWriter, r *http.Request) {
+	path := a.settings.Get().IntroVideoPath
+	if path == "" {
+		http.NotFound(w, r)
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, path)
 }
 
 // PickExecutable opens a native file dialog to pick a game .exe.

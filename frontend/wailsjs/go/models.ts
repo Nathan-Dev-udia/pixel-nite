@@ -181,3 +181,24 @@ export namespace metadata {
 
 }
 
+export namespace settings {
+	
+	export class Settings {
+	    introVideoPath: string;
+	    introVideoFit: string;
+	    playIntroOnFullscreen: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.introVideoPath = source["introVideoPath"];
+	        this.introVideoFit = source["introVideoFit"];
+	        this.playIntroOnFullscreen = source["playIntroOnFullscreen"];
+	    }
+	}
+
+}
+

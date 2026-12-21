@@ -42,6 +42,10 @@ export function GetRunningSessions() {
   return window['go']['main']['App']['GetRunningSessions']();
 }
 
+export function GetSettings() {
+  return window['go']['main']['App']['GetSettings']();
+}
+
 export function InstallViGEmBus() {
   return window['go']['main']['App']['InstallViGEmBus']();
 }
@@ -62,6 +66,10 @@ export function PickExecutable() {
   return window['go']['main']['App']['PickExecutable']();
 }
 
+export function PickIntroVideo() {
+  return window['go']['main']['App']['PickIntroVideo']();
+}
+
 export function RefreshBridgeStatus() {
   return window['go']['main']['App']['RefreshBridgeStatus']();
 }
@@ -80,4 +88,8 @@ export function ToggleFullscreen() {
 
 export function UpdateGame(arg1, arg2) {
   return window['go']['main']['App']['UpdateGame'](arg1, arg2);
+}
+
+export function UpdateSettings(arg1) {
+  return window['go']['main']['App']['UpdateSettings'](arg1);
 }
