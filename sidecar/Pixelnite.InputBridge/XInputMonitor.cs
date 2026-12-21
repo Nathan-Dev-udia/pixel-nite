@@ -8,6 +8,7 @@ public readonly struct XInputNavState
     public bool Confirm { get; init; }
     public bool Back { get; init; }
     public bool Edit { get; init; }
+    public bool Metadata { get; init; }
     public bool Home { get; init; }
 }
 
@@ -34,6 +35,7 @@ public sealed class XInputMonitor
     private const ushort XINPUT_GAMEPAD_A = 0x1000;
     private const ushort XINPUT_GAMEPAD_B = 0x2000;
     private const ushort XINPUT_GAMEPAD_X = 0x4000;
+    private const ushort XINPUT_GAMEPAD_Y = 0x8000;
 
     private const short STICK_THRESHOLD = 18000;
 
@@ -141,6 +143,7 @@ public sealed class XInputMonitor
         bool confirm = false;
         bool back = false;
         bool edit = false;
+        bool metadata = false;
         bool home = false;
 
         for (uint i = 0; i < 4; i++)
@@ -162,6 +165,7 @@ public sealed class XInputMonitor
             if ((b & XINPUT_GAMEPAD_A) != 0) confirm = true;
             if ((b & XINPUT_GAMEPAD_B) != 0) back = true;
             if ((b & XINPUT_GAMEPAD_X) != 0) edit = true;
+            if ((b & XINPUT_GAMEPAD_Y) != 0) metadata = true;
             if ((b & XINPUT_GAMEPAD_GUIDE) != 0) home = true;
         }
 
@@ -171,6 +175,7 @@ public sealed class XInputMonitor
             Confirm = confirm,
             Back = back,
             Edit = edit,
+            Metadata = metadata,
             Home = home,
         };
     }

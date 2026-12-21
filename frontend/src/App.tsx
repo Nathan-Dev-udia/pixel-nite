@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AddGame,
+  AutoFetchMetadata,
   DeleteGame,
+  FetchAllMetadata,
   GetBridgeStatus,
   GetControllers,
   GetGames,
   GetRunningGameIDs,
+  GetRunningSessions,
   InstallViGEmBus,
   IsFullscreen,
   LaunchGame,
@@ -31,14 +34,29 @@ function formatPlayTime(seconds: number): string {
   return `${h}h ${m}m`;
 }
 
+function formatDurationClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+}
+
 function shortenControllerName(id: string): string {
   const cleaned = id.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
   return cleaned.length > 34 ? `${cleaned.slice(0, 34)}…` : cleaned || 'Controle conectado';
 }
 
+function getGameCover(game: Game): string {
+  return game.coverDataUrl || game.coverUrl || '';
+}
+
 export default function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
+  const [startedAtMap, setStartedAtMap] = useState<Record<string, number>>({});
+  const [nowMs, setNowMs] = useState<number>(Date.now());
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
   const [telemetry, setTelemetry] = useState<ControllerTelemetry[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -49,9 +67,13 @@ export default function App() {
   const [homeFocusedIndex, setHomeFocusedIndex] = useState(0);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [installingVigem, setInstallingVigem] = useState(false);
+  const [fetchingMetaId, setFetchingMetaId] = useState<string>('');
+  const [fetchingAll, setFetchingAll] = useState(false);
   const [toast, setToast] = useState<string>('');
+
   const lastHomeToggleRef = useRef(0);
   const navHandlerRef = useRef<(action: string) => void>(() => {});
+  const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const sidecarAvailable = Boolean(bridge?.sidecarAvailable);
 
   const showToast = useCallback((msg: string) => {
@@ -72,15 +94,17 @@ export default function App() {
   }, []);
 
   const loadInitialData = useCallback(async () => {
-    const [list, running, bridgeStatus, ctrls, fs] = await Promise.all([
+    const [list, running, sessions, bridgeStatus, ctrls, fs] = await Promise.all([
       GetGames(),
       GetRunningGameIDs(),
+      GetRunningSessions(),
       GetBridgeStatus(),
       GetControllers(),
       IsFullscreen(),
     ]);
     setGames((list as Game[]) || []);
     setRunningIds(new Set(running || []));
+    setStartedAtMap((sessions as Record<string, number>) || {});
     setBridge(bridgeStatus as BridgeStatus);
     setTelemetry((ctrls as ControllerTelemetry[]) || []);
     setIsFullscreen(Boolean(fs));
@@ -94,6 +118,15 @@ export default function App() {
         const next = new Set(prev);
         if (evt.running) next.add(evt.gameId);
         else next.delete(evt.gameId);
+        return next;
+      });
+      setStartedAtMap((prev) => {
+        const next = { ...prev };
+        if (evt.running) {
+          next[evt.gameId] = evt.startedAtUnixMs || Date.now();
+        } else {
+          delete next[evt.gameId];
+        }
         return next;
       });
       if (!evt.running) {
@@ -130,6 +163,14 @@ export default function App() {
     };
   }, [loadInitialData, showToast, toggleHomeMenu]);
 
+  // Tick every second while any game is running for live playtime display
+  useEffect(() => {
+    if (runningIds.size === 0) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [runningIds.size]);
+
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return games;
@@ -141,6 +182,13 @@ export default function App() {
       setSelectedIndex(Math.max(0, filteredGames.length - 1));
     }
   }, [filteredGames.length, selectedIndex]);
+
+  useEffect(() => {
+    const el = cardRefs.current[selectedIndex];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [selectedIndex]);
 
   const selectedGame = filteredGames[selectedIndex] || null;
   const activeGame = useMemo(
@@ -180,6 +228,39 @@ export default function App() {
     }
   }, [installingVigem, showToast]);
 
+  const handleAutoFetchMetadata = useCallback(
+    async (game: Game) => {
+      if (fetchingMetaId) return;
+      setFetchingMetaId(game.id);
+      showToast(`Buscando capa, sinopse e troféus PT-BR para ${game.title}...`);
+      try {
+        const updated = (await AutoFetchMetadata(game.id)) as Game;
+        setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+        showToast(`Informações atualizadas: ${updated.title}`);
+      } catch (err) {
+        showToast(`Não foi possível baixar info: ${String(err)}`);
+      } finally {
+        setFetchingMetaId('');
+      }
+    },
+    [fetchingMetaId, showToast]
+  );
+
+  const handleFetchAllMetadata = useCallback(async () => {
+    if (fetchingAll) return;
+    setFetchingAll(true);
+    showToast('Baixando informações em PT-BR para a biblioteca...');
+    try {
+      const updatedList = (await FetchAllMetadata()) as Game[];
+      setGames(updatedList || []);
+      showToast('Biblioteca atualizada com informações em PT-BR!');
+    } catch (err) {
+      showToast(String(err));
+    } finally {
+      setFetchingAll(false);
+    }
+  }, [fetchingAll, showToast]);
+
   const handleLaunchOrStop = useCallback(
     async (game: Game) => {
       try {
@@ -205,6 +286,7 @@ export default function App() {
   const homeActionIds = useMemo(() => {
     const ids = ['fullscreen'];
     if (activeGame) ids.push('stop-game');
+    ids.push('fetch-all');
     if (needsVigemInstall) ids.push('install-vigem');
     ids.push('refresh-bridge', 'close');
     return ids;
@@ -217,6 +299,7 @@ export default function App() {
       const chosen = homeActionIds[idx];
       if (chosen === 'fullscreen') handleToggleFullscreen();
       else if (chosen === 'stop-game' && activeGame) handleLaunchOrStop(activeGame);
+      else if (chosen === 'fetch-all') handleFetchAllMetadata();
       else if (chosen === 'install-vigem') handleInstallVigem();
       else if (chosen === 'refresh-bridge') handleRefreshBridge();
       else if (chosen === 'close') setHomeMenuOpen(false);
@@ -224,6 +307,7 @@ export default function App() {
     [
       activeGame,
       homeActionIds,
+      handleFetchAllMetadata,
       handleInstallVigem,
       handleLaunchOrStop,
       handleRefreshBridge,
@@ -240,7 +324,7 @@ export default function App() {
         return;
       }
       if (modalOpen || filteredGames.length === 0) return;
-      const cols = Math.max(1, Math.floor((window.innerWidth - 64) / 216));
+      const cols = Math.max(1, Math.floor((window.innerWidth - 64) / 186));
       setSelectedIndex((curr) => {
         if (dir === 'right') return Math.min(filteredGames.length - 1, curr + 1);
         if (dir === 'left') return Math.max(0, curr - 1);
@@ -285,6 +369,12 @@ export default function App() {
           setEditingGame(selectedGame);
           setModalOpen(true);
         }
+        return;
+      }
+      if (action === 'metadata') {
+        if (!homeMenuOpen && !modalOpen && selectedGame) {
+          handleAutoFetchMetadata(selectedGame);
+        }
       }
     },
     [
@@ -292,6 +382,7 @@ export default function App() {
       homeMenuOpen,
       modalOpen,
       selectedGame,
+      handleAutoFetchMetadata,
       handleLaunchOrStop,
       navigateGrid,
       toggleHomeMenu,
@@ -318,6 +409,10 @@ export default function App() {
     onEdit: () => {
       if (sidecarAvailable) return;
       handleNavAction('edit');
+    },
+    onMetadata: () => {
+      if (sidecarAvailable) return;
+      handleNavAction('metadata');
     },
     onHome: () => {
       if (sidecarAvailable) return;
@@ -391,6 +486,15 @@ export default function App() {
   };
 
   const primaryTelemetry = telemetry[0] || null;
+  const selectedIsRunning = selectedGame ? runningIds.has(selectedGame.id) : false;
+  const selectedLiveSeconds =
+    selectedGame && selectedIsRunning && startedAtMap[selectedGame.id]
+      ? Math.max(0, Math.floor((nowMs - startedAtMap[selectedGame.id]) / 1000))
+      : 0;
+  const selectedHeroImage = selectedGame
+    ? selectedGame.heroUrl || selectedGame.coverUrl || selectedGame.coverDataUrl || ''
+    : '';
+  const selectedCover = selectedGame ? getGameCover(selectedGame) : '';
 
   return (
     <div className="app-shell">
@@ -399,7 +503,7 @@ export default function App() {
           <div className="brand-logo">🎮</div>
           <div>
             <h1>Pixelnite</h1>
-            <span className="subtitle">Launcher com suporte nativo a controle</span>
+            <span className="subtitle">Biblioteca console em PT-BR</span>
           </div>
         </div>
 
@@ -435,7 +539,7 @@ export default function App() {
               setModalOpen(true);
             }}
           >
-            + Adicionar jogo
+            + Adicionar
           </button>
         </div>
       </header>
@@ -460,7 +564,7 @@ export default function App() {
               {shortenControllerName(controllers[0].id)}
             </span>
           ) : (
-            <span>Nenhum controle detectado (conecte ou aperte um botão)</span>
+            <span>Nenhum controle detectado</span>
           )}
         </div>
 
@@ -504,7 +608,7 @@ export default function App() {
             <h2>Sua biblioteca está vazia</h2>
             <p>
               Adicione qualquer jogo <code>.exe</code> instalado fora das lojas. Você pode
-              ativar a emulação automática de controle Xbox 360 por jogo.
+              baixar capa, sinopse e troféus em PT-BR e ativar a emulação Xbox 360 por jogo.
             </p>
             <button
               type="button"
@@ -518,56 +622,112 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="game-grid">
-            {filteredGames.map((game, idx) => {
-              const isSelected = idx === selectedIndex;
-              const isRunning = runningIds.has(game.id);
-              return (
-                <article
-                  key={game.id}
-                  className={`game-card ${isSelected ? 'selected' : ''} ${
-                    isRunning ? 'running' : ''
-                  }`}
-                  onClick={() => setSelectedIndex(idx)}
-                  onDoubleClick={() => handleLaunchOrStop(game)}
-                >
-                  <div className="card-cover">
-                    {game.coverDataUrl ? (
-                      <img src={game.coverDataUrl} alt={game.title} />
+          <>
+            {selectedGame && (
+              <section className="hero-panel">
+                {selectedHeroImage && (
+                  <img
+                    className="hero-backdrop"
+                    src={selectedHeroImage}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="hero-scrim" />
+
+                <div className="hero-content">
+                  <div className="hero-cover">
+                    {selectedCover ? (
+                      <img src={selectedCover} alt={selectedGame.title} />
                     ) : (
                       <div className="cover-placeholder">
-                        <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                        <span>{selectedGame.title.slice(0, 2).toUpperCase()}</span>
                       </div>
-                    )}
-                    {isRunning && <span className="badge badge-running">Rodando</span>}
-                    {game.emulateXInput && (
-                      <span className="badge badge-xinput" title="Emulação Xbox 360 ativa">
-                        XInput
-                      </span>
                     )}
                   </div>
 
-                  <div className="card-body">
-                    <h3 title={game.title}>{game.title}</h3>
-                    <span className="meta">{formatPlayTime(game.playTimeSeconds)}</span>
+                  <div className="hero-info">
+                    <div className="hero-title-row">
+                      <h2>{selectedGame.title}</h2>
+                      {selectedGame.emulateXInput && (
+                        <span className="hero-chip accent">XInput</span>
+                      )}
+                      {selectedIsRunning && (
+                        <span className="hero-chip running">
+                          ● Rodando · {formatDurationClock(selectedLiveSeconds)}
+                        </span>
+                      )}
+                    </div>
 
-                    <div className="card-actions">
+                    <div className="hero-meta-row">
+                      {selectedGame.developer && <span>{selectedGame.developer}</span>}
+                      {selectedGame.releaseDate && <span>{selectedGame.releaseDate}</span>}
+                      <span>
+                        Tempo total:{' '}
+                        <strong>
+                          {formatPlayTime(selectedGame.playTimeSeconds + selectedLiveSeconds)}
+                        </strong>
+                      </span>
+                      {selectedGame.genres &&
+                        selectedGame.genres.slice(0, 3).map((genre) => (
+                          <span key={genre} className="hero-genre">
+                            {genre}
+                          </span>
+                        ))}
+                    </div>
+
+                    <p className="hero-synopsis">
+                      {selectedGame.synopsis
+                        ? selectedGame.synopsis
+                        : 'Sem sinopse ainda. Pressione Y / △ ou clique em "Baixar info PT-BR" para buscar capa, sinopse e troféus na Steam.'}
+                    </p>
+
+                    {selectedGame.achievementsTotal && selectedGame.achievementsTotal > 0 ? (
+                      <div className="trophy-section">
+                        <span className="trophy-count">
+                          🏆 {selectedGame.achievementsUnlocked || 0} /{' '}
+                          {selectedGame.achievementsTotal} troféus
+                        </span>
+                        {selectedGame.achievements && selectedGame.achievements.length > 0 && (
+                          <div className="trophy-strip">
+                            {selectedGame.achievements.slice(0, 6).map((ach) => (
+                              <div
+                                key={`${ach.name}-${ach.iconUrl}`}
+                                className="trophy-item"
+                                title={ach.name}
+                              >
+                                <img src={ach.iconUrl} alt={ach.name} />
+                                <span>{ach.name}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
+                    <div className="hero-actions">
                       <button
                         type="button"
-                        className={`btn btn-sm ${isRunning ? 'btn-danger' : 'btn-primary'}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleLaunchOrStop(game);
-                        }}
+                        className={`btn btn-lg ${selectedIsRunning ? 'btn-danger' : 'btn-primary'}`}
+                        onClick={() => handleLaunchOrStop(selectedGame)}
                       >
-                        {isRunning ? 'Fechar' : 'Jogar'}
+                        {selectedIsRunning ? 'Encerrar jogo' : '▶ Jogar'}
                       </button>
                       <button
                         type="button"
-                        className="btn btn-sm btn-secondary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingGame(game);
+                        className="btn btn-secondary"
+                        disabled={fetchingMetaId === selectedGame.id}
+                        onClick={() => handleAutoFetchMetadata(selectedGame)}
+                      >
+                        {fetchingMetaId === selectedGame.id
+                          ? 'Buscando...'
+                          : 'Baixar info PT-BR'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setEditingGame(selectedGame);
                           setModalOpen(true);
                         }}
                       >
@@ -575,10 +735,70 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-                </article>
-              );
-            })}
-          </div>
+                </div>
+              </section>
+            )}
+
+            <section className="shelf-section">
+              <div className="shelf-header">
+                <h3>Sua Biblioteca</h3>
+                <span>{filteredGames.length} jogo(s)</span>
+              </div>
+
+              <div className="game-grid">
+                {filteredGames.map((game, idx) => {
+                  const isSelected = idx === selectedIndex;
+                  const isRunning = runningIds.has(game.id);
+                  const cover = getGameCover(game);
+                  const liveSec =
+                    isRunning && startedAtMap[game.id]
+                      ? Math.max(0, Math.floor((nowMs - startedAtMap[game.id]) / 1000))
+                      : 0;
+
+                  return (
+                    <article
+                      key={game.id}
+                      ref={(el) => {
+                        cardRefs.current[idx] = el;
+                      }}
+                      className={`game-card ${isSelected ? 'selected' : ''} ${
+                        isRunning ? 'running' : ''
+                      }`}
+                      onClick={() => setSelectedIndex(idx)}
+                      onDoubleClick={() => handleLaunchOrStop(game)}
+                    >
+                      <div className="card-cover">
+                        {cover ? (
+                          <img src={cover} alt={game.title} />
+                        ) : (
+                          <div className="cover-placeholder">
+                            <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                          </div>
+                        )}
+                        {isRunning && (
+                          <span className="badge badge-running">
+                            {formatDurationClock(liveSec)}
+                          </span>
+                        )}
+                        {game.emulateXInput && (
+                          <span className="badge badge-xinput" title="Emulação Xbox 360 ativa">
+                            XInput
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="card-body">
+                        <h3 title={game.title}>{game.title}</h3>
+                        <span className="meta">
+                          {formatPlayTime(game.playTimeSeconds + liveSec)}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          </>
         )}
       </main>
 
@@ -590,10 +810,13 @@ export default function App() {
           <kbd>A / Enter</kbd> Jogar
         </span>
         <span>
-          <kbd>X</kbd> Editar
+          <kbd>Y / △</kbd> Baixar info PT-BR
         </span>
         <span>
-          <kbd>Home / PS / Guide</kbd> Menu rápido
+          <kbd>X / □</kbd> Editar
+        </span>
+        <span>
+          <kbd>Home / PS</kbd> Menu rápido
         </span>
         <span>
           <kbd>F11</kbd> Tela cheia
@@ -620,6 +843,8 @@ export default function App() {
           }
         }}
         onRefreshBridge={handleRefreshBridge}
+        onFetchAllMetadata={handleFetchAllMetadata}
+        fetchingAll={fetchingAll}
         installingVigem={installingVigem}
         onInstallVigem={handleInstallVigem}
       />

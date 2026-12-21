@@ -23,6 +23,8 @@ interface HomeMenuProps {
   onToggleFullscreen: () => void;
   onStopActiveGame: () => void;
   onRefreshBridge: () => void;
+  onFetchAllMetadata: () => void;
+  fetchingAll?: boolean;
   installingVigem?: boolean;
   onInstallVigem?: () => void;
 }
@@ -53,6 +55,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onToggleFullscreen,
   onStopActiveGame,
   onRefreshBridge,
+  onFetchAllMetadata,
+  fetchingAll,
   installingVigem,
   onInstallVigem,
 }) => {
@@ -74,6 +78,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           },
         ]
       : []),
+    {
+      id: 'fetch-all',
+      label: fetchingAll ? 'Baixando informações PT-BR...' : 'Baixar capas e sinopses (PT-BR)',
+      sublabel: 'Busca metadados e troféus da Steam para jogos sem info',
+      onSelect: onFetchAllMetadata,
+    },
     ...(bridge && !bridge.vigemInstalled && onInstallVigem
       ? [
           {
@@ -126,7 +136,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           {hasTelemetry ? (
             <div className="controller-list">
               {controllers.map((ctrl, idx) => {
-                const width = ctrl.batteryPercent >= 0 ? Math.max(4, Math.min(100, ctrl.batteryPercent)) : 0;
+                const width =
+                  ctrl.batteryPercent >= 0 ? Math.max(4, Math.min(100, ctrl.batteryPercent)) : 0;
                 const colorClass = batteryColorClass(ctrl.batteryPercent, ctrl.isWired);
                 return (
                   <div key={`${ctrl.kind}-${idx}-${ctrl.name}`} className="controller-card">

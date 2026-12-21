@@ -11,31 +11,35 @@ import (
 
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/library"
+	"pixelnite/internal/metadata"
 )
 
 // StateEvent is emitted when a launched game starts or exits.
 type StateEvent struct {
-	GameID  string `json:"gameId"`
-	Running bool   `json:"running"`
-	Error   string `json:"error,omitempty"`
+	GameID          string `json:"gameId"`
+	Running         bool   `json:"running"`
+	StartedAtUnixMs int64  `json:"startedAtUnixMs,omitempty"`
+	Error           string `json:"error,omitempty"`
 }
 
 // Manager launches external executables and tracks running game sessions.
 type Manager struct {
-	mu      sync.Mutex
-	store   *library.Store
-	bridge  *inputbridge.Manager
-	running map[string]*exec.Cmd
-	onState func(StateEvent)
+	mu        sync.Mutex
+	store     *library.Store
+	bridge    *inputbridge.Manager
+	running   map[string]*exec.Cmd
+	startedAt map[string]time.Time
+	onState   func(StateEvent)
 }
 
 // NewManager creates a launcher manager.
 func NewManager(store *library.Store, bridge *inputbridge.Manager, onState func(StateEvent)) *Manager {
 	return &Manager{
-		store:   store,
-		bridge:  bridge,
-		running: make(map[string]*exec.Cmd),
-		onState: onState,
+		store:     store,
+		bridge:    bridge,
+		running:   make(map[string]*exec.Cmd),
+		startedAt: make(map[string]time.Time),
+		onState:   onState,
 	}
 }
 
@@ -70,8 +74,9 @@ func (m *Manager) Launch(gameID string) error {
 		return err
 	}
 
-	startedAt := time.Now()
+	startTime := time.Now()
 	m.running[game.ID] = cmd
+	m.startedAt[game.ID] = startTime
 	m.mu.Unlock()
 
 	if game.EmulateXInput && m.bridge != nil {
@@ -79,15 +84,20 @@ func (m *Manager) Launch(gameID string) error {
 	}
 
 	if m.onState != nil {
-		m.onState(StateEvent{GameID: game.ID, Running: true})
+		m.onState(StateEvent{
+			GameID:          game.ID,
+			Running:         true,
+			StartedAtUnixMs: startTime.UnixMilli(),
+		})
 	}
 
 	go func() {
 		waitErr := cmd.Wait()
-		duration := int64(time.Since(startedAt).Seconds())
+		duration := int64(time.Since(startTime).Seconds())
 
 		m.mu.Lock()
 		delete(m.running, game.ID)
+		delete(m.startedAt, game.ID)
 		m.mu.Unlock()
 
 		if game.EmulateXInput && m.bridge != nil {
@@ -95,6 +105,11 @@ func (m *Manager) Launch(gameID string) error {
 		}
 
 		_ = m.store.RecordSession(game.ID, duration)
+
+		if latest, gErr := m.store.Get(game.ID); gErr == nil && latest.SteamAppID > 0 {
+			unlocked := metadata.CountLocalUnlockedAchievements(latest.SteamAppID)
+			_, _ = m.store.UpdateUnlockedAchievements(game.ID, unlocked)
+		}
 
 		if m.onState != nil {
 			evt := StateEvent{GameID: game.ID, Running: false}
@@ -128,6 +143,17 @@ func (m *Manager) RunningIDs() []string {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+// RunningSessions returns gameId -> session start timestamp (Unix ms).
+func (m *Manager) RunningSessions() map[string]int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]int64, len(m.startedAt))
+	for id, ts := range m.startedAt {
+		out[id] = ts.UnixMilli()
+	}
+	return out
 }
 
 func splitArgs(raw string) []string {

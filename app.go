@@ -11,6 +11,7 @@ import (
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
+	"pixelnite/internal/metadata"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -100,6 +101,49 @@ func (a *App) StopGame(id string) error {
 
 func (a *App) GetRunningGameIDs() []string {
 	return a.launcher.RunningIDs()
+}
+
+func (a *App) GetRunningSessions() map[string]int64 {
+	return a.launcher.RunningSessions()
+}
+
+func (a *App) SearchMetadata(query string) ([]metadata.SearchResult, error) {
+	return metadata.SearchSteamPTBR(query)
+}
+
+func (a *App) AutoFetchMetadata(gameID string) (library.Game, error) {
+	g, err := a.store.Get(gameID)
+	if err != nil {
+		return library.Game{}, err
+	}
+	meta, err := metadata.AutoFetchPTBR(g.Title)
+	if err != nil {
+		return library.Game{}, err
+	}
+	return a.store.ApplyMetadata(gameID, meta)
+}
+
+func (a *App) ApplyMetadataByAppID(gameID string, appID int) (library.Game, error) {
+	meta, err := metadata.FetchSteamDetailsPTBR(appID)
+	if err != nil {
+		return library.Game{}, err
+	}
+	return a.store.ApplyMetadata(gameID, meta)
+}
+
+func (a *App) FetchAllMetadata() ([]library.Game, error) {
+	games := a.store.List()
+	for _, g := range games {
+		if g.SteamAppID > 0 {
+			continue
+		}
+		meta, err := metadata.AutoFetchPTBR(g.Title)
+		if err != nil {
+			continue
+		}
+		_, _ = a.store.ApplyMetadata(g.ID, meta)
+	}
+	return a.store.List(), nil
 }
 
 func (a *App) GetBridgeStatus() inputbridge.Status {

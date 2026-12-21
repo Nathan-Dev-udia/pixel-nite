@@ -209,6 +209,7 @@ public sealed class BridgeService : IDisposable
                         nav.Confirm,
                         nav.Back,
                         nav.Edit,
+                        nav.Metadata,
                         nav.Home,
                         action => _emit(new
                         {
@@ -330,6 +331,7 @@ public sealed class BridgeService : IDisposable
                         state.Cross,
                         state.Circle,
                         state.Square,
+                        state.Triangle,
                         state.Ps,
                         action => _emit(new
                         {

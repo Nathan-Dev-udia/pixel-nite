@@ -7,6 +7,7 @@ public sealed class NavTracker
     private bool _prevConfirm;
     private bool _prevBack;
     private bool _prevEdit;
+    private bool _prevMetadata;
     private bool _prevHome;
     private string? _lastDir;
     private long _lastDirAt;
@@ -16,6 +17,7 @@ public sealed class NavTracker
         bool confirm,
         bool back,
         bool edit,
+        bool metadata,
         bool home,
         Action<string> onAction)
     {
@@ -39,11 +41,13 @@ public sealed class NavTracker
         if (confirm && !_prevConfirm) onAction("confirm");
         if (back && !_prevBack) onAction("back");
         if (edit && !_prevEdit) onAction("edit");
+        if (metadata && !_prevMetadata) onAction("metadata");
         if (home && !_prevHome) onAction("home");
 
         _prevConfirm = confirm;
         _prevBack = back;
         _prevEdit = edit;
+        _prevMetadata = metadata;
         _prevHome = home;
     }
 
@@ -52,6 +56,7 @@ public sealed class NavTracker
         _prevConfirm = false;
         _prevBack = false;
         _prevEdit = false;
+        _prevMetadata = false;
         _prevHome = false;
         _lastDir = null;
         _lastDirAt = 0;

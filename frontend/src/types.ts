@@ -1,3 +1,15 @@
+export interface Achievement {
+  name: string;
+  iconUrl: string;
+  unlocked: boolean;
+}
+
+export interface SearchResult {
+  appId: number;
+  name: string;
+  tinyImage: string;
+}
+
 export interface Game {
   id: string;
   title: string;
@@ -9,6 +21,16 @@ export interface Game {
   playTimeSeconds: number;
   lastPlayedAt: string;
   createdAt: string;
+  steamAppId?: number;
+  synopsis?: string;
+  developer?: string;
+  releaseDate?: string;
+  genres?: string[];
+  coverUrl?: string;
+  heroUrl?: string;
+  achievementsTotal?: number;
+  achievementsUnlocked?: number;
+  achievements?: Achievement[];
 }
 
 export interface GameInput {
@@ -42,5 +64,6 @@ export interface ControllerTelemetry {
 export interface GameStateEvent {
   gameId: string;
   running: boolean;
+  startedAtUnixMs?: number;
   error?: string;
 }

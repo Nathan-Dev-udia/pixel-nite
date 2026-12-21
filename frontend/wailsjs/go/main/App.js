@@ -6,8 +6,20 @@ export function AddGame(arg1) {
   return window['go']['main']['App']['AddGame'](arg1);
 }
 
+export function ApplyMetadataByAppID(arg1, arg2) {
+  return window['go']['main']['App']['ApplyMetadataByAppID'](arg1, arg2);
+}
+
+export function AutoFetchMetadata(arg1) {
+  return window['go']['main']['App']['AutoFetchMetadata'](arg1);
+}
+
 export function DeleteGame(arg1) {
   return window['go']['main']['App']['DeleteGame'](arg1);
+}
+
+export function FetchAllMetadata() {
+  return window['go']['main']['App']['FetchAllMetadata']();
 }
 
 export function GetBridgeStatus() {
@@ -24,6 +36,10 @@ export function GetGames() {
 
 export function GetRunningGameIDs() {
   return window['go']['main']['App']['GetRunningGameIDs']();
+}
+
+export function GetRunningSessions() {
+  return window['go']['main']['App']['GetRunningSessions']();
 }
 
 export function InstallViGEmBus() {
@@ -48,6 +64,10 @@ export function PickExecutable() {
 
 export function RefreshBridgeStatus() {
   return window['go']['main']['App']['RefreshBridgeStatus']();
+}
+
+export function SearchMetadata(arg1) {
+  return window['go']['main']['App']['SearchMetadata'](arg1);
 }
 
 export function StopGame(arg1) {

@@ -51,6 +51,22 @@ export namespace inputbridge {
 
 export namespace library {
 	
+	export class Achievement {
+	    name: string;
+	    iconUrl: string;
+	    unlocked: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Achievement(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.iconUrl = source["iconUrl"];
+	        this.unlocked = source["unlocked"];
+	    }
+	}
 	export class Game {
 	    id: string;
 	    title: string;
@@ -62,6 +78,16 @@ export namespace library {
 	    playTimeSeconds: number;
 	    lastPlayedAt: string;
 	    createdAt: string;
+	    steamAppId?: number;
+	    synopsis?: string;
+	    developer?: string;
+	    releaseDate?: string;
+	    genres?: string[];
+	    coverUrl?: string;
+	    heroUrl?: string;
+	    achievementsTotal?: number;
+	    achievementsUnlocked?: number;
+	    achievements?: Achievement[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Game(source);
@@ -79,7 +105,35 @@ export namespace library {
 	        this.playTimeSeconds = source["playTimeSeconds"];
 	        this.lastPlayedAt = source["lastPlayedAt"];
 	        this.createdAt = source["createdAt"];
+	        this.steamAppId = source["steamAppId"];
+	        this.synopsis = source["synopsis"];
+	        this.developer = source["developer"];
+	        this.releaseDate = source["releaseDate"];
+	        this.genres = source["genres"];
+	        this.coverUrl = source["coverUrl"];
+	        this.heroUrl = source["heroUrl"];
+	        this.achievementsTotal = source["achievementsTotal"];
+	        this.achievementsUnlocked = source["achievementsUnlocked"];
+	        this.achievements = this.convertValues(source["achievements"], Achievement);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class GameInput {
 	    title: string;
@@ -101,6 +155,27 @@ export namespace library {
 	        this.args = source["args"];
 	        this.coverDataUrl = source["coverDataUrl"];
 	        this.emulateXInput = source["emulateXInput"];
+	    }
+	}
+
+}
+
+export namespace metadata {
+	
+	export class SearchResult {
+	    appId: number;
+	    name: string;
+	    tinyImage: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SearchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.appId = source["appId"];
+	        this.name = source["name"];
+	        this.tinyImage = source["tinyImage"];
 	    }
 	}
 

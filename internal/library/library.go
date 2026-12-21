@@ -11,20 +11,39 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"pixelnite/internal/metadata"
 )
+
+// Achievement represents a trophy/achievement displayed for a game.
+type Achievement struct {
+	Name     string `json:"name"`
+	IconURL  string `json:"iconUrl"`
+	Unlocked bool   `json:"unlocked"`
+}
 
 // Game represents an executable game registered in Pixelnite.
 type Game struct {
-	ID              string `json:"id"`
-	Title           string `json:"title"`
-	ExecutablePath  string `json:"executablePath"`
-	WorkingDir      string `json:"workingDir"`
-	Args            string `json:"args"`
-	CoverDataURL    string `json:"coverDataUrl"`
-	EmulateXInput   bool   `json:"emulateXInput"`
-	PlayTimeSeconds int64  `json:"playTimeSeconds"`
-	LastPlayedAt    string `json:"lastPlayedAt"`
-	CreatedAt       string `json:"createdAt"`
+	ID                   string        `json:"id"`
+	Title                string        `json:"title"`
+	ExecutablePath       string        `json:"executablePath"`
+	WorkingDir           string        `json:"workingDir"`
+	Args                 string        `json:"args"`
+	CoverDataURL         string        `json:"coverDataUrl"`
+	EmulateXInput        bool          `json:"emulateXInput"`
+	PlayTimeSeconds      int64         `json:"playTimeSeconds"`
+	LastPlayedAt         string        `json:"lastPlayedAt"`
+	CreatedAt            string        `json:"createdAt"`
+	SteamAppID           int           `json:"steamAppId,omitempty"`
+	Synopsis             string        `json:"synopsis,omitempty"`
+	Developer            string        `json:"developer,omitempty"`
+	ReleaseDate          string        `json:"releaseDate,omitempty"`
+	Genres               []string      `json:"genres,omitempty"`
+	CoverURL             string        `json:"coverUrl,omitempty"`
+	HeroURL              string        `json:"heroUrl,omitempty"`
+	AchievementsTotal    int           `json:"achievementsTotal,omitempty"`
+	AchievementsUnlocked int           `json:"achievementsUnlocked,omitempty"`
+	Achievements         []Achievement `json:"achievements,omitempty"`
 }
 
 // GameInput holds editable fields when creating or updating a game.
@@ -180,6 +199,62 @@ func (s *Store) Update(id string, input GameInput) (Game, error) {
 			s.games[i].Args = strings.TrimSpace(input.Args)
 			s.games[i].CoverDataURL = input.CoverDataURL
 			s.games[i].EmulateXInput = input.EmulateXInput
+			if err := s.saveLocked(); err != nil {
+				return Game{}, err
+			}
+			return s.games[i], nil
+		}
+	}
+	return Game{}, errors.New("jogo não encontrado")
+}
+
+// ApplyMetadata updates a game's PT-BR metadata, artwork URLs, and achievements.
+func (s *Store) ApplyMetadata(id string, meta metadata.GameMetadata) (Game, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.games {
+		if s.games[i].ID == id {
+			if strings.TrimSpace(meta.Title) != "" {
+				s.games[i].Title = strings.TrimSpace(meta.Title)
+			}
+			s.games[i].SteamAppID = meta.SteamAppID
+			s.games[i].Synopsis = meta.Synopsis
+			s.games[i].Developer = meta.Developer
+			s.games[i].ReleaseDate = meta.ReleaseDate
+			s.games[i].Genres = meta.Genres
+			s.games[i].CoverURL = meta.CoverURL
+			s.games[i].HeroURL = meta.HeroURL
+			s.games[i].AchievementsTotal = meta.AchievementsTotal
+			s.games[i].AchievementsUnlocked = meta.AchievementsUnlocked
+
+			achs := make([]Achievement, 0, len(meta.Achievements))
+			for _, a := range meta.Achievements {
+				achs = append(achs, Achievement{
+					Name:     a.Name,
+					IconURL:  a.IconURL,
+					Unlocked: a.Unlocked,
+				})
+			}
+			s.games[i].Achievements = achs
+
+			if err := s.saveLocked(); err != nil {
+				return Game{}, err
+			}
+			return s.games[i], nil
+		}
+	}
+	return Game{}, errors.New("jogo não encontrado")
+}
+
+// UpdateUnlockedAchievements updates the unlocked trophy count for a game.
+func (s *Store) UpdateUnlockedAchievements(id string, unlocked int) (Game, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.games {
+		if s.games[i].ID == id {
+			s.games[i].AchievementsUnlocked = unlocked
 			if err := s.saveLocked(); err != nil {
 				return Game{}, err
 			}

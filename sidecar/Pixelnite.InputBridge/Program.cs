@@ -71,3 +71,4 @@ while ((line = Console.In.ReadLine()) is not null)
 }
 
 bridge.Stop();
+Environment.Exit(0);
