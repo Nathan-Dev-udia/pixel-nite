@@ -1,6 +1,7 @@
 package inputbridge
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
 	"os"
@@ -9,6 +10,13 @@ import (
 	"strings"
 	"sync"
 )
+
+type sidecarEvent struct {
+	Type       string `json:"type"`
+	GameID     string `json:"gameId"`
+	Controller string `json:"controller"`
+	Message    string `json:"message"`
+}
 
 // Status describes the controller emulation environment and active session.
 type Status struct {
@@ -183,12 +191,20 @@ func (m *Manager) ensureSidecarLocked() error {
 	if err != nil {
 		return err
 	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
+		_ = stdout.Close()
 		return err
 	}
 	m.cmd = cmd
 	m.stdin = stdin
+
+	go m.readSidecarOutput(stdout)
 	go func() {
 		_ = cmd.Wait()
 		m.mu.Lock()
@@ -200,6 +216,48 @@ func (m *Manager) ensureSidecarLocked() error {
 		m.mu.Unlock()
 	}()
 	return nil
+}
+
+func (m *Manager) readSidecarOutput(stdout io.ReadCloser) {
+	scanner := bufio.NewScanner(stdout)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var evt sidecarEvent
+		if err := json.Unmarshal([]byte(line), &evt); err != nil {
+			continue
+		}
+
+		m.mu.Lock()
+		switch evt.Type {
+		case "started":
+			m.status.Mode = "emulating"
+			m.status.ActiveGameID = evt.GameID
+			if evt.Message != "" {
+				m.status.Message = evt.Message
+			}
+		case "stopped":
+			m.status.ActiveGameID = ""
+			m.status.Mode = "idle"
+			m.status.Message = "Pronto para emular controle Xbox 360"
+		case "warning", "error":
+			if evt.Message != "" {
+				m.status.Message = evt.Message
+			}
+			if evt.Type == "warning" {
+				m.status.Mode = "idle"
+				m.status.ActiveGameID = ""
+			}
+		}
+		snapshot := m.status
+		m.mu.Unlock()
+
+		if m.onStatusFunc != nil {
+			m.onStatusFunc(snapshot)
+		}
+	}
 }
 
 func (m *Manager) sendLocked(c command) error {
@@ -226,6 +284,7 @@ func isWindowsServicePresent(serviceName string) bool {
 
 func findSidecarPath() string {
 	candidates := []string{
+		filepath.Join("sidecar", "bin", "Pixelnite.InputBridge.exe"),
 		filepath.Join("sidecar", "Pixelnite.InputBridge.exe"),
 		filepath.Join("sidecar", "input-bridge.exe"),
 		"Pixelnite.InputBridge.exe",
@@ -234,6 +293,7 @@ func findSidecarPath() string {
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
 		candidates = append([]string{
+			filepath.Join(dir, "sidecar", "bin", "Pixelnite.InputBridge.exe"),
 			filepath.Join(dir, "sidecar", "Pixelnite.InputBridge.exe"),
 			filepath.Join(dir, "sidecar", "input-bridge.exe"),
 			filepath.Join(dir, "Pixelnite.InputBridge.exe"),
