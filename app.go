@@ -31,11 +31,23 @@ func NewApp() *App {
 	}
 
 	app := &App{store: store}
-	app.bridge = inputbridge.NewManager(func(st inputbridge.Status) {
-		if app.ctx != nil {
-			runtime.EventsEmit(app.ctx, "bridge:status", st)
-		}
-	})
+	app.bridge = inputbridge.NewManager(
+		func(st inputbridge.Status) {
+			if app.ctx != nil {
+				runtime.EventsEmit(app.ctx, "bridge:status", st)
+			}
+		},
+		func(controllers []inputbridge.ControllerTelemetry) {
+			if app.ctx != nil {
+				runtime.EventsEmit(app.ctx, "controller:telemetry", controllers)
+			}
+		},
+		func(source string) {
+			if app.ctx != nil {
+				runtime.EventsEmit(app.ctx, "controller:home", source)
+			}
+		},
+	)
 	app.launcher = launcher.NewManager(store, app.bridge, func(evt launcher.StateEvent) {
 		if app.ctx != nil {
 			runtime.EventsEmit(app.ctx, "game:state", evt)
@@ -46,6 +58,9 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if a.bridge != nil {
+		a.bridge.StartBackgroundMonitor()
+	}
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -88,6 +103,29 @@ func (a *App) GetBridgeStatus() inputbridge.Status {
 
 func (a *App) RefreshBridgeStatus() inputbridge.Status {
 	return a.bridge.Refresh()
+}
+
+func (a *App) GetControllers() []inputbridge.ControllerTelemetry {
+	return a.bridge.Controllers()
+}
+
+func (a *App) IsFullscreen() bool {
+	if a.ctx == nil {
+		return false
+	}
+	return runtime.WindowIsFullscreen(a.ctx)
+}
+
+func (a *App) ToggleFullscreen() bool {
+	if a.ctx == nil {
+		return false
+	}
+	if runtime.WindowIsFullscreen(a.ctx) {
+		runtime.WindowUnfullscreen(a.ctx)
+		return false
+	}
+	runtime.WindowFullscreen(a.ctx)
+	return true
 }
 
 // PickExecutable opens a native file dialog to pick a game .exe.

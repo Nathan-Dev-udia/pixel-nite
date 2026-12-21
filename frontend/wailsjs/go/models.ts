@@ -1,5 +1,27 @@
 export namespace inputbridge {
 	
+	export class ControllerTelemetry {
+	    name: string;
+	    kind: string;
+	    batteryPercent: number;
+	    batteryLabel: string;
+	    isCharging: boolean;
+	    isWired: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ControllerTelemetry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.batteryPercent = source["batteryPercent"];
+	        this.batteryLabel = source["batteryLabel"];
+	        this.isCharging = source["isCharging"];
+	        this.isWired = source["isWired"];
+	    }
+	}
 	export class Status {
 	    vigemInstalled: boolean;
 	    hidHideInstalled: boolean;

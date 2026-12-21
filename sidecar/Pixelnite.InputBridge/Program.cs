@@ -25,6 +25,7 @@ if (args.Contains("--probe"))
     return;
 }
 
+bridge.StartMonitor();
 Emit(new { type = "ready", message = "Pixelnite.InputBridge pronto" });
 
 string? line;

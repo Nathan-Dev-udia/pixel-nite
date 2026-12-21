@@ -27,6 +27,9 @@ public readonly struct Ds4State
     public bool Ps { get; init; }
     public bool Touchpad { get; init; }
 
+    public int BatteryPercent { get; init; }
+    public bool IsCharging { get; init; }
+
     public static bool TryParse(ReadOnlySpan<byte> report, out Ds4State state)
     {
         state = default;
@@ -53,6 +56,19 @@ public readonly struct Ds4State
         byte shoulders = report[offset + 5];
         byte special = report[offset + 6];
 
+        int batteryPercent = -1;
+        bool isCharging = false;
+        if (report.Length > offset + 29)
+        {
+            byte batteryByte = report[offset + 29];
+            bool cableConnected = (batteryByte & 0x10) != 0;
+            int rawLevel = batteryByte & 0x0F;
+            batteryPercent = cableConnected
+                ? Math.Clamp(rawLevel * 10, 0, 100)
+                : Math.Clamp((rawLevel + 1) * 10, 0, 100);
+            isCharging = cableConnected;
+        }
+
         state = new Ds4State
         {
             LeftX = report[offset + 0],
@@ -76,6 +92,8 @@ public readonly struct Ds4State
             Touchpad = (special & 0x02) != 0,
             L2Trigger = report[offset + 7],
             R2Trigger = report[offset + 8],
+            BatteryPercent = batteryPercent,
+            IsCharging = isCharging,
         };
         return true;
     }

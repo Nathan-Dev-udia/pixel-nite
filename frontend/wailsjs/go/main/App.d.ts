@@ -9,9 +9,13 @@ export function DeleteGame(arg1:string):Promise<void>;
 
 export function GetBridgeStatus():Promise<inputbridge.Status>;
 
+export function GetControllers():Promise<Array<inputbridge.ControllerTelemetry>>;
+
 export function GetGames():Promise<Array<library.Game>>;
 
 export function GetRunningGameIDs():Promise<Array<string>>;
+
+export function IsFullscreen():Promise<boolean>;
 
 export function LaunchGame(arg1:string):Promise<void>;
 
@@ -22,5 +26,7 @@ export function PickExecutable():Promise<string>;
 export function RefreshBridgeStatus():Promise<inputbridge.Status>;
 
 export function StopGame(arg1:string):Promise<void>;
+
+export function ToggleFullscreen():Promise<boolean>;
 
 export function UpdateGame(arg1:string,arg2:library.GameInput):Promise<library.Game>;

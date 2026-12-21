@@ -11,11 +11,23 @@ import (
 	"sync"
 )
 
+// ControllerTelemetry holds battery and connection details reported by the sidecar.
+type ControllerTelemetry struct {
+	Name           string `json:"name"`
+	Kind           string `json:"kind"` // "ds4" | "xinput"
+	BatteryPercent int    `json:"batteryPercent"`
+	BatteryLabel   string `json:"batteryLabel"`
+	IsCharging     bool   `json:"isCharging"`
+	IsWired        bool   `json:"isWired"`
+}
+
 type sidecarEvent struct {
-	Type       string `json:"type"`
-	GameID     string `json:"gameId"`
-	Controller string `json:"controller"`
-	Message    string `json:"message"`
+	Type        string                `json:"type"`
+	GameID      string                `json:"gameId"`
+	Controller  string                `json:"controller"`
+	Source      string                `json:"source"`
+	Message     string                `json:"message"`
+	Controllers []ControllerTelemetry `json:"controllers"`
 }
 
 // Status describes the controller emulation environment and active session.
@@ -35,19 +47,25 @@ type command struct {
 	Target string `json:"target"` // "xbox360"
 }
 
-// Manager supervises the optional input-bridge sidecar process (SDL/HID -> ViGEmBus).
+// Manager supervises the optional input-bridge sidecar process (DS4 HID -> ViGEmBus + telemetry).
 type Manager struct {
-	mu           sync.Mutex
-	cmd          *exec.Cmd
-	stdin        io.WriteCloser
-	status       Status
-	onStatusFunc func(Status)
+	mu              sync.Mutex
+	cmd             *exec.Cmd
+	stdin           io.WriteCloser
+	status          Status
+	controllers     []ControllerTelemetry
+	onStatusFunc    func(Status)
+	onTelemetryFunc func([]ControllerTelemetry)
+	onHomeFunc      func(string)
 }
 
 // NewManager creates a bridge manager and probes the local system.
-func NewManager(onStatus func(Status)) *Manager {
+func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(string)) *Manager {
 	m := &Manager{
-		onStatusFunc: onStatus,
+		controllers:     []ControllerTelemetry{},
+		onStatusFunc:    onStatus,
+		onTelemetryFunc: onTelemetry,
+		onHomeFunc:      onHome,
 	}
 	m.Refresh()
 	return m
@@ -58,6 +76,25 @@ func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.status
+}
+
+// Controllers returns the latest controller battery/connection telemetry snapshot.
+func (m *Manager) Controllers() []ControllerTelemetry {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]ControllerTelemetry, len(m.controllers))
+	copy(out, m.controllers)
+	return out
+}
+
+// StartBackgroundMonitor starts the sidecar so battery telemetry and Home/Guide button work even without an active game.
+func (m *Manager) StartBackgroundMonitor() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.status.SidecarAvailable {
+		return
+	}
+	_ = m.ensureSidecarLocked()
 }
 
 // Refresh re-checks Windows driver services and sidecar availability.
@@ -230,6 +267,32 @@ func (m *Manager) readSidecarOutput(stdout io.ReadCloser) {
 			continue
 		}
 
+		if evt.Type == "telemetry" {
+			controllers := evt.Controllers
+			if controllers == nil {
+				controllers = []ControllerTelemetry{}
+			}
+			m.mu.Lock()
+			m.controllers = make([]ControllerTelemetry, len(controllers))
+			copy(m.controllers, controllers)
+			cb := m.onTelemetryFunc
+			m.mu.Unlock()
+			if cb != nil {
+				cb(controllers)
+			}
+			continue
+		}
+
+		if evt.Type == "home_pressed" {
+			m.mu.Lock()
+			cb := m.onHomeFunc
+			m.mu.Unlock()
+			if cb != nil {
+				cb(evt.Source)
+			}
+			continue
+		}
+
 		m.mu.Lock()
 		switch evt.Type {
 		case "started":
@@ -273,7 +336,7 @@ func (m *Manager) sendLocked(c command) error {
 }
 
 func isWindowsServicePresent(serviceName string) bool {
-	cmd := exec.Command("sc", "query", serviceName)
+	cmd := exec.Command("sc.exe", "query", serviceName)
 	out, err := cmd.Output()
 	if err != nil {
 		return false

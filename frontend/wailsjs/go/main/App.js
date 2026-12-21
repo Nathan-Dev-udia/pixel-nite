@@ -14,12 +14,20 @@ export function GetBridgeStatus() {
   return window['go']['main']['App']['GetBridgeStatus']();
 }
 
+export function GetControllers() {
+  return window['go']['main']['App']['GetControllers']();
+}
+
 export function GetGames() {
   return window['go']['main']['App']['GetGames']();
 }
 
 export function GetRunningGameIDs() {
   return window['go']['main']['App']['GetRunningGameIDs']();
+}
+
+export function IsFullscreen() {
+  return window['go']['main']['App']['IsFullscreen']();
 }
 
 export function LaunchGame(arg1) {
@@ -40,6 +48,10 @@ export function RefreshBridgeStatus() {
 
 export function StopGame(arg1) {
   return window['go']['main']['App']['StopGame'](arg1);
+}
+
+export function ToggleFullscreen() {
+  return window['go']['main']['App']['ToggleFullscreen']();
 }
 
 export function UpdateGame(arg1, arg2) {

@@ -1,9 +1,21 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using HidSharp;
 using Nefarius.ViGEm.Client;
+using Nefarius.ViGEm.Client.Exceptions;
 using Nefarius.ViGEm.Client.Targets;
 using Nefarius.ViGEm.Client.Targets.Xbox360;
 
 namespace Pixelnite.InputBridge;
+
+public sealed record ControllerTelemetry(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("batteryPercent")] int BatteryPercent,
+    [property: JsonPropertyName("batteryLabel")] string BatteryLabel,
+    [property: JsonPropertyName("isCharging")] bool IsCharging,
+    [property: JsonPropertyName("isWired")] bool IsWired
+);
 
 public sealed class BridgeService : IDisposable
 {
@@ -16,10 +28,23 @@ public sealed class BridgeService : IDisposable
     };
 
     private readonly Action<object> _emit;
+    private readonly XInputMonitor _xinput = new();
     private readonly object _gate = new();
-    private CancellationTokenSource? _cts;
-    private Task? _workerTask;
+    private readonly object _ds4StateGate = new();
+
+    private CancellationTokenSource? _emulationCts;
+    private Task? _emulationTask;
     private string _activeGameId = string.Empty;
+
+    private CancellationTokenSource? _monitorCts;
+    private Task? _monitorTask;
+    private Task? _passiveDs4Task;
+    private CancellationTokenSource? _passiveDs4Cts;
+
+    private ControllerTelemetry? _latestDs4Telemetry;
+    private bool _prevDs4PsPressed;
+    private bool _emulationActive;
+    private string _lastTelemetryJson = string.Empty;
 
     public BridgeService(Action<object> emit)
     {
@@ -53,16 +78,32 @@ public sealed class BridgeService : IDisposable
             .ToList();
     }
 
+    public void StartMonitor()
+    {
+        lock (_gate)
+        {
+            if (_monitorCts is not null)
+                return;
+
+            _monitorCts = new CancellationTokenSource();
+            var token = _monitorCts.Token;
+            _monitorTask = Task.Run(() => RunMonitorLoop(token), token);
+            StartPassiveDs4Locked();
+        }
+    }
+
     public void Start(string gameId)
     {
         Stop();
 
         lock (_gate)
         {
+            StopPassiveDs4Locked();
+            _emulationActive = true;
             _activeGameId = gameId;
-            _cts = new CancellationTokenSource();
-            var token = _cts.Token;
-            _workerTask = Task.Run(() => RunLoop(gameId, token), token);
+            _emulationCts = new CancellationTokenSource();
+            var token = _emulationCts.Token;
+            _emulationTask = Task.Run(() => RunEmulationLoop(gameId, token), token);
         }
     }
 
@@ -71,15 +112,18 @@ public sealed class BridgeService : IDisposable
         CancellationTokenSource? cts;
         Task? task;
         string gameId;
+        bool wasActive;
 
         lock (_gate)
         {
-            cts = _cts;
-            task = _workerTask;
+            cts = _emulationCts;
+            task = _emulationTask;
             gameId = _activeGameId;
-            _cts = null;
-            _workerTask = null;
+            wasActive = _emulationActive;
+            _emulationCts = null;
+            _emulationTask = null;
             _activeGameId = string.Empty;
+            _emulationActive = false;
         }
 
         if (cts is not null)
@@ -95,16 +139,195 @@ public sealed class BridgeService : IDisposable
             }
             cts.Dispose();
 
+            if (wasActive)
+            {
+                _emit(new
+                {
+                    type = "stopped",
+                    gameId,
+                    message = "Emulação de controle Xbox 360 encerrada"
+                });
+            }
+        }
+
+        lock (_gate)
+        {
+            if (_monitorCts is not null && !_emulationActive)
+            {
+                StartPassiveDs4Locked();
+            }
+        }
+    }
+
+    private void StartPassiveDs4Locked()
+    {
+        if (_passiveDs4Cts is not null || _emulationActive)
+            return;
+
+        _passiveDs4Cts = new CancellationTokenSource();
+        var token = _passiveDs4Cts.Token;
+        _passiveDs4Task = Task.Run(() => RunPassiveDs4Loop(token), token);
+    }
+
+    private void StopPassiveDs4Locked()
+    {
+        var cts = _passiveDs4Cts;
+        var task = _passiveDs4Task;
+        _passiveDs4Cts = null;
+        _passiveDs4Task = null;
+
+        if (cts is not null)
+        {
+            cts.Cancel();
+            try
+            {
+                task?.Wait(TimeSpan.FromMilliseconds(800));
+            }
+            catch
+            {
+                // Ignored on cancellation
+            }
+            cts.Dispose();
+        }
+    }
+
+    private async Task RunMonitorLoop(CancellationToken token)
+    {
+        long lastTelemetryTick = 0;
+
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                if (_xinput.PollGuideButtonPressed())
+                {
+                    _emit(new
+                    {
+                        type = "home_pressed",
+                        source = "xinput"
+                    });
+                }
+
+                long now = Environment.TickCount64;
+                if (now - lastTelemetryTick >= 2000)
+                {
+                    lastTelemetryTick = now;
+                    EmitTelemetryIfChanged(force: false);
+                }
+            }
+            catch
+            {
+                // Keep monitoring even if a transient API error occurs
+            }
+
+            try
+            {
+                await Task.Delay(50, token);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    private void EmitTelemetryIfChanged(bool force)
+    {
+        var list = new List<ControllerTelemetry>();
+
+        ControllerTelemetry? ds4;
+        lock (_ds4StateGate)
+        {
+            ds4 = _latestDs4Telemetry;
+        }
+        if (ds4 is not null)
+        {
+            list.Add(ds4);
+        }
+
+        list.AddRange(_xinput.GetConnectedControllers());
+
+        string json = JsonSerializer.Serialize(list);
+        if (force || json != _lastTelemetryJson)
+        {
+            _lastTelemetryJson = json;
             _emit(new
             {
-                type = "stopped",
-                gameId,
-                message = "Emulação de controle Xbox 360 encerrada"
+                type = "telemetry",
+                controllers = list
             });
         }
     }
 
-    private void RunLoop(string gameId, CancellationToken token)
+    private async Task RunPassiveDs4Loop(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            var devices = FindDs4Devices();
+            if (devices.Count == 0)
+            {
+                UpdateDs4Telemetry(null);
+                _prevDs4PsPressed = false;
+                try
+                {
+                    await Task.Delay(1500, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                continue;
+            }
+
+            var device = devices[0];
+            string name = SafeName(device);
+            try
+            {
+                using var stream = device.Open();
+                stream.ReadTimeout = 200;
+                var buffer = new byte[device.GetMaxInputReportLength()];
+
+                while (!token.IsCancellationRequested)
+                {
+                    int read;
+                    try
+                    {
+                        read = stream.Read(buffer, 0, buffer.Length);
+                    }
+                    catch (TimeoutException)
+                    {
+                        continue;
+                    }
+
+                    if (read <= 0) continue;
+                    if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
+                        continue;
+
+                    HandleDs4StateTelemetryAndHome(name, state);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                // Device disconnected or busy; wait and retry
+                UpdateDs4Telemetry(null);
+                _prevDs4PsPressed = false;
+                try
+                {
+                    await Task.Delay(1000, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    private void RunEmulationLoop(string gameId, CancellationToken token)
     {
         var devices = FindDs4Devices();
         if (devices.Count == 0)
@@ -121,10 +344,38 @@ public sealed class BridgeService : IDisposable
         var device = devices[0];
         string name = SafeName(device);
 
-        using var client = new ViGEmClient();
-        var pad = client.CreateXbox360Controller();
-        pad.AutoSubmitReport = false;
-        pad.Connect();
+        ViGEmClient? client = null;
+        IXbox360Controller? pad = null;
+
+        try
+        {
+            client = new ViGEmClient();
+            pad = client.CreateXbox360Controller();
+            pad.AutoSubmitReport = false;
+            pad.Connect();
+        }
+        catch (VigemBusNotFoundException)
+        {
+            client?.Dispose();
+            _emit(new
+            {
+                type = "error",
+                gameId,
+                message = "Driver ViGEmBus não encontrado. Instale o ViGEmBus para emular controle Xbox 360."
+            });
+            return;
+        }
+        catch (Exception ex)
+        {
+            client?.Dispose();
+            _emit(new
+            {
+                type = "error",
+                gameId,
+                message = $"Falha ao iniciar ViGEmBus: {ex.Message}"
+            });
+            return;
+        }
 
         _emit(new
         {
@@ -157,6 +408,7 @@ public sealed class BridgeService : IDisposable
                 if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
                     continue;
 
+                HandleDs4StateTelemetryAndHome(name, state);
                 ApplyToXbox360(pad, state);
                 pad.SubmitReport();
             }
@@ -186,6 +438,41 @@ public sealed class BridgeService : IDisposable
             {
                 // Ignore disconnect race on exit
             }
+            client.Dispose();
+        }
+    }
+
+    private void HandleDs4StateTelemetryAndHome(string name, Ds4State state)
+    {
+        if (state.Ps && !_prevDs4PsPressed)
+        {
+            _emit(new
+            {
+                type = "home_pressed",
+                source = "ds4"
+            });
+        }
+        _prevDs4PsPressed = state.Ps;
+
+        string label = state.BatteryPercent >= 0
+            ? (state.IsCharging ? $"{state.BatteryPercent}% (Carregando)" : $"{state.BatteryPercent}%")
+            : "Desconhecida";
+
+        UpdateDs4Telemetry(new ControllerTelemetry(
+            Name: name,
+            Kind: "ds4",
+            BatteryPercent: state.BatteryPercent,
+            BatteryLabel: label,
+            IsCharging: state.IsCharging,
+            IsWired: state.IsCharging
+        ));
+    }
+
+    private void UpdateDs4Telemetry(ControllerTelemetry? telemetry)
+    {
+        lock (_ds4StateGate)
+        {
+            _latestDs4Telemetry = telemetry;
         }
     }
 
@@ -246,5 +533,30 @@ public sealed class BridgeService : IDisposable
     public void Dispose()
     {
         Stop();
+
+        CancellationTokenSource? mCts;
+        Task? mTask;
+        lock (_gate)
+        {
+            StopPassiveDs4Locked();
+            mCts = _monitorCts;
+            mTask = _monitorTask;
+            _monitorCts = null;
+            _monitorTask = null;
+        }
+
+        if (mCts is not null)
+        {
+            mCts.Cancel();
+            try
+            {
+                mTask?.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch
+            {
+                // Ignored on cancellation
+            }
+            mCts.Dispose();
+        }
     }
 }

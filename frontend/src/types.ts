@@ -30,6 +30,15 @@ export interface BridgeStatus {
   message: string;
 }
 
+export interface ControllerTelemetry {
+  name: string;
+  kind: 'ds4' | 'xinput' | string;
+  batteryPercent: number;
+  batteryLabel: string;
+  isCharging: boolean;
+  isWired: boolean;
+}
+
 export interface GameStateEvent {
   gameId: string;
   running: boolean;

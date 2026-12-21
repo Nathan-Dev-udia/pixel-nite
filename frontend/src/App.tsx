@@ -1,21 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AddGame,
   DeleteGame,
   GetBridgeStatus,
+  GetControllers,
   GetGames,
   GetRunningGameIDs,
+  IsFullscreen,
   LaunchGame,
   PickCoverImage,
   PickExecutable,
   RefreshBridgeStatus,
   StopGame,
+  ToggleFullscreen,
   UpdateGame,
 } from '../wailsjs/go/main/App';
 import { EventsOff, EventsOn } from '../wailsjs/runtime/runtime';
 import { GameModal } from './components/GameModal';
+import { HomeMenu } from './components/HomeMenu';
 import { GamepadDirection, useGamepad } from './hooks/useGamepad';
-import { BridgeStatus, Game, GameInput, GameStateEvent } from './types';
+import { BridgeStatus, ControllerTelemetry, Game, GameInput, GameStateEvent } from './types';
 import './App.css';
 
 function formatPlayTime(seconds: number): string {
@@ -35,11 +39,16 @@ export default function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
+  const [telemetry, setTelemetry] = useState<ControllerTelemetry[]>([]);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
+  const [homeMenuOpen, setHomeMenuOpen] = useState(false);
+  const [homeFocusedIndex, setHomeFocusedIndex] = useState(0);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [toast, setToast] = useState<string>('');
+  const lastHomeToggleRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -48,15 +57,29 @@ export default function App() {
     }, 3500);
   }, []);
 
+  const toggleHomeMenu = useCallback(() => {
+    const now = Date.now();
+    if (now - lastHomeToggleRef.current < 350) return;
+    lastHomeToggleRef.current = now;
+    setHomeMenuOpen((prev) => {
+      if (!prev) setHomeFocusedIndex(0);
+      return !prev;
+    });
+  }, []);
+
   const loadInitialData = useCallback(async () => {
-    const [list, running, bridgeStatus] = await Promise.all([
+    const [list, running, bridgeStatus, ctrls, fs] = await Promise.all([
       GetGames(),
       GetRunningGameIDs(),
       GetBridgeStatus(),
+      GetControllers(),
+      IsFullscreen(),
     ]);
     setGames((list as Game[]) || []);
     setRunningIds(new Set(running || []));
     setBridge(bridgeStatus as BridgeStatus);
+    setTelemetry((ctrls as ControllerTelemetry[]) || []);
+    setIsFullscreen(Boolean(fs));
   }, []);
 
   useEffect(() => {
@@ -81,11 +104,21 @@ export default function App() {
       setBridge(st);
     });
 
+    EventsOn('controller:telemetry', (list: ControllerTelemetry[]) => {
+      setTelemetry(list || []);
+    });
+
+    EventsOn('controller:home', () => {
+      toggleHomeMenu();
+    });
+
     return () => {
       EventsOff('game:state');
       EventsOff('bridge:status');
+      EventsOff('controller:telemetry');
+      EventsOff('controller:home');
     };
-  }, [loadInitialData, showToast]);
+  }, [loadInitialData, showToast, toggleHomeMenu]);
 
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -100,6 +133,26 @@ export default function App() {
   }, [filteredGames.length, selectedIndex]);
 
   const selectedGame = filteredGames[selectedIndex] || null;
+  const activeGame = useMemo(
+    () => games.find((g) => runningIds.has(g.id)) || null,
+    [games, runningIds]
+  );
+
+  const handleToggleFullscreen = useCallback(async () => {
+    try {
+      const fs = await ToggleFullscreen();
+      setIsFullscreen(Boolean(fs));
+      showToast(fs ? 'Modo tela cheia ativado' : 'Modo janela ativado');
+    } catch (err) {
+      showToast(String(err));
+    }
+  }, [showToast]);
+
+  const handleRefreshBridge = useCallback(async () => {
+    const st = (await RefreshBridgeStatus()) as BridgeStatus;
+    setBridge(st);
+    showToast(st.message);
+  }, [showToast]);
 
   const handleLaunchOrStop = useCallback(
     async (game: Game) => {
@@ -122,8 +175,30 @@ export default function App() {
     [runningIds, showToast]
   );
 
+  const homeActionCount = activeGame ? 4 : 3;
+
+  const triggerHomeAction = useCallback(
+    (idx: number) => {
+      const ids = activeGame
+        ? ['fullscreen', 'stop-game', 'refresh-bridge', 'close']
+        : ['fullscreen', 'refresh-bridge', 'close'];
+      const chosen = ids[idx];
+      if (chosen === 'fullscreen') handleToggleFullscreen();
+      else if (chosen === 'stop-game' && activeGame) handleLaunchOrStop(activeGame);
+      else if (chosen === 'refresh-bridge') handleRefreshBridge();
+      else if (chosen === 'close') setHomeMenuOpen(false);
+    },
+    [activeGame, handleLaunchOrStop, handleRefreshBridge, handleToggleFullscreen]
+  );
+
   const navigateGrid = useCallback(
     (dir: GamepadDirection) => {
+      if (homeMenuOpen) {
+        if (dir === 'down') setHomeFocusedIndex((curr) => (curr + 1) % homeActionCount);
+        if (dir === 'up')
+          setHomeFocusedIndex((curr) => (curr - 1 + homeActionCount) % homeActionCount);
+        return;
+      }
       if (modalOpen || filteredGames.length === 0) return;
       const cols = Math.max(1, Math.floor((window.innerWidth - 64) / 216));
       setSelectedIndex((curr) => {
@@ -134,29 +209,55 @@ export default function App() {
         return curr;
       });
     },
-    [filteredGames.length, modalOpen]
+    [filteredGames.length, homeActionCount, homeMenuOpen, modalOpen]
   );
 
   const controllers = useGamepad({
     onNavigate: navigateGrid,
     onConfirm: () => {
+      if (homeMenuOpen) {
+        triggerHomeAction(homeFocusedIndex);
+        return;
+      }
       if (!modalOpen && selectedGame) {
         handleLaunchOrStop(selectedGame);
       }
     },
     onBack: () => {
+      if (homeMenuOpen) {
+        setHomeMenuOpen(false);
+        return;
+      }
       if (modalOpen) setModalOpen(false);
     },
     onEdit: () => {
-      if (!modalOpen && selectedGame) {
+      if (!homeMenuOpen && !modalOpen && selectedGame) {
         setEditingGame(selectedGame);
         setModalOpen(true);
       }
     },
+    onHome: toggleHomeMenu,
   });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F11') {
+        e.preventDefault();
+        handleToggleFullscreen();
+        return;
+      }
+      if (e.key === 'Home') {
+        e.preventDefault();
+        toggleHomeMenu();
+        return;
+      }
+      if (homeMenuOpen) {
+        if (e.key === 'Escape') setHomeMenuOpen(false);
+        else if (e.key === 'ArrowDown') navigateGrid('down');
+        else if (e.key === 'ArrowUp') navigateGrid('up');
+        else if (e.key === 'Enter') triggerHomeAction(homeFocusedIndex);
+        return;
+      }
       if (modalOpen) {
         if (e.key === 'Escape') setModalOpen(false);
         return;
@@ -172,7 +273,17 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalOpen, navigateGrid, selectedGame, handleLaunchOrStop]);
+  }, [
+    homeMenuOpen,
+    homeFocusedIndex,
+    modalOpen,
+    navigateGrid,
+    selectedGame,
+    handleLaunchOrStop,
+    handleToggleFullscreen,
+    toggleHomeMenu,
+    triggerHomeAction,
+  ]);
 
   const handleSaveGame = async (input: GameInput, id?: string) => {
     if (id) {
@@ -193,11 +304,7 @@ export default function App() {
     showToast('Jogo removido.');
   };
 
-  const handleRefreshBridge = async () => {
-    const st = (await RefreshBridgeStatus()) as BridgeStatus;
-    setBridge(st);
-    showToast(st.message);
-  };
+  const primaryTelemetry = telemetry[0] || null;
 
   return (
     <div className="app-shell">
@@ -220,6 +327,22 @@ export default function App() {
           />
           <button
             type="button"
+            className="btn btn-secondary"
+            onClick={handleToggleFullscreen}
+            title="Alternar tela cheia (F11)"
+          >
+            {isFullscreen ? 'Janela' : 'Tela cheia'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={toggleHomeMenu}
+            title="Abrir menu rápido (Home)"
+          >
+            Menu Home
+          </button>
+          <button
+            type="button"
             className="btn btn-primary"
             onClick={() => {
               setEditingGame(null);
@@ -232,9 +355,20 @@ export default function App() {
       </header>
 
       <section className="status-strip">
-        <div className={`status-pill ${controllers.length > 0 ? 'ok' : 'muted'}`}>
+        <div
+          className={`status-pill ${
+            telemetry.length > 0 || controllers.length > 0 ? 'ok' : 'muted'
+          }`}
+        >
           <span className="dot" />
-          {controllers.length > 0 ? (
+          {primaryTelemetry ? (
+            <span>
+              <strong>{primaryTelemetry.name}:</strong>{' '}
+              {primaryTelemetry.isCharging ? '⚡ ' : ''}
+              {primaryTelemetry.batteryLabel}
+              {telemetry.length > 1 ? ` (+${telemetry.length - 1})` : ''}
+            </span>
+          ) : controllers.length > 0 ? (
             <span>
               <strong>{controllers.length} controle(s):</strong>{' '}
               {shortenControllerName(controllers[0].id)}
@@ -363,11 +497,34 @@ export default function App() {
           <kbd>X</kbd> Editar
         </span>
         <span>
-          <kbd>B / Esc</kbd> Fechar modal
+          <kbd>Home / PS / Guide</kbd> Menu rápido
+        </span>
+        <span>
+          <kbd>F11</kbd> Tela cheia
         </span>
       </footer>
 
       {toast && <div className="toast">{toast}</div>}
+
+      <HomeMenu
+        isOpen={homeMenuOpen}
+        controllers={telemetry}
+        fallbackControllers={controllers}
+        bridge={bridge}
+        isFullscreen={isFullscreen}
+        activeGame={activeGame}
+        focusedIndex={homeFocusedIndex}
+        onFocusChange={setHomeFocusedIndex}
+        onClose={() => setHomeMenuOpen(false)}
+        onToggleFullscreen={handleToggleFullscreen}
+        onStopActiveGame={() => {
+          if (activeGame) {
+            handleLaunchOrStop(activeGame);
+            setHomeMenuOpen(false);
+          }
+        }}
+        onRefreshBridge={handleRefreshBridge}
+      />
 
       <GameModal
         isOpen={modalOpen}
