@@ -66,6 +66,7 @@ func NewApp() *App {
 			runtime.EventsEmit(app.ctx, "game:state", evt)
 		}
 	})
+	app.bridge.StartBackgroundMonitor()
 	return app
 }
 

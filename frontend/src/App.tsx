@@ -104,6 +104,7 @@ export default function App() {
 
   const lastHomeToggleRef = useRef(0);
   const navHandlerRef = useRef<(action: string) => void>(() => {});
+  const runningCountRef = useRef(0);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const sidecarAvailable = Boolean(bridge?.sidecarAvailable);
 
@@ -200,7 +201,7 @@ export default function App() {
     });
 
     EventsOn('controller:nav', (action: string) => {
-      if (!document.hasFocus()) return;
+      if (runningCountRef.current > 0 && !document.hasFocus()) return;
       navHandlerRef.current(action);
     });
 
@@ -215,6 +216,7 @@ export default function App() {
 
   // Tick every second while any game is running for live playtime display
   useEffect(() => {
+    runningCountRef.current = runningIds.size;
     if (runningIds.size === 0) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
