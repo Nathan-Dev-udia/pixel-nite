@@ -36,7 +36,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [onlineOpen, setOnlineOpen] = useState(false);
+  const [onlineTarget, setOnlineTarget] = useState<'cover' | 'hero' | null>(null);
   const [onlineQuery, setOnlineQuery] = useState('');
   const [onlineLoading, setOnlineLoading] = useState(false);
   const [onlineResults, setOnlineResults] = useState<SearchResult[]>([]);
@@ -45,7 +45,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setError('');
-    setOnlineOpen(false);
+    setOnlineTarget(null);
     setOnlineResults([]);
     setOnlineLoading(false);
     setApplyingAppId(null);
@@ -131,15 +131,16 @@ export const GameModal: React.FC<GameModalProps> = ({
     }
   };
 
-  const handleToggleOnline = () => {
-    const next = !onlineOpen;
-    setOnlineOpen(next);
-    if (next) {
-      const initialQ = (onlineQuery || title).trim();
-      setOnlineQuery(initialQ);
-      if (initialQ) {
-        runOnlineSearch(initialQ);
-      }
+  const handleOpenOnline = (target: 'cover' | 'hero') => {
+    if (onlineTarget === target) {
+      setOnlineTarget(null);
+      return;
+    }
+    setOnlineTarget(target);
+    const initialQ = (onlineQuery || title).trim();
+    setOnlineQuery(initialQ);
+    if (initialQ) {
+      runOnlineSearch(initialQ);
     }
   };
 
@@ -152,9 +153,9 @@ export const GameModal: React.FC<GameModalProps> = ({
       setTitle(updated.title);
       setOnlineCoverUrl(updated.coverUrl || '');
       setOnlineHeroUrl(updated.heroUrl || '');
-      setCoverDataUrl('');
-      setHeroDataUrl('');
-      setOnlineOpen(false);
+      if (onlineTarget === 'cover') setCoverDataUrl('');
+      if (onlineTarget === 'hero') setHeroDataUrl('');
+      setOnlineTarget(null);
     } catch (err) {
       setError(String(err));
     } finally {
@@ -277,9 +278,24 @@ export const GameModal: React.FC<GameModalProps> = ({
                   )}
                 </div>
                 <div className="cover-actions">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={handlePickCover}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handlePickCover}
+                  >
                     Importar do PC
                   </button>
+                  {canSearchOnline && (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${
+                        onlineTarget === 'cover' ? 'btn-primary' : 'btn-secondary'
+                      }`}
+                      onClick={() => handleOpenOnline('cover')}
+                    >
+                      Procurar online
+                    </button>
+                  )}
                   {coverDataUrl && (
                     <button
                       type="button"
@@ -304,9 +320,24 @@ export const GameModal: React.FC<GameModalProps> = ({
                   )}
                 </div>
                 <div className="cover-actions">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={handlePickHero}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handlePickHero}
+                  >
                     Importar do PC
                   </button>
+                  {canSearchOnline && (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${
+                        onlineTarget === 'hero' ? 'btn-primary' : 'btn-secondary'
+                      }`}
+                      onClick={() => handleOpenOnline('hero')}
+                    >
+                      Procurar online
+                    </button>
+                  )}
                   {heroDataUrl && (
                     <button
                       type="button"
@@ -321,70 +352,73 @@ export const GameModal: React.FC<GameModalProps> = ({
             </div>
           </div>
 
-          {canSearchOnline && (
-            <div className="online-section">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={handleToggleOnline}
-              >
-                {onlineOpen ? 'Fechar busca online' : 'Procurar online (Steam PT-BR)'}
-              </button>
+          {canSearchOnline && onlineTarget !== null && (
+            <div className="online-picker">
+              <div className="online-picker-header">
+                <span>
+                  {onlineTarget === 'cover'
+                    ? 'Buscar capa online (Steam PT-BR)'
+                    : 'Buscar banner online (Steam PT-BR)'}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setOnlineTarget(null)}
+                  aria-label="Fechar busca online"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="input-row">
+                <input
+                  type="text"
+                  value={onlineQuery}
+                  onChange={(e) => setOnlineQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      runOnlineSearch(onlineQuery);
+                    }
+                  }}
+                  placeholder="Nome do jogo na Steam..."
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={onlineLoading}
+                  onClick={() => runOnlineSearch(onlineQuery)}
+                >
+                  {onlineLoading ? 'Buscando...' : 'Buscar'}
+                </button>
+              </div>
 
-              {onlineOpen && (
-                <div className="online-picker">
-                  <div className="input-row">
-                    <input
-                      type="text"
-                      value={onlineQuery}
-                      onChange={(e) => setOnlineQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          runOnlineSearch(onlineQuery);
-                        }
-                      }}
-                      placeholder="Nome do jogo na Steam..."
-                    />
+              <div className="online-results">
+                {onlineLoading ? (
+                  <div className="online-empty">Buscando jogos na Steam...</div>
+                ) : onlineResults.length === 0 ? (
+                  <div className="online-empty">Nenhum resultado encontrado.</div>
+                ) : (
+                  onlineResults.map((item) => (
                     <button
+                      key={item.appId}
                       type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={onlineLoading}
-                      onClick={() => runOnlineSearch(onlineQuery)}
+                      className="online-result-item"
+                      disabled={applyingAppId !== null}
+                      onClick={() => handleApplyOnlineResult(item)}
                     >
-                      {onlineLoading ? 'Buscando...' : 'Buscar'}
+                      {item.tinyImage ? (
+                        <img src={item.tinyImage} alt={item.name} />
+                      ) : (
+                        <div className="online-thumb-placeholder" />
+                      )}
+                      <span className="online-result-name">{item.name}</span>
+                      <span className="online-apply-badge">
+                        {applyingAppId === item.appId ? 'Aplicando...' : 'Aplicar'}
+                      </span>
                     </button>
-                  </div>
-
-                  <div className="online-results">
-                    {onlineLoading ? (
-                      <div className="online-empty">Buscando jogos na Steam...</div>
-                    ) : onlineResults.length === 0 ? (
-                      <div className="online-empty">Nenhum resultado encontrado.</div>
-                    ) : (
-                      onlineResults.map((item) => (
-                        <button
-                          key={item.appId}
-                          type="button"
-                          className="online-result-item"
-                          disabled={applyingAppId !== null}
-                          onClick={() => handleApplyOnlineResult(item)}
-                        >
-                          {item.tinyImage ? (
-                            <img src={item.tinyImage} alt={item.name} />
-                          ) : (
-                            <div className="online-thumb-placeholder" />
-                          )}
-                          <span className="online-result-name">{item.name}</span>
-                          <span className="online-apply-badge">
-                            {applyingAppId === item.appId ? 'Aplicando...' : 'Aplicar'}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
+                  ))
+                )}
+              </div>
             </div>
           )}
 

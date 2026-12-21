@@ -27,6 +27,12 @@ type ControllerTelemetry struct {
 	IsWired        bool   `json:"isWired"`
 }
 
+// NavEvent carries a UI navigation action and the input source ("ds4" | "xinput").
+type NavEvent struct {
+	Action string `json:"action"`
+	Source string `json:"source"`
+}
+
 type sidecarEvent struct {
 	Type        string                `json:"type"`
 	Action      string                `json:"action"`
@@ -64,11 +70,11 @@ type Manager struct {
 	onStatusFunc    func(Status)
 	onTelemetryFunc func([]ControllerTelemetry)
 	onHomeFunc      func(string)
-	onNavFunc       func(string)
+	onNavFunc       func(NavEvent)
 }
 
 // NewManager creates a bridge manager and probes the local system.
-func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(string), onNav func(string)) *Manager {
+func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(string), onNav func(NavEvent)) *Manager {
 	m := &Manager{
 		controllers:     []ControllerTelemetry{},
 		onStatusFunc:    onStatus,
@@ -307,7 +313,7 @@ func (m *Manager) readSidecarOutput(stdout io.ReadCloser) {
 			cb := m.onNavFunc
 			m.mu.Unlock()
 			if cb != nil {
-				cb(evt.Action)
+				cb(NavEvent{Action: evt.Action, Source: evt.Source})
 			}
 			continue
 		}

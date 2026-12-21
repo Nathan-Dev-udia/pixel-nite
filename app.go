@@ -55,9 +55,9 @@ func NewApp() *App {
 				runtime.EventsEmit(app.ctx, "controller:home", source)
 			}
 		},
-		func(action string) {
+		func(navEvt inputbridge.NavEvent) {
 			if app.ctx != nil {
-				runtime.EventsEmit(app.ctx, "controller:nav", action)
+				runtime.EventsEmit(app.ctx, "controller:nav", navEvt)
 			}
 		},
 	)

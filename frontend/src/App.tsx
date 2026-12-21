@@ -37,7 +37,9 @@ import {
   Game,
   GameInput,
   GameStateEvent,
+  InputMode,
   IntroVideoFit,
+  NavEventPayload,
   SearchResult,
   UITheme,
 } from './types';
@@ -103,6 +105,7 @@ export default function App() {
   const [installingVigem, setInstallingVigem] = useState(false);
   const [fetchingMetaId, setFetchingMetaId] = useState<string>('');
   const [fetchingAll, setFetchingAll] = useState(false);
+  const [inputMode, setInputMode] = useState<InputMode>('keyboard');
   const [toast, setToast] = useState<string>('');
 
   const lastHomeToggleRef = useRef(0);
@@ -203,9 +206,15 @@ export default function App() {
       toggleHomeMenu();
     });
 
-    EventsOn('controller:nav', (action: string) => {
+    EventsOn('controller:nav', (payload: NavEventPayload | string) => {
       if (runningCountRef.current > 0 && !document.hasFocus()) return;
-      navHandlerRef.current(action);
+      if (typeof payload === 'string') {
+        setInputMode('xbox');
+        navHandlerRef.current(payload);
+        return;
+      }
+      setInputMode(payload.source === 'ds4' ? 'ds4' : 'xbox');
+      navHandlerRef.current(payload.action);
     });
 
     return () => {
@@ -570,32 +579,47 @@ export default function App() {
 
   const controllers = useGamepad({
     onNavigate: (dir) => {
-      if (!sidecarAvailable) navigateGrid(dir);
+      if (!sidecarAvailable) {
+        setInputMode('xbox');
+        navigateGrid(dir);
+      }
     },
     onConfirm: () => {
       if (sidecarAvailable) return;
+      setInputMode('xbox');
       handleNavAction('confirm');
     },
     onBack: () => {
       if (sidecarAvailable) return;
+      setInputMode('xbox');
       handleNavAction('back');
     },
     onEdit: () => {
       if (sidecarAvailable) return;
+      setInputMode('xbox');
       handleNavAction('edit');
     },
     onMetadata: () => {
       if (sidecarAvailable) return;
+      setInputMode('xbox');
       handleNavAction('metadata');
     },
     onHome: () => {
       if (sidecarAvailable) return;
+      setInputMode('xbox');
       toggleHomeMenu();
     },
   });
 
   useEffect(() => {
+    const onPointerOrKey = () => setInputMode('keyboard');
+    window.addEventListener('mousedown', onPointerOrKey);
+    return () => window.removeEventListener('mousedown', onPointerOrKey);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      setInputMode('keyboard');
       if (introPlaying) return;
       if (e.key === 'F11') {
         e.preventDefault();
@@ -1206,24 +1230,58 @@ export default function App() {
       </main>
 
       <footer className="hint-bar">
-        <span>
-          <kbd>D-Pad / Analógico</kbd> Navegar
-        </span>
-        <span>
-          <kbd>A / Enter</kbd> Jogar
-        </span>
-        <span>
-          <kbd>Y / △</kbd> Baixar info PT-BR
-        </span>
-        <span>
-          <kbd>X / □</kbd> Editar
-        </span>
-        <span>
-          <kbd>Home / PS</kbd> Menu rápido
-        </span>
-        <span>
-          <kbd>F11</kbd> Tela cheia
-        </span>
+        {inputMode === 'ds4' ? (
+          <>
+            <span>
+              <kbd>D-Pad</kbd> Navegar
+            </span>
+            <span>
+              <kbd>✕</kbd> Jogar
+            </span>
+            <span>
+              <kbd>△</kbd> Info PT-BR
+            </span>
+            <span>
+              <kbd>□</kbd> Editar
+            </span>
+            <span>
+              <kbd>PS</kbd> Menu
+            </span>
+          </>
+        ) : inputMode === 'xbox' ? (
+          <>
+            <span>
+              <kbd>D-Pad</kbd> Navegar
+            </span>
+            <span>
+              <kbd>A</kbd> Jogar
+            </span>
+            <span>
+              <kbd>Y</kbd> Info PT-BR
+            </span>
+            <span>
+              <kbd>X</kbd> Editar
+            </span>
+            <span>
+              <kbd>Guide</kbd> Menu
+            </span>
+          </>
+        ) : (
+          <>
+            <span>
+              <kbd>Setas</kbd> Navegar
+            </span>
+            <span>
+              <kbd>Enter</kbd> Jogar
+            </span>
+            <span>
+              <kbd>Home</kbd> Menu
+            </span>
+            <span>
+              <kbd>F11</kbd> Tela cheia
+            </span>
+          </>
+        )}
       </footer>
 
       {toast && <div className="toast">{toast}</div>}
@@ -1236,6 +1294,7 @@ export default function App() {
         isFullscreen={isFullscreen}
         activeGame={activeGame}
         settings={settings}
+        inputMode={inputMode}
         focusedIndex={homeFocusedIndex}
         onFocusChange={setHomeFocusedIndex}
         onClose={() => setHomeMenuOpen(false)}

@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
 import { ConnectedController } from '../hooks/useGamepad';
 import { getThemeDefinition } from '../themes/themes';
-import { AppSettings, BridgeStatus, ControllerTelemetry, Game, IntroVideoFit } from '../types';
+import {
+  AppSettings,
+  BridgeStatus,
+  ControllerTelemetry,
+  Game,
+  InputMode,
+  IntroVideoFit,
+} from '../types';
 
 export interface HomeMenuAction {
   id: string;
@@ -19,6 +26,7 @@ interface HomeMenuProps {
   isFullscreen: boolean;
   activeGame: Game | null;
   settings: AppSettings;
+  inputMode: InputMode;
   focusedIndex: number;
   onFocusChange: (index: number) => void;
   onClose: () => void;
@@ -69,6 +77,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   isFullscreen,
   activeGame,
   settings,
+  inputMode,
   focusedIndex,
   onFocusChange,
   onClose,
@@ -268,15 +277,43 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
         </section>
 
         <div className="home-footer">
-          <span>
-            <kbd>↑ / ↓</kbd> Mover
-          </span>
-          <span>
-            <kbd>A / Enter</kbd> Selecionar
-          </span>
-          <span>
-            <kbd>B / Esc</kbd> Fechar
-          </span>
+          {inputMode === 'ds4' ? (
+            <>
+              <span>
+                <kbd>↑ / ↓</kbd> Mover
+              </span>
+              <span>
+                <kbd>✕</kbd> Selecionar
+              </span>
+              <span>
+                <kbd>○</kbd> Fechar
+              </span>
+            </>
+          ) : inputMode === 'xbox' ? (
+            <>
+              <span>
+                <kbd>↑ / ↓</kbd> Mover
+              </span>
+              <span>
+                <kbd>A</kbd> Selecionar
+              </span>
+              <span>
+                <kbd>B</kbd> Fechar
+              </span>
+            </>
+          ) : (
+            <>
+              <span>
+                <kbd>↑ / ↓</kbd> Mover
+              </span>
+              <span>
+                <kbd>Enter</kbd> Selecionar
+              </span>
+              <span>
+                <kbd>Esc</kbd> Fechar
+              </span>
+            </>
+          )}
         </div>
       </aside>
     </div>
