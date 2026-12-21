@@ -6,6 +6,7 @@ import {
   GetControllers,
   GetGames,
   GetRunningGameIDs,
+  InstallViGEmBus,
   IsFullscreen,
   LaunchGame,
   PickCoverImage,
@@ -47,6 +48,7 @@ export default function App() {
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const [homeFocusedIndex, setHomeFocusedIndex] = useState(0);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
+  const [installingVigem, setInstallingVigem] = useState(false);
   const [toast, setToast] = useState<string>('');
   const lastHomeToggleRef = useRef(0);
   const navHandlerRef = useRef<(action: string) => void>(() => {});
@@ -162,6 +164,22 @@ export default function App() {
     showToast(st.message);
   }, [showToast]);
 
+  const handleInstallVigem = useCallback(async () => {
+    if (installingVigem) return;
+    setInstallingVigem(true);
+    showToast('Baixando e abrindo instalador do ViGEmBus...');
+    try {
+      await InstallViGEmBus();
+      const st = (await RefreshBridgeStatus()) as BridgeStatus;
+      setBridge(st);
+      showToast(st.vigemInstalled ? 'ViGEmBus pronto!' : st.message);
+    } catch (err) {
+      showToast(String(err));
+    } finally {
+      setInstallingVigem(false);
+    }
+  }, [installingVigem, showToast]);
+
   const handleLaunchOrStop = useCallback(
     async (game: Game) => {
       try {
@@ -183,20 +201,34 @@ export default function App() {
     [runningIds, showToast]
   );
 
-  const homeActionCount = activeGame ? 4 : 3;
+  const needsVigemInstall = Boolean(bridge && !bridge.vigemInstalled);
+  const homeActionIds = useMemo(() => {
+    const ids = ['fullscreen'];
+    if (activeGame) ids.push('stop-game');
+    if (needsVigemInstall) ids.push('install-vigem');
+    ids.push('refresh-bridge', 'close');
+    return ids;
+  }, [activeGame, needsVigemInstall]);
+
+  const homeActionCount = homeActionIds.length;
 
   const triggerHomeAction = useCallback(
     (idx: number) => {
-      const ids = activeGame
-        ? ['fullscreen', 'stop-game', 'refresh-bridge', 'close']
-        : ['fullscreen', 'refresh-bridge', 'close'];
-      const chosen = ids[idx];
+      const chosen = homeActionIds[idx];
       if (chosen === 'fullscreen') handleToggleFullscreen();
       else if (chosen === 'stop-game' && activeGame) handleLaunchOrStop(activeGame);
+      else if (chosen === 'install-vigem') handleInstallVigem();
       else if (chosen === 'refresh-bridge') handleRefreshBridge();
       else if (chosen === 'close') setHomeMenuOpen(false);
     },
-    [activeGame, handleLaunchOrStop, handleRefreshBridge, handleToggleFullscreen]
+    [
+      activeGame,
+      homeActionIds,
+      handleInstallVigem,
+      handleLaunchOrStop,
+      handleRefreshBridge,
+      handleToggleFullscreen,
+    ]
   );
 
   const navigateGrid = useCallback(
@@ -444,6 +476,16 @@ export default function App() {
         >
           <span className="dot" />
           <span>{bridge?.message || 'Verificando driver ViGEmBus...'}</span>
+          {bridge && !bridge.vigemInstalled && (
+            <button
+              type="button"
+              className="pill-action"
+              onClick={handleInstallVigem}
+              disabled={installingVigem}
+            >
+              {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
+            </button>
+          )}
           <button
             type="button"
             className="pill-refresh"
@@ -578,6 +620,8 @@ export default function App() {
           }
         }}
         onRefreshBridge={handleRefreshBridge}
+        installingVigem={installingVigem}
+        onInstallVigem={handleInstallVigem}
       />
 
       <GameModal

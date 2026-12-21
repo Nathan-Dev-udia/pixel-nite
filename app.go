@@ -110,6 +110,10 @@ func (a *App) RefreshBridgeStatus() inputbridge.Status {
 	return a.bridge.Refresh()
 }
 
+func (a *App) InstallViGEmBus() error {
+	return a.bridge.InstallViGEmBus()
+}
+
 func (a *App) GetControllers() []inputbridge.ControllerTelemetry {
 	return a.bridge.Controllers()
 }

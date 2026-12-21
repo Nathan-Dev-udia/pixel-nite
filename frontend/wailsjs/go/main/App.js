@@ -26,6 +26,10 @@ export function GetRunningGameIDs() {
   return window['go']['main']['App']['GetRunningGameIDs']();
 }
 
+export function InstallViGEmBus() {
+  return window['go']['main']['App']['InstallViGEmBus']();
+}
+
 export function IsFullscreen() {
   return window['go']['main']['App']['IsFullscreen']();
 }

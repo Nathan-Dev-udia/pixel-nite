@@ -123,6 +123,27 @@
   color: var(--text);
 }
 
+.pill-action {
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 0.14s ease, opacity 0.14s ease;
+}
+
+.pill-action:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.pill-action:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .library-area {
   flex: 1;
   overflow-y: auto;

@@ -23,6 +23,8 @@ interface HomeMenuProps {
   onToggleFullscreen: () => void;
   onStopActiveGame: () => void;
   onRefreshBridge: () => void;
+  installingVigem?: boolean;
+  onInstallVigem?: () => void;
 }
 
 function shortenName(id: string): string {
@@ -51,6 +53,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onToggleFullscreen,
   onStopActiveGame,
   onRefreshBridge,
+  installingVigem,
+  onInstallVigem,
 }) => {
   const actions: HomeMenuAction[] = [
     {
@@ -67,6 +71,16 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             sublabel: 'Fecha o processo do jogo em execução',
             danger: true,
             onSelect: onStopActiveGame,
+          },
+        ]
+      : []),
+    ...(bridge && !bridge.vigemInstalled && onInstallVigem
+      ? [
+          {
+            id: 'install-vigem',
+            label: installingVigem ? 'Instalando driver ViGEmBus...' : 'Instalar driver ViGEmBus',
+            sublabel: 'Baixa e executa o instalador oficial',
+            onSelect: onInstallVigem,
           },
         ]
       : []),

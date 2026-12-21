@@ -15,6 +15,8 @@ export function GetGames():Promise<Array<library.Game>>;
 
 export function GetRunningGameIDs():Promise<Array<string>>;
 
+export function InstallViGEmBus():Promise<void>;
+
 export function IsFullscreen():Promise<boolean>;
 
 export function LaunchGame(arg1:string):Promise<void>;

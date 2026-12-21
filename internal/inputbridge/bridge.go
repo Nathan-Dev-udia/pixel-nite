@@ -3,13 +3,19 @@ package inputbridge
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
+
+const vigemInstallerName = "ViGEmBus_1.22.0_x64_x86_arm64.exe"
+const vigemInstallerURL = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/" + vigemInstallerName
 
 // ControllerTelemetry holds battery and connection details reported by the sidecar.
 type ControllerTelemetry struct {
@@ -348,14 +354,75 @@ func (m *Manager) sendLocked(c command) error {
 	return err
 }
 
-func isWindowsServicePresent(serviceName string) bool {
-	cmd := exec.Command("sc.exe", "query", serviceName)
-	out, err := cmd.Output()
-	if err != nil {
-		return false
+// InstallViGEmBus locates a bundled ViGEmBus installer or downloads the official release,
+// then runs it elevated via UAC and refreshes driver status.
+func (m *Manager) InstallViGEmBus() error {
+	installerPath := findBundledViGEmInstaller()
+	if installerPath == "" {
+		target := filepath.Join(os.TempDir(), vigemInstallerName)
+		if err := downloadFile(vigemInstallerURL, target); err != nil {
+			return fmt.Errorf("falha ao baixar instalador do ViGEmBus: %w", err)
+		}
+		installerPath = target
 	}
-	text := strings.ToUpper(string(out))
-	return strings.Contains(text, "SERVICE_NAME")
+
+	psCmd := fmt.Sprintf("Start-Process -FilePath '%s' -Verb RunAs -Wait", strings.ReplaceAll(installerPath, "'", "''"))
+	if err := exec.Command("powershell", "-NoProfile", "-Command", psCmd).Run(); err != nil {
+		return fmt.Errorf("falha ao executar instalador do ViGEmBus: %w", err)
+	}
+
+	m.Refresh()
+	return nil
+}
+
+func findBundledViGEmInstaller() string {
+	candidates := []string{
+		filepath.Join("drivers", vigemInstallerName),
+	}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append([]string{
+			filepath.Join(filepath.Dir(exe), "drivers", vigemInstallerName),
+		}, candidates...)
+	}
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+func downloadFile(url, dest string) error {
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("servidor retornou status %d", resp.StatusCode)
+	}
+
+	tmp := dest + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dest)
+}
+
+func isWindowsServicePresent(serviceName string) bool {
+	return exec.Command("sc.exe", "query", serviceName).Run() == nil
 }
 
 func findSidecarPath() string {
