@@ -30,6 +30,7 @@ type Game struct {
 	WorkingDir           string        `json:"workingDir"`
 	Args                 string        `json:"args"`
 	CoverDataURL         string        `json:"coverDataUrl"`
+	HeroDataURL          string        `json:"heroDataUrl,omitempty"`
 	EmulateXInput        bool          `json:"emulateXInput"`
 	PlayTimeSeconds      int64         `json:"playTimeSeconds"`
 	LastPlayedAt         string        `json:"lastPlayedAt"`
@@ -53,6 +54,7 @@ type GameInput struct {
 	WorkingDir     string `json:"workingDir"`
 	Args           string `json:"args"`
 	CoverDataURL   string `json:"coverDataUrl"`
+	HeroDataURL    string `json:"heroDataUrl,omitempty"`
 	EmulateXInput  bool   `json:"emulateXInput"`
 }
 
@@ -161,6 +163,7 @@ func (s *Store) Add(input GameInput) (Game, error) {
 		WorkingDir:     strings.TrimSpace(input.WorkingDir),
 		Args:           strings.TrimSpace(input.Args),
 		CoverDataURL:   input.CoverDataURL,
+		HeroDataURL:    input.HeroDataURL,
 		EmulateXInput:  input.EmulateXInput,
 		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}
@@ -198,6 +201,7 @@ func (s *Store) Update(id string, input GameInput) (Game, error) {
 			s.games[i].WorkingDir = strings.TrimSpace(input.WorkingDir)
 			s.games[i].Args = strings.TrimSpace(input.Args)
 			s.games[i].CoverDataURL = input.CoverDataURL
+			s.games[i].HeroDataURL = input.HeroDataURL
 			s.games[i].EmulateXInput = input.EmulateXInput
 			if err := s.saveLocked(); err != nil {
 				return Game{}, err

@@ -17,6 +17,7 @@ export interface Game {
   workingDir: string;
   args: string;
   coverDataUrl: string;
+  heroDataUrl?: string;
   emulateXInput: boolean;
   playTimeSeconds: number;
   lastPlayedAt: string;
@@ -39,6 +40,7 @@ export interface GameInput {
   workingDir: string;
   args: string;
   coverDataUrl: string;
+  heroDataUrl?: string;
   emulateXInput: boolean;
 }
 

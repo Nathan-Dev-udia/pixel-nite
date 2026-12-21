@@ -25,6 +25,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [workingDir, setWorkingDir] = useState('');
   const [args, setArgs] = useState('');
   const [coverDataUrl, setCoverDataUrl] = useState('');
+  const [heroDataUrl, setHeroDataUrl] = useState('');
   const [emulateXInput, setEmulateXInput] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -38,6 +39,7 @@ export const GameModal: React.FC<GameModalProps> = ({
       setWorkingDir(editingGame.workingDir);
       setArgs(editingGame.args);
       setCoverDataUrl(editingGame.coverDataUrl || '');
+      setHeroDataUrl(editingGame.heroDataUrl || '');
       setEmulateXInput(editingGame.emulateXInput);
     } else {
       setTitle('');
@@ -45,6 +47,7 @@ export const GameModal: React.FC<GameModalProps> = ({
       setWorkingDir('');
       setArgs('');
       setCoverDataUrl('');
+      setHeroDataUrl('');
       setEmulateXInput(true);
     }
   }, [isOpen, editingGame]);
@@ -79,6 +82,15 @@ export const GameModal: React.FC<GameModalProps> = ({
     }
   };
 
+  const handlePickHero = async () => {
+    try {
+      const dataUrl = await onPickCoverImage();
+      if (dataUrl) setHeroDataUrl(dataUrl);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -95,6 +107,7 @@ export const GameModal: React.FC<GameModalProps> = ({
           workingDir: workingDir.trim(),
           args: args.trim(),
           coverDataUrl,
+          heroDataUrl,
           emulateXInput,
         },
         editingGame?.id
@@ -119,6 +132,9 @@ export const GameModal: React.FC<GameModalProps> = ({
       setSaving(false);
     }
   };
+
+  const displayedCover = coverDataUrl || editingGame?.coverUrl || '';
+  const displayedHero = heroDataUrl || editingGame?.heroUrl || '';
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -177,29 +193,58 @@ export const GameModal: React.FC<GameModalProps> = ({
             </label>
           </div>
 
-          <div className="field">
-            <span>Capa (opcional)</span>
-            <div className="cover-row">
-              <div className="cover-preview">
-                {coverDataUrl ? (
-                  <img src={coverDataUrl} alt="Prévia da capa" />
-                ) : (
-                  <span>Sem capa</span>
-                )}
-              </div>
-              <div className="cover-actions">
-                <button type="button" className="btn btn-secondary" onClick={handlePickCover}>
-                  Escolher imagem
-                </button>
-                {coverDataUrl && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => setCoverDataUrl('')}
-                  >
-                    Remover
+          <div className="field-grid">
+            <div className="field">
+              <span>Capa vertical (opcional)</span>
+              <div className="cover-row">
+                <div className="cover-preview">
+                  {displayedCover ? (
+                    <img src={displayedCover} alt="Prévia da capa" />
+                  ) : (
+                    <span>Sem capa</span>
+                  )}
+                </div>
+                <div className="cover-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handlePickCover}>
+                    Importar do PC
                   </button>
-                )}
+                  {coverDataUrl && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setCoverDataUrl('')}
+                    >
+                      Usar da Steam
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="field">
+              <span>Banner / Fundo (opcional)</span>
+              <div className="cover-row">
+                <div className="hero-preview">
+                  {displayedHero ? (
+                    <img src={displayedHero} alt="Prévia do banner" />
+                  ) : (
+                    <span>Sem banner</span>
+                  )}
+                </div>
+                <div className="cover-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handlePickHero}>
+                    Importar do PC
+                  </button>
+                  {heroDataUrl && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setHeroDataUrl('')}
+                    >
+                      Usar da Steam
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

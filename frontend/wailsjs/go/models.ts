@@ -74,6 +74,7 @@ export namespace library {
 	    workingDir: string;
 	    args: string;
 	    coverDataUrl: string;
+	    heroDataUrl?: string;
 	    emulateXInput: boolean;
 	    playTimeSeconds: number;
 	    lastPlayedAt: string;
@@ -101,6 +102,7 @@ export namespace library {
 	        this.workingDir = source["workingDir"];
 	        this.args = source["args"];
 	        this.coverDataUrl = source["coverDataUrl"];
+	        this.heroDataUrl = source["heroDataUrl"];
 	        this.emulateXInput = source["emulateXInput"];
 	        this.playTimeSeconds = source["playTimeSeconds"];
 	        this.lastPlayedAt = source["lastPlayedAt"];
@@ -141,6 +143,7 @@ export namespace library {
 	    workingDir: string;
 	    args: string;
 	    coverDataUrl: string;
+	    heroDataUrl?: string;
 	    emulateXInput: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -154,6 +157,7 @@ export namespace library {
 	        this.workingDir = source["workingDir"];
 	        this.args = source["args"];
 	        this.coverDataUrl = source["coverDataUrl"];
+	        this.heroDataUrl = source["heroDataUrl"];
 	        this.emulateXInput = source["emulateXInput"];
 	    }
 	}

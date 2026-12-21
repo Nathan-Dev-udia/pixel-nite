@@ -694,9 +694,31 @@ kbd {
   object-fit: cover;
 }
 
+.hero-preview {
+  width: 112px;
+  height: 64px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--muted);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.hero-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .cover-actions {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .toggle-card {
@@ -1048,11 +1070,122 @@ kbd {
 }
 
 .app-shell > .topbar,
+.app-shell > .ps5-header,
 .app-shell > .status-strip,
 .app-shell > .library-area,
 .app-shell > .hint-bar {
   position: relative;
   z-index: 2;
+}
+
+/* PS5 Fullscreen Console Header */
+.ps5-header {
+  padding: 18px 36px 8px;
+  background: linear-gradient(180deg, rgba(4, 7, 14, 0.72) 0%, rgba(4, 7, 14, 0) 100%);
+}
+
+.ps5-header-inner {
+  width: 100%;
+  max-width: 1920px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ps5-nav-tabs {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+}
+
+.ps5-tab {
+  font-size: 22px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.65);
+  letter-spacing: 0.2px;
+}
+
+.ps5-tab.active {
+  color: #fff;
+}
+
+.ps5-count {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.ps5-status-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ps5-chip {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.ps5-driver-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.ps5-driver-dot.ok {
+  background: var(--ok);
+}
+
+.ps5-driver-dot.warn {
+  background: var(--warn);
+}
+
+.ps5-driver-dot.active {
+  background: #38bdf8;
+  box-shadow: 0 0 10px #38bdf8;
+}
+
+.ps5-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 15px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(8px);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.ps5-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.06);
+}
+
+.ps5-clock {
+  font-size: 20px;
+  font-weight: 500;
+  color: #fff;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell[data-fullscreen='true'] .library-area {
+  padding: 10px 36px 24px;
+}
+
+.app-shell[data-fullscreen='true'] .console-stage {
+  min-height: calc(100vh - 142px);
 }
 
 .console-bg {

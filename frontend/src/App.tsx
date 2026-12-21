@@ -75,11 +75,16 @@ function getGameCover(game: Game): string {
   return game.coverDataUrl || game.coverUrl || '';
 }
 
+function formatClockHHMM(date: Date): string {
+  return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
 export default function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
   const [startedAtMap, setStartedAtMap] = useState<Record<string, number>>({});
   const [nowMs, setNowMs] = useState<number>(Date.now());
+  const [clockText, setClockText] = useState<string>(() => formatClockHHMM(new Date()));
   const [bridge, setBridge] = useState<BridgeStatus | null>(null);
   const [telemetry, setTelemetry] = useState<ControllerTelemetry[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -215,6 +220,14 @@ export default function App() {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [runningIds.size]);
+
+  // Keep PS5 fullscreen clock fresh
+  useEffect(() => {
+    const updateClock = () => setClockText(formatClockHHMM(new Date()));
+    updateClock();
+    const id = window.setInterval(updateClock, 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -405,7 +418,9 @@ export default function App() {
     [runningIds, showToast]
   );
 
-  const activeTheme = getThemeDefinition(settings.theme);
+  const effectiveTheme: UITheme =
+    isFullscreen && settings.theme === 'pixelnite' ? 'ps5' : settings.theme;
+  const activeTheme = getThemeDefinition(effectiveTheme);
   const isConsoleRibbon = activeTheme.layout === 'ps5' || activeTheme.layout === 'ps4';
   const hasIntroVideo = Boolean(settings.introVideoPath);
   const needsVigemInstall = Boolean(bridge && !bridge.vigemInstalled);
@@ -648,12 +663,20 @@ export default function App() {
       ? Math.max(0, Math.floor((nowMs - startedAtMap[selectedGame.id]) / 1000))
       : 0;
   const selectedHeroImage = selectedGame
-    ? selectedGame.heroUrl || selectedGame.coverUrl || selectedGame.coverDataUrl || ''
+    ? selectedGame.heroDataUrl ||
+      selectedGame.heroUrl ||
+      selectedGame.coverUrl ||
+      selectedGame.coverDataUrl ||
+      ''
     : '';
   const selectedCover = selectedGame ? getGameCover(selectedGame) : '';
 
   return (
-    <div className="app-shell" data-theme={settings.theme}>
+    <div
+      className="app-shell"
+      data-theme={effectiveTheme}
+      data-fullscreen={isFullscreen ? 'true' : 'false'}
+    >
       {isConsoleRibbon && (
         <div className="console-bg" aria-hidden="true">
           {selectedHeroImage && <img src={selectedHeroImage} alt="" />}
@@ -661,108 +684,172 @@ export default function App() {
         </div>
       )}
 
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-logo">🎮</div>
-          <div>
-            <h1>Pixelnite</h1>
-            <span className="subtitle">Biblioteca console em PT-BR</span>
+      {isFullscreen ? (
+        <header className="ps5-header">
+          <div className="ps5-header-inner">
+            <div className="ps5-nav-tabs">
+              <span className="ps5-tab active">Jogos</span>
+              <span className="ps5-count">{filteredGames.length} na biblioteca</span>
+            </div>
+
+            <div className="ps5-status-right">
+              {primaryTelemetry ? (
+                <span className="ps5-chip" title={primaryTelemetry.name}>
+                  🎮 {primaryTelemetry.isCharging ? '⚡ ' : ''}
+                  {primaryTelemetry.batteryLabel}
+                </span>
+              ) : controllers.length > 0 ? (
+                <span className="ps5-chip">🎮 {controllers.length}</span>
+              ) : null}
+
+              {bridge && !bridge.vigemInstalled ? (
+                <button
+                  type="button"
+                  className="pill-action"
+                  onClick={handleInstallVigem}
+                  disabled={installingVigem}
+                >
+                  {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
+                </button>
+              ) : (
+                <span
+                  className={`ps5-driver-dot ${
+                    bridge?.mode === 'emulating'
+                      ? 'active'
+                      : bridge?.mode === 'idle'
+                      ? 'ok'
+                      : 'warn'
+                  }`}
+                  title={bridge?.message || ''}
+                />
+              )}
+
+              <button
+                type="button"
+                className="ps5-icon-btn"
+                onClick={toggleHomeMenu}
+                title="Menu Rápido (Home / PS)"
+              >
+                ⚙
+              </button>
+              <button
+                type="button"
+                className="ps5-icon-btn"
+                onClick={handleToggleFullscreen}
+                title="Voltar para modo janela (F11)"
+              >
+                ⤡
+              </button>
+              <span className="ps5-clock">{clockText}</span>
+            </div>
           </div>
-        </div>
+        </header>
+      ) : (
+        <>
+          <header className="topbar">
+            <div className="brand">
+              <div className="brand-logo">🎮</div>
+              <div>
+                <h1>Pixelnite</h1>
+                <span className="subtitle">Biblioteca console em PT-BR</span>
+              </div>
+            </div>
 
-        <div className="topbar-actions">
-          <input
-            type="search"
-            className="search-input"
-            placeholder="Buscar jogo..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleToggleFullscreen}
-            title="Alternar tela cheia (F11)"
-          >
-            {isFullscreen ? 'Janela' : 'Tela cheia'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={toggleHomeMenu}
-            title="Abrir menu rápido (Home)"
-          >
-            Menu Home
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setEditingGame(null);
-              setModalOpen(true);
-            }}
-          >
-            + Adicionar
-          </button>
-        </div>
-      </header>
+            <div className="topbar-actions">
+              <input
+                type="search"
+                className="search-input"
+                placeholder="Buscar jogo..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleToggleFullscreen}
+                title="Alternar tela cheia (F11)"
+              >
+                {isFullscreen ? 'Janela' : 'Tela cheia'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={toggleHomeMenu}
+                title="Abrir menu rápido (Home)"
+              >
+                Menu Home
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setEditingGame(null);
+                  setModalOpen(true);
+                }}
+              >
+                + Adicionar
+              </button>
+            </div>
+          </header>
 
-      <section className="status-strip">
-        <div
-          className={`status-pill ${
-            telemetry.length > 0 || controllers.length > 0 ? 'ok' : 'muted'
-          }`}
-        >
-          <span className="dot" />
-          {primaryTelemetry ? (
-            <span>
-              <strong>{primaryTelemetry.name}:</strong>{' '}
-              {primaryTelemetry.isCharging ? '⚡ ' : ''}
-              {primaryTelemetry.batteryLabel}
-              {telemetry.length > 1 ? ` (+${telemetry.length - 1})` : ''}
-            </span>
-          ) : controllers.length > 0 ? (
-            <span>
-              <strong>{controllers.length} controle(s):</strong>{' '}
-              {shortenControllerName(controllers[0].id)}
-            </span>
-          ) : (
-            <span>Nenhum controle detectado</span>
-          )}
-        </div>
-
-        <div
-          className={`status-pill ${
-            bridge?.mode === 'emulating'
-              ? 'active'
-              : bridge?.mode === 'idle'
-              ? 'ok'
-              : 'warn'
-          }`}
-          title={bridge?.message || ''}
-        >
-          <span className="dot" />
-          <span>{bridge?.message || 'Verificando driver ViGEmBus...'}</span>
-          {bridge && !bridge.vigemInstalled && (
-            <button
-              type="button"
-              className="pill-action"
-              onClick={handleInstallVigem}
-              disabled={installingVigem}
+          <section className="status-strip">
+            <div
+              className={`status-pill ${
+                telemetry.length > 0 || controllers.length > 0 ? 'ok' : 'muted'
+              }`}
             >
-              {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
-            </button>
-          )}
-          <button
-            type="button"
-            className="pill-refresh"
-            onClick={handleRefreshBridge}
-            title="Reverificar ViGEmBus e sidecar"
-          >
-            ↻
-          </button>
-        </div>
-      </section>
+              <span className="dot" />
+              {primaryTelemetry ? (
+                <span>
+                  <strong>{primaryTelemetry.name}:</strong>{' '}
+                  {primaryTelemetry.isCharging ? '⚡ ' : ''}
+                  {primaryTelemetry.batteryLabel}
+                  {telemetry.length > 1 ? ` (+${telemetry.length - 1})` : ''}
+                </span>
+              ) : controllers.length > 0 ? (
+                <span>
+                  <strong>{controllers.length} controle(s):</strong>{' '}
+                  {shortenControllerName(controllers[0].id)}
+                </span>
+              ) : (
+                <span>Nenhum controle detectado</span>
+              )}
+            </div>
+
+            <div
+              className={`status-pill ${
+                bridge?.mode === 'emulating'
+                  ? 'active'
+                  : bridge?.mode === 'idle'
+                  ? 'ok'
+                  : 'warn'
+              }`}
+              title={bridge?.message || ''}
+            >
+              <span className="dot" />
+              <span>{bridge?.message || 'Verificando driver ViGEmBus...'}</span>
+              {bridge && !bridge.vigemInstalled && (
+                <button
+                  type="button"
+                  className="pill-action"
+                  onClick={handleInstallVigem}
+                  disabled={installingVigem}
+                >
+                  {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="pill-refresh"
+                onClick={handleRefreshBridge}
+                title="Reverificar ViGEmBus e sidecar"
+              >
+                ↻
+              </button>
+            </div>
+          </section>
+        </>
+      )}
 
       <main className="library-area">
         <div className="library-inner">

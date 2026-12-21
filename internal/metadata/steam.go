@@ -196,8 +196,13 @@ func FetchSteamDetailsPTBR(appID int) (GameMetadata, error) {
 		dev = data.Developers[0]
 	}
 
-	coverURL := resolveCoverURL(appID, data.HeaderImage)
-	heroURL := resolveHeroURL(appID, data.HeaderImage)
+	coverURL, heroURL := fetchSteamStoreAssets(appID)
+	if coverURL == "" {
+		coverURL = resolveCoverURL(appID, data.HeaderImage)
+	}
+	if heroURL == "" {
+		heroURL = resolveHeroURL(appID, data.HeaderImage)
+	}
 
 	achievements := make([]Achievement, 0, len(data.Achievements.Highlighted))
 	for _, a := range data.Achievements.Highlighted {
@@ -234,6 +239,70 @@ func AutoFetchPTBR(title string) (GameMetadata, error) {
 		return GameMetadata{}, errors.New("nenhum resultado encontrado na Steam para: " + NormalizeSearchQuery(title))
 	}
 	return FetchSteamDetailsPTBR(hits[0].AppID)
+}
+
+type storeBrowseResponse struct {
+	Response struct {
+		StoreItems []struct {
+			Assets struct {
+				AssetURLFormat   string `json:"asset_url_format"`
+				LibraryCapsule   string `json:"library_capsule"`
+				LibraryCapsule2x string `json:"library_capsule_2x"`
+				LibraryHero      string `json:"library_hero"`
+				LibraryHero2x    string `json:"library_hero_2x"`
+			} `json:"assets"`
+		} `json:"store_items"`
+	} `json:"response"`
+}
+
+func fetchSteamStoreAssets(appID int) (string, string) {
+	input := fmt.Sprintf(`{"ids":[{"appid":%d}],"context":{"language":"brazilian","country_code":"BR"},"data_request":{"include_assets":true}}`, appID)
+	endpoint := "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + url.QueryEscape(input)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", ""
+	}
+	req.Header.Set("User-Agent", "Pixelnite/1.0")
+
+	resp, err := httpCli.Do(req)
+	if err != nil {
+		return "", ""
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", ""
+	}
+
+	var parsed storeBrowseResponse
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return "", ""
+	}
+	if len(parsed.Response.StoreItems) == 0 {
+		return "", ""
+	}
+
+	assets := parsed.Response.StoreItems[0].Assets
+	if assets.AssetURLFormat == "" {
+		return "", ""
+	}
+	const base = "https://shared.fastly.steamstatic.com/store_item_assets/"
+	buildURL := func(file string) string {
+		if file == "" {
+			return ""
+		}
+		return base + strings.Replace(assets.AssetURLFormat, "${FILENAME}", file, 1)
+	}
+
+	cover := buildURL(assets.LibraryCapsule2x)
+	if cover == "" {
+		cover = buildURL(assets.LibraryCapsule)
+	}
+	hero := buildURL(assets.LibraryHero2x)
+	if hero == "" {
+		hero = buildURL(assets.LibraryHero)
+	}
+	return cover, hero
 }
 
 func resolveCoverURL(appID int, headerFallback string) string {
