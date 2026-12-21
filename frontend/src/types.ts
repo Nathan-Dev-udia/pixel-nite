@@ -69,9 +69,11 @@ export interface GameStateEvent {
 }
 
 export type IntroVideoFit = 'ambient' | 'cover' | 'contain';
+export type UITheme = 'pixelnite' | 'ps5' | 'ps4' | 'xbox';
 
 export interface AppSettings {
   introVideoPath: string;
   introVideoFit: IntroVideoFit;
   playIntroOnFullscreen: boolean;
+  theme: UITheme;
 }

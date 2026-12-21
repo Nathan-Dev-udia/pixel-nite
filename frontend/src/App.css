@@ -1041,3 +1041,252 @@ kbd {
   backdrop-filter: blur(6px);
   pointer-events: none;
 }
+
+/* Console Theme System (PS5, PS4, Xbox, Pixelnite) */
+.app-shell {
+  position: relative;
+}
+
+.app-shell > .topbar,
+.app-shell > .status-strip,
+.app-shell > .library-area,
+.app-shell > .hint-bar {
+  position: relative;
+  z-index: 2;
+}
+
+.console-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.console-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.04);
+  filter: brightness(0.62) saturate(1.1);
+  transition: opacity 0.35s ease;
+}
+
+.console-bg-scrim {
+  position: absolute;
+  inset: 0;
+}
+
+.console-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-height: calc(100vh - 200px);
+}
+
+.console-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 12px 6px 18px;
+  scrollbar-width: none;
+}
+
+.console-ribbon::-webkit-scrollbar {
+  display: none;
+}
+
+.console-tile {
+  position: relative;
+  flex-shrink: 0;
+  width: 120px;
+  height: 120px;
+  padding: 0;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 20, 32, 0.75);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.console-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.console-details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 780px;
+}
+
+/* PlayStation 5 */
+.app-shell[data-theme='ps5'] {
+  --bg: #080b12;
+  --surface: rgba(20, 26, 40, 0.74);
+  --surface-hover: rgba(34, 42, 62, 0.85);
+  --border: rgba(255, 255, 255, 0.14);
+  --accent: #0070d1;
+  --accent-hover: #1d86e8;
+  background: #080b12;
+}
+
+.app-shell[data-theme='ps5'] .topbar,
+.app-shell[data-theme='ps5'] .status-strip,
+.app-shell[data-theme='ps5'] .hint-bar {
+  background: rgba(8, 11, 18, 0.52);
+  backdrop-filter: blur(14px);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.app-shell[data-theme='ps5'] .console-bg-scrim {
+  background: linear-gradient(
+      95deg,
+      rgba(5, 8, 16, 0.92) 0%,
+      rgba(5, 8, 16, 0.62) 48%,
+      rgba(5, 8, 16, 0.28) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(5, 8, 16, 0.52) 0%,
+      rgba(5, 8, 16, 0.18) 34%,
+      rgba(5, 8, 16, 0.9) 100%
+    );
+}
+
+.app-shell[data-theme='ps5'] .console-stage.layout-ps5 {
+  justify-content: space-between;
+}
+
+.app-shell[data-theme='ps5'] .console-tile {
+  width: 108px;
+  height: 108px;
+  border-radius: 22px;
+}
+
+.app-shell[data-theme='ps5'] .console-tile.selected {
+  transform: scale(1.16);
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25), 0 18px 36px rgba(0, 0, 0, 0.6);
+}
+
+.app-shell[data-theme='ps5'] .console-details {
+  margin-top: auto;
+  padding-bottom: 18px;
+}
+
+.app-shell[data-theme='ps5'] .console-details h2 {
+  font-size: 40px;
+  font-weight: 700;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+}
+
+.app-shell[data-theme='ps5'] .console-play-btn {
+  background: #f8fafc;
+  color: #0b1020;
+  border-radius: 999px;
+  padding: 12px 32px;
+  font-weight: 700;
+}
+
+.app-shell[data-theme='ps5'] .console-play-btn:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+/* PlayStation 4 */
+.app-shell[data-theme='ps4'] {
+  --bg: #001845;
+  --surface: rgba(0, 32, 92, 0.68);
+  --surface-hover: rgba(16, 62, 148, 0.8);
+  --border: rgba(147, 197, 253, 0.25);
+  --accent: #0070d1;
+  --accent-hover: #2190f3;
+  background: linear-gradient(155deg, #003087 0%, #001845 55%, #040c1f 100%);
+}
+
+.app-shell[data-theme='ps4'] .topbar,
+.app-shell[data-theme='ps4'] .status-strip,
+.app-shell[data-theme='ps4'] .hint-bar {
+  background: rgba(0, 20, 62, 0.62);
+  backdrop-filter: blur(10px);
+  border-color: rgba(147, 197, 253, 0.16);
+}
+
+.app-shell[data-theme='ps4'] .console-bg img {
+  opacity: 0.28;
+  filter: blur(4px) saturate(1.1);
+}
+
+.app-shell[data-theme='ps4'] .console-bg-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 48, 135, 0.72) 0%,
+    rgba(0, 24, 69, 0.84) 55%,
+    rgba(4, 12, 31, 0.96) 100%
+  );
+}
+
+.app-shell[data-theme='ps4'] .console-stage.layout-ps4 {
+  justify-content: center;
+  gap: 32px;
+}
+
+.app-shell[data-theme='ps4'] .console-tile {
+  width: 170px;
+  height: 170px;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.app-shell[data-theme='ps4'] .console-tile.selected {
+  transform: scale(1.12);
+  border: 4px solid #ffffff;
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.45), 0 18px 34px rgba(0, 0, 0, 0.55);
+}
+
+.app-shell[data-theme='ps4'] .console-details {
+  padding: 20px 24px;
+  border-radius: 10px;
+  background: rgba(0, 18, 56, 0.58);
+  border: 1px solid rgba(147, 197, 253, 0.2);
+}
+
+.app-shell[data-theme='ps4'] .console-details h2 {
+  font-size: 30px;
+}
+
+/* Xbox */
+.app-shell[data-theme='xbox'] {
+  --bg: #101010;
+  --surface: #1b1b1b;
+  --surface-hover: #262626;
+  --border: #2f2f2f;
+  --accent: #107c10;
+  --accent-hover: #179b17;
+  background: radial-gradient(circle at top right, rgba(16, 124, 16, 0.24), transparent 44%),
+    #101010;
+}
+
+.app-shell[data-theme='xbox'] .brand-logo {
+  background: linear-gradient(135deg, #107c10, #22c55e);
+  box-shadow: 0 6px 18px rgba(16, 124, 16, 0.45);
+}
+
+.app-shell[data-theme='xbox'] .game-card.selected {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35), 0 14px 26px rgba(0, 0, 0, 0.45);
+}
+
+.app-shell[data-theme='xbox'] .badge-xinput,
+.app-shell[data-theme='xbox'] .hero-chip.accent {
+  background: rgba(16, 124, 16, 0.95);
+}
+
+.app-shell[data-theme='xbox'] .toggle-card {
+  background: rgba(16, 124, 16, 0.14);
+}

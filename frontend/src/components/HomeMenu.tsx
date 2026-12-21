@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { ConnectedController } from '../hooks/useGamepad';
+import { getThemeDefinition } from '../themes/themes';
 import { AppSettings, BridgeStatus, ControllerTelemetry, Game, IntroVideoFit } from '../types';
 
 export interface HomeMenuAction {
@@ -23,6 +24,7 @@ interface HomeMenuProps {
   onClose: () => void;
   onToggleFullscreen: () => void;
   onStopActiveGame: () => void;
+  onCycleTheme: () => void;
   onRefreshBridge: () => void;
   onFetchAllMetadata: () => void;
   onPickIntroVideo: () => void;
@@ -72,6 +74,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onClose,
   onToggleFullscreen,
   onStopActiveGame,
+  onCycleTheme,
   onRefreshBridge,
   onFetchAllMetadata,
   onPickIntroVideo,
@@ -83,6 +86,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onInstallVigem,
 }) => {
   const introName = fileNameFromPath(settings.introVideoPath);
+  const currentTheme = getThemeDefinition(settings.theme);
 
   const actions: HomeMenuAction[] = [
     {
@@ -102,6 +106,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           },
         ]
       : []),
+    {
+      id: 'cycle-theme',
+      label: `Visual: ${currentTheme.label}`,
+      sublabel: currentTheme.description,
+      onSelect: onCycleTheme,
+    },
     {
       id: 'fetch-all',
       label: fetchingAll ? 'Baixando informações PT-BR...' : 'Baixar capas e sinopses (PT-BR)',

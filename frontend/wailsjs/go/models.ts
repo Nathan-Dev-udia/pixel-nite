@@ -187,6 +187,7 @@ export namespace settings {
 	    introVideoPath: string;
 	    introVideoFit: string;
 	    playIntroOnFullscreen: boolean;
+	    theme: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -197,6 +198,7 @@ export namespace settings {
 	        this.introVideoPath = source["introVideoPath"];
 	        this.introVideoFit = source["introVideoFit"];
 	        this.playIntroOnFullscreen = source["playIntroOnFullscreen"];
+	        this.theme = source["theme"];
 	    }
 	}
 

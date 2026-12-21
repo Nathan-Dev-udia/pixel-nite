@@ -14,6 +14,7 @@ type Settings struct {
 	IntroVideoPath        string `json:"introVideoPath"`
 	IntroVideoFit         string `json:"introVideoFit"` // "ambient" | "cover" | "contain"
 	PlayIntroOnFullscreen bool   `json:"playIntroOnFullscreen"`
+	Theme                 string `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
 }
 
 // Store persists application settings in %AppData%/pixelnite/settings.json.
@@ -28,6 +29,7 @@ func defaultSettings() Settings {
 		IntroVideoPath:        "",
 		IntroVideoFit:         "ambient",
 		PlayIntroOnFullscreen: true,
+		Theme:                 "pixelnite",
 	}
 }
 
@@ -78,6 +80,11 @@ func (s *Store) normalizeLocked() {
 	case "ambient", "cover", "contain":
 	default:
 		s.data.IntroVideoFit = "ambient"
+	}
+	switch s.data.Theme {
+	case "pixelnite", "ps5", "ps4", "xbox":
+	default:
+		s.data.Theme = "pixelnite"
 	}
 }
 
