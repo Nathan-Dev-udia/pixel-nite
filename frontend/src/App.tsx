@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AddGame,
+  ApplyMetadataByAppID,
   AutoFetchMetadata,
   DeleteGame,
   FetchAllMetadata,
@@ -17,6 +18,7 @@ import {
   PickExecutable,
   PickIntroVideo,
   RefreshBridgeStatus,
+  SearchMetadata,
   StopGame,
   ToggleFullscreen,
   UpdateGame,
@@ -36,6 +38,7 @@ import {
   GameInput,
   GameStateEvent,
   IntroVideoFit,
+  SearchResult,
   UITheme,
 } from './types';
 import './App.css';
@@ -658,6 +661,21 @@ export default function App() {
     showToast('Jogo removido.');
   };
 
+  const handleSearchOnline = useCallback(async (query: string) => {
+    return (await SearchMetadata(query)) as SearchResult[];
+  }, []);
+
+  const handleApplyOnline = useCallback(
+    async (gameId: string, appId: number) => {
+      const updated = (await ApplyMetadataByAppID(gameId, appId)) as Game;
+      setGames((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+      setEditingGame((curr) => (curr && curr.id === updated.id ? updated : curr));
+      showToast(`Capa e dados atualizados: ${updated.title}`);
+      return updated;
+    },
+    [showToast]
+  );
+
   const primaryTelemetry = telemetry[0] || null;
   const selectedIsRunning = selectedGame ? runningIds.has(selectedGame.id) : false;
   const selectedLiveSeconds =
@@ -1248,6 +1266,8 @@ export default function App() {
         onDelete={handleDeleteGame}
         onPickExecutable={PickExecutable}
         onPickCoverImage={PickCoverImage}
+        onSearchOnline={handleSearchOnline}
+        onApplyOnline={handleApplyOnline}
       />
 
       <IntroPlayer

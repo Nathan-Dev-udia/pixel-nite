@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Game, GameInput } from '../types';
+import { Game, GameInput, SearchResult } from '../types';
 
 interface GameModalProps {
   isOpen: boolean;
@@ -9,6 +9,8 @@ interface GameModalProps {
   onDelete?: (id: string) => Promise<void>;
   onPickExecutable: () => Promise<string>;
   onPickCoverImage: () => Promise<string>;
+  onSearchOnline?: (query: string) => Promise<SearchResult[]>;
+  onApplyOnline?: (gameId: string, appId: number) => Promise<Game>;
 }
 
 export const GameModal: React.FC<GameModalProps> = ({
@@ -19,6 +21,8 @@ export const GameModal: React.FC<GameModalProps> = ({
   onDelete,
   onPickExecutable,
   onPickCoverImage,
+  onSearchOnline,
+  onApplyOnline,
 }) => {
   const [title, setTitle] = useState('');
   const [executablePath, setExecutablePath] = useState('');
@@ -26,13 +30,26 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [args, setArgs] = useState('');
   const [coverDataUrl, setCoverDataUrl] = useState('');
   const [heroDataUrl, setHeroDataUrl] = useState('');
+  const [onlineCoverUrl, setOnlineCoverUrl] = useState('');
+  const [onlineHeroUrl, setOnlineHeroUrl] = useState('');
   const [emulateXInput, setEmulateXInput] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [onlineOpen, setOnlineOpen] = useState(false);
+  const [onlineQuery, setOnlineQuery] = useState('');
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineResults, setOnlineResults] = useState<SearchResult[]>([]);
+  const [applyingAppId, setApplyingAppId] = useState<number | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setOnlineOpen(false);
+    setOnlineResults([]);
+    setOnlineLoading(false);
+    setApplyingAppId(null);
+
     if (editingGame) {
       setTitle(editingGame.title);
       setExecutablePath(editingGame.executablePath);
@@ -40,6 +57,9 @@ export const GameModal: React.FC<GameModalProps> = ({
       setArgs(editingGame.args);
       setCoverDataUrl(editingGame.coverDataUrl || '');
       setHeroDataUrl(editingGame.heroDataUrl || '');
+      setOnlineCoverUrl(editingGame.coverUrl || '');
+      setOnlineHeroUrl(editingGame.heroUrl || '');
+      setOnlineQuery(editingGame.title);
       setEmulateXInput(editingGame.emulateXInput);
     } else {
       setTitle('');
@@ -48,9 +68,13 @@ export const GameModal: React.FC<GameModalProps> = ({
       setArgs('');
       setCoverDataUrl('');
       setHeroDataUrl('');
+      setOnlineCoverUrl('');
+      setOnlineHeroUrl('');
+      setOnlineQuery('');
       setEmulateXInput(true);
     }
-  }, [isOpen, editingGame]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editingGame?.id]);
 
   if (!isOpen) return null;
 
@@ -88,6 +112,53 @@ export const GameModal: React.FC<GameModalProps> = ({
       if (dataUrl) setHeroDataUrl(dataUrl);
     } catch (err) {
       setError(String(err));
+    }
+  };
+
+  const runOnlineSearch = async (queryText: string) => {
+    if (!onSearchOnline) return;
+    const q = queryText.trim();
+    if (!q) return;
+    setError('');
+    setOnlineLoading(true);
+    try {
+      const hits = await onSearchOnline(q);
+      setOnlineResults(hits || []);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setOnlineLoading(false);
+    }
+  };
+
+  const handleToggleOnline = () => {
+    const next = !onlineOpen;
+    setOnlineOpen(next);
+    if (next) {
+      const initialQ = (onlineQuery || title).trim();
+      setOnlineQuery(initialQ);
+      if (initialQ) {
+        runOnlineSearch(initialQ);
+      }
+    }
+  };
+
+  const handleApplyOnlineResult = async (item: SearchResult) => {
+    if (!editingGame || !onApplyOnline || applyingAppId !== null) return;
+    setError('');
+    setApplyingAppId(item.appId);
+    try {
+      const updated = await onApplyOnline(editingGame.id, item.appId);
+      setTitle(updated.title);
+      setOnlineCoverUrl(updated.coverUrl || '');
+      setOnlineHeroUrl(updated.heroUrl || '');
+      setCoverDataUrl('');
+      setHeroDataUrl('');
+      setOnlineOpen(false);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setApplyingAppId(null);
     }
   };
 
@@ -133,8 +204,9 @@ export const GameModal: React.FC<GameModalProps> = ({
     }
   };
 
-  const displayedCover = coverDataUrl || editingGame?.coverUrl || '';
-  const displayedHero = heroDataUrl || editingGame?.heroUrl || '';
+  const displayedCover = coverDataUrl || onlineCoverUrl;
+  const displayedHero = heroDataUrl || onlineHeroUrl;
+  const canSearchOnline = Boolean(editingGame && onSearchOnline && onApplyOnline);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -248,6 +320,73 @@ export const GameModal: React.FC<GameModalProps> = ({
               </div>
             </div>
           </div>
+
+          {canSearchOnline && (
+            <div className="online-section">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleToggleOnline}
+              >
+                {onlineOpen ? 'Fechar busca online' : 'Procurar online (Steam PT-BR)'}
+              </button>
+
+              {onlineOpen && (
+                <div className="online-picker">
+                  <div className="input-row">
+                    <input
+                      type="text"
+                      value={onlineQuery}
+                      onChange={(e) => setOnlineQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          runOnlineSearch(onlineQuery);
+                        }
+                      }}
+                      placeholder="Nome do jogo na Steam..."
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={onlineLoading}
+                      onClick={() => runOnlineSearch(onlineQuery)}
+                    >
+                      {onlineLoading ? 'Buscando...' : 'Buscar'}
+                    </button>
+                  </div>
+
+                  <div className="online-results">
+                    {onlineLoading ? (
+                      <div className="online-empty">Buscando jogos na Steam...</div>
+                    ) : onlineResults.length === 0 ? (
+                      <div className="online-empty">Nenhum resultado encontrado.</div>
+                    ) : (
+                      onlineResults.map((item) => (
+                        <button
+                          key={item.appId}
+                          type="button"
+                          className="online-result-item"
+                          disabled={applyingAppId !== null}
+                          onClick={() => handleApplyOnlineResult(item)}
+                        >
+                          {item.tinyImage ? (
+                            <img src={item.tinyImage} alt={item.name} />
+                          ) : (
+                            <div className="online-thumb-placeholder" />
+                          )}
+                          <span className="online-result-name">{item.name}</span>
+                          <span className="online-apply-badge">
+                            {applyingAppId === item.appId ? 'Aplicando...' : 'Aplicar'}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <label className="toggle-card">
             <input
