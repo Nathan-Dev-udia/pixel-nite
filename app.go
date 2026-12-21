@@ -1,0 +1,125 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"mime"
+	"os"
+	"path/filepath"
+
+	"pixelnite/internal/inputbridge"
+	"pixelnite/internal/launcher"
+	"pixelnite/internal/library"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App struct exposes backend methods to the React frontend via Wails bindings.
+type App struct {
+	ctx      context.Context
+	store    *library.Store
+	bridge   *inputbridge.Manager
+	launcher *launcher.Manager
+}
+
+// NewApp creates a new App instance.
+func NewApp() *App {
+	store, err := library.NewStore()
+	if err != nil {
+		panic(fmt.Sprintf("falha ao inicializar biblioteca: %v", err))
+	}
+
+	app := &App{store: store}
+	app.bridge = inputbridge.NewManager(func(st inputbridge.Status) {
+		if app.ctx != nil {
+			runtime.EventsEmit(app.ctx, "bridge:status", st)
+		}
+	})
+	app.launcher = launcher.NewManager(store, app.bridge, func(evt launcher.StateEvent) {
+		if app.ctx != nil {
+			runtime.EventsEmit(app.ctx, "game:state", evt)
+		}
+	})
+	return app
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.bridge != nil {
+		a.bridge.Shutdown()
+	}
+}
+
+func (a *App) GetGames() []library.Game {
+	return a.store.List()
+}
+
+func (a *App) AddGame(input library.GameInput) (library.Game, error) {
+	return a.store.Add(input)
+}
+
+func (a *App) UpdateGame(id string, input library.GameInput) (library.Game, error) {
+	return a.store.Update(id, input)
+}
+
+func (a *App) DeleteGame(id string) error {
+	return a.store.Delete(id)
+}
+
+func (a *App) LaunchGame(id string) error {
+	return a.launcher.Launch(id)
+}
+
+func (a *App) StopGame(id string) error {
+	return a.launcher.Stop(id)
+}
+
+func (a *App) GetRunningGameIDs() []string {
+	return a.launcher.RunningIDs()
+}
+
+func (a *App) GetBridgeStatus() inputbridge.Status {
+	return a.bridge.Status()
+}
+
+func (a *App) RefreshBridgeStatus() inputbridge.Status {
+	return a.bridge.Refresh()
+}
+
+// PickExecutable opens a native file dialog to pick a game .exe.
+func (a *App) PickExecutable() (string, error) {
+	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Selecionar executável do jogo",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Executáveis (*.exe)", Pattern: "*.exe"},
+			{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
+		},
+	})
+}
+
+// PickCoverImage opens a native image dialog and returns a data URL for preview/storage.
+func (a *App) PickCoverImage() (string, error) {
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Selecionar imagem de capa",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Imagens (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	mimeType := mime.TypeByExtension(filepath.Ext(path))
+	if mimeType == "" {
+		mimeType = "image/png"
+	}
+	encoded := base64.StdEncoding.EncodeToString(data)
+	return fmt.Sprintf("data:%s;base64,%s", mimeType, encoded), nil
+}
