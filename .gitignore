@@ -1,6 +1,14 @@
 build/bin
 node_modules
 frontend/dist
+frontend/package.json.md5
 sidecar/bin
 sidecar/*/bin
 sidecar/*/obj
+drivers/*.exe
+.env
+.env.*
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
