@@ -10,16 +10,16 @@ Lista de melhorias planejadas e ideias para as próximas versões do Pixelnite.
 
 ## Controles & Hardware
 
-- [ ] **Cor do LED (lightbar) do controle de PS4** — permitir escolher a cor do DualShock 4 direto nas configurações do app (com opção de cor dinâmica por jogo ou nível de bateria).
-- [ ] **Navegação com `L1` / `R1` (`LB` / `RB`)** — usar os botões de ombro para alternar rapidamente entre abas (`Biblioteca` / `Últimos jogados`) e seções da interface.
+- [x] **Cor do LED (lightbar) do controle de PS4** — permitir escolher a cor do DualShock 4 direto nas configurações do app (com opção de cor dinâmica por jogo ou nível de bateria).
+- [x] **Navegação com `L1` / `R1` (`LB` / `RB`)** — usar os botões de ombro para alternar rapidamente entre abas (`Biblioteca` / `Últimos jogados`) e seções da interface.
 
 ## Biblioteca & Integrações
 
-- [ ] **Escanear pasta de jogos automaticamente** — selecionar uma pasta raiz, filtrar executáveis auxiliares/instaladores (`unins*`, `*crash*`, `*redist*`, etc.) e exibir um modal de revisão com checkboxes antes de importar.
+- [x] **Escanear pasta de jogos automaticamente** — selecionar uma pasta raiz, filtrar executáveis auxiliares/instaladores (`unins*`, `*crash*`, `*redist*`, etc.) e exibir um modal de revisão com checkboxes antes de importar.
 - [ ] **Suporte a emuladores** — cadastrar emuladores e ROMs, associando argumentos de inicialização, capas e perfis de controle por console.
 - [ ] **Sincronizar jogos da Steam e do Hydra** — importar jogos já instalados na Steam e, opcionalmente, no Hydra para facilitar a montagem da biblioteca.
 
 ## Saves & Nuvem
 
-- [ ] **Backup automático de saves** — detectar/configurar pastas de save por jogo e criar backups versionados ao encerrar cada sessão.
+- [ ] **Backup automático de saves** — campo opcional de pasta de save por jogo (com sugestão automática nas pastas padrão do Windows: `AppData`, `LocalLow`, `My Games`, `Saved Games`), backup em background apenas ao encerrar a sessão, detecção de alterações, compressão rápida com trava/aviso para pastas muito grandes e rotação das últimas versões.
 - [ ] **Exportação e sincronização com Firebase** — salvar e sincronizar biblioteca, tempo jogado, configurações e backups na nuvem via Firebase.

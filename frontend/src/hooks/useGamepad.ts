@@ -9,6 +9,8 @@ export interface GamepadCallbacks {
   onEdit?: () => void;
   onMetadata?: () => void;
   onHome?: () => void;
+  onPrevTab?: () => void;
+  onNextTab?: () => void;
 }
 
 export interface ConnectedController {
@@ -76,6 +78,8 @@ export function useGamepad(callbacks: GamepadCallbacks): ConnectedController[] {
         if (justPressed(1)) cbRef.current.onBack?.();
         if (justPressed(2)) cbRef.current.onEdit?.();
         if (justPressed(3)) cbRef.current.onMetadata?.();
+        if (justPressed(4)) cbRef.current.onPrevTab?.();
+        if (justPressed(5)) cbRef.current.onNextTab?.();
         if (justPressed(16)) cbRef.current.onHome?.();
 
         prevButtons[pad.index] = curr;

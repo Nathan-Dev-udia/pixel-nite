@@ -10,6 +10,8 @@ public readonly struct XInputNavState
     public bool Edit { get; init; }
     public bool Metadata { get; init; }
     public bool Home { get; init; }
+    public bool PrevTab { get; init; }
+    public bool NextTab { get; init; }
 }
 
 public sealed class XInputMonitor
@@ -31,6 +33,8 @@ public sealed class XInputMonitor
     private const ushort XINPUT_GAMEPAD_DPAD_DOWN = 0x0002;
     private const ushort XINPUT_GAMEPAD_DPAD_LEFT = 0x0004;
     private const ushort XINPUT_GAMEPAD_DPAD_RIGHT = 0x0008;
+    private const ushort XINPUT_GAMEPAD_LEFT_SHOULDER = 0x0100;
+    private const ushort XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200;
     private const ushort XINPUT_GAMEPAD_GUIDE = 0x0400;
     private const ushort XINPUT_GAMEPAD_A = 0x1000;
     private const ushort XINPUT_GAMEPAD_B = 0x2000;
@@ -145,6 +149,8 @@ public sealed class XInputMonitor
         bool edit = false;
         bool metadata = false;
         bool home = false;
+        bool prevTab = false;
+        bool nextTab = false;
 
         for (uint i = 0; i < 4; i++)
         {
@@ -167,6 +173,8 @@ public sealed class XInputMonitor
             if ((b & XINPUT_GAMEPAD_X) != 0) edit = true;
             if ((b & XINPUT_GAMEPAD_Y) != 0) metadata = true;
             if ((b & XINPUT_GAMEPAD_GUIDE) != 0) home = true;
+            if ((b & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0) prevTab = true;
+            if ((b & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0) nextTab = true;
         }
 
         return new XInputNavState
@@ -177,6 +185,8 @@ public sealed class XInputMonitor
             Edit = edit,
             Metadata = metadata,
             Home = home,
+            PrevTab = prevTab,
+            NextTab = nextTab,
         };
     }
 

@@ -54,23 +54,38 @@ type Status struct {
 	Message          string `json:"message"`
 }
 
+// ControllerConfig holds DS4 lightbar and calibration settings forwarded to the sidecar.
+type ControllerConfig struct {
+	LightbarMode       string `json:"lightbarMode"`
+	LightbarColor      string `json:"lightbarColor"`
+	LeftStickDeadzone  int    `json:"leftStickDeadzone"`
+	RightStickDeadzone int    `json:"rightStickDeadzone"`
+	TriggerDeadzone    int    `json:"triggerDeadzone"`
+	InvertLeftY        bool   `json:"invertLeftY"`
+	InvertRightY       bool   `json:"invertRightY"`
+	SwapFaceButtons    bool   `json:"swapFaceButtons"`
+}
+
 type command struct {
-	Action string `json:"action"` // "start" | "stop"
-	GameID string `json:"gameId"`
-	Target string `json:"target"` // "xbox360"
+	Action string            `json:"action"` // "start" | "stop" | "config"
+	GameID string            `json:"gameId,omitempty"`
+	Target string            `json:"target,omitempty"` // "xbox360"
+	Config *ControllerConfig `json:"config,omitempty"`
 }
 
 // Manager supervises the optional input-bridge sidecar process (DS4 HID -> ViGEmBus + telemetry).
 type Manager struct {
-	mu              sync.Mutex
-	cmd             *exec.Cmd
-	stdin           io.WriteCloser
-	status          Status
-	controllers     []ControllerTelemetry
-	onStatusFunc    func(Status)
-	onTelemetryFunc func([]ControllerTelemetry)
-	onHomeFunc      func(string)
-	onNavFunc       func(NavEvent)
+	mu                  sync.Mutex
+	cmd                 *exec.Cmd
+	stdin               io.WriteCloser
+	status              Status
+	controllers         []ControllerTelemetry
+	controllerConfig    ControllerConfig
+	hasControllerConfig bool
+	onStatusFunc        func(Status)
+	onTelemetryFunc     func([]ControllerTelemetry)
+	onHomeFunc          func(string)
+	onNavFunc           func(NavEvent)
 }
 
 // NewManager creates a bridge manager and probes the local system.
@@ -100,6 +115,21 @@ func (m *Manager) Controllers() []ControllerTelemetry {
 	out := make([]ControllerTelemetry, len(m.controllers))
 	copy(out, m.controllers)
 	return out
+}
+
+// ApplyControllerConfig stores the controller configuration and pushes it to the sidecar if running.
+func (m *Manager) ApplyControllerConfig(cfg ControllerConfig) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.controllerConfig = cfg
+	m.hasControllerConfig = true
+	if m.stdin != nil {
+		cfgCopy := cfg
+		_ = m.sendLocked(command{
+			Action: "config",
+			Config: &cfgCopy,
+		})
+	}
 }
 
 // StartBackgroundMonitor starts the sidecar so battery telemetry and Home/Guide button work even without an active game.
@@ -255,6 +285,14 @@ func (m *Manager) ensureSidecarLocked() error {
 	}
 	m.cmd = cmd
 	m.stdin = stdin
+
+	if m.hasControllerConfig {
+		cfgCopy := m.controllerConfig
+		_ = m.sendLocked(command{
+			Action: "config",
+			Config: &cfgCopy,
+		})
+	}
 
 	go m.readSidecarOutput(stdout)
 	go func() {

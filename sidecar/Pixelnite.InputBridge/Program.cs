@@ -48,6 +48,19 @@ while ((line = Console.In.ReadLine()) is not null)
             case "stop":
                 bridge.Stop();
                 break;
+            case "config":
+                if (root.TryGetProperty("config", out var cfgEl))
+                {
+                    var cfg = JsonSerializer.Deserialize<ControllerConfig>(
+                        cfgEl.GetRawText(),
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
+                    );
+                    if (cfg is not null)
+                    {
+                        bridge.UpdateConfig(cfg);
+                    }
+                }
+                break;
             case "probe":
                 var devices = bridge.FindDs4Devices()
                     .Select(d => new

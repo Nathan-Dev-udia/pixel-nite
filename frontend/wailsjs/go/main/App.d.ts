@@ -3,6 +3,7 @@
 import {library} from '../models';
 import {inputbridge} from '../models';
 import {settings} from '../models';
+import {scanner} from '../models';
 import {metadata} from '../models';
 
 export function AddGame(arg1:library.GameInput):Promise<library.Game>;
@@ -27,6 +28,8 @@ export function GetRunningSessions():Promise<Record<string, number>>;
 
 export function GetSettings():Promise<settings.Settings>;
 
+export function ImportScannedGames(arg1:Array<library.GameInput>):Promise<Array<library.Game>>;
+
 export function InstallViGEmBus():Promise<void>;
 
 export function IsFullscreen():Promise<boolean>;
@@ -35,11 +38,17 @@ export function LaunchGame(arg1:string):Promise<void>;
 
 export function PickCoverImage():Promise<string>;
 
+export function PickDirectory(arg1:string):Promise<string>;
+
 export function PickExecutable():Promise<string>;
 
 export function PickIntroVideo():Promise<string>;
 
 export function RefreshBridgeStatus():Promise<inputbridge.Status>;
+
+export function ScanConfiguredFolders():Promise<Array<scanner.ScanResult>>;
+
+export function ScanFolder(arg1:string):Promise<scanner.ScanResult>;
 
 export function SearchMetadata(arg1:string):Promise<Array<metadata.SearchResult>>;
 

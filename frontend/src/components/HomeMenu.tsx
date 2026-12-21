@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ConnectedController } from '../hooks/useGamepad';
 import { getThemeDefinition } from '../themes/themes';
+import { PromptItem } from './ButtonPrompt';
 import {
   AppSettings,
   BridgeStatus,
@@ -33,6 +34,8 @@ interface HomeMenuProps {
   onToggleFullscreen: () => void;
   onStopActiveGame: () => void;
   onCycleTheme: () => void;
+  onOpenControllerSettings: () => void;
+  onOpenScanner: () => void;
   onRefreshBridge: () => void;
   onFetchAllMetadata: () => void;
   onPickIntroVideo: () => void;
@@ -84,6 +87,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onToggleFullscreen,
   onStopActiveGame,
   onCycleTheme,
+  onOpenControllerSettings,
+  onOpenScanner,
   onRefreshBridge,
   onFetchAllMetadata,
   onPickIntroVideo,
@@ -94,8 +99,9 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   installingVigem,
   onInstallVigem,
 }) => {
-  const introName = fileNameFromPath(settings.introVideoPath);
   const currentTheme = getThemeDefinition(settings.theme);
+  const activeIntroPath = settings.introVideoByTheme?.[settings.theme] || '';
+  const introName = fileNameFromPath(activeIntroPath);
 
   const actions: HomeMenuAction[] = [
     {
@@ -122,6 +128,18 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       onSelect: onCycleTheme,
     },
     {
+      id: 'controller-settings',
+      label: 'Configurar controle',
+      sublabel: 'Cor do LED (PS4) e ajustes avançados (zona de drift)',
+      onSelect: onOpenControllerSettings,
+    },
+    {
+      id: 'scan-games',
+      label: 'Escanear pasta de jogos',
+      sublabel: 'Detectar .exe em uma pasta específica ou configurada',
+      onSelect: onOpenScanner,
+    },
+    {
       id: 'fetch-all',
       label: fetchingAll ? 'Baixando informações PT-BR...' : 'Baixar capas e sinopses (PT-BR)',
       sublabel: 'Busca metadados e troféus da Steam para jogos sem info',
@@ -129,8 +147,10 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     },
     {
       id: 'pick-intro',
-      label: 'Vídeo de abertura',
-      sublabel: introName ? `Atual: ${introName}` : 'Escolher arquivo .mp4/.webm',
+      label: `Vídeo de abertura (${currentTheme.label})`,
+      sublabel: introName
+        ? `Atual: ${introName}`
+        : `Escolher .mp4/.webm para ${currentTheme.label}`,
       onSelect: onPickIntroVideo,
     },
     {
@@ -139,7 +159,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       sublabel: 'Alterna entre Ambient Blur, Preencher tela e Bordas pretas',
       onSelect: onCycleIntroFit,
     },
-    ...(settings.introVideoPath
+    ...(activeIntroPath
       ? [
           {
             id: 'preview-intro',
@@ -150,7 +170,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           {
             id: 'clear-intro',
             label: 'Remover vídeo de abertura',
-            sublabel: 'Desativa a abertura ao entrar em tela cheia',
+            sublabel: `Remove o vídeo configurado para ${currentTheme.label}`,
             danger: true,
             onSelect: onClearIntroVideo,
           },
@@ -277,43 +297,9 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
         </section>
 
         <div className="home-footer">
-          {inputMode === 'ds4' ? (
-            <>
-              <span>
-                <kbd>↑ / ↓</kbd> Mover
-              </span>
-              <span>
-                <kbd>✕</kbd> Selecionar
-              </span>
-              <span>
-                <kbd>○</kbd> Fechar
-              </span>
-            </>
-          ) : inputMode === 'xbox' ? (
-            <>
-              <span>
-                <kbd>↑ / ↓</kbd> Mover
-              </span>
-              <span>
-                <kbd>A</kbd> Selecionar
-              </span>
-              <span>
-                <kbd>B</kbd> Fechar
-              </span>
-            </>
-          ) : (
-            <>
-              <span>
-                <kbd>↑ / ↓</kbd> Mover
-              </span>
-              <span>
-                <kbd>Enter</kbd> Selecionar
-              </span>
-              <span>
-                <kbd>Esc</kbd> Fechar
-              </span>
-            </>
-          )}
+          <PromptItem mode={inputMode} action="dpad-ud" label="Mover" />
+          <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
+          <PromptItem mode={inputMode} action="back" label="Fechar" />
         </div>
       </aside>
     </div>

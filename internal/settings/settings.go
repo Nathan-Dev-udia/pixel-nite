@@ -9,12 +9,35 @@ import (
 	"sync"
 )
 
+// ControllerSettings holds DS4 lightbar preferences and advanced input calibration.
+type ControllerSettings struct {
+	LightbarMode       string `json:"lightbarMode"`  // "static" | "battery" | "off"
+	LightbarColor      string `json:"lightbarColor"` // "#rrggbb"
+	LeftStickDeadzone  int    `json:"leftStickDeadzone"`
+	RightStickDeadzone int    `json:"rightStickDeadzone"`
+	TriggerDeadzone    int    `json:"triggerDeadzone"`
+	InvertLeftY        bool   `json:"invertLeftY"`
+	InvertRightY       bool   `json:"invertRightY"`
+	SwapFaceButtons    bool   `json:"swapFaceButtons"`
+}
+
 // Settings stores persistent Pixelnite preferences.
 type Settings struct {
-	IntroVideoPath        string `json:"introVideoPath"`
-	IntroVideoFit         string `json:"introVideoFit"` // "ambient" | "cover" | "contain"
-	PlayIntroOnFullscreen bool   `json:"playIntroOnFullscreen"`
-	Theme                 string `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
+	IntroVideoPath        string             `json:"introVideoPath"`
+	IntroVideoByTheme     map[string]string  `json:"introVideoByTheme"`
+	IntroVideoFit         string             `json:"introVideoFit"` // "ambient" | "cover" | "contain"
+	PlayIntroOnFullscreen bool               `json:"playIntroOnFullscreen"`
+	Theme                 string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
+	ScanFolders           []string           `json:"scanFolders"`
+	Controller            ControllerSettings `json:"controller"`
+}
+
+// IntroVideoForTheme returns the configured intro video path for the given theme.
+func (s Settings) IntroVideoForTheme(theme string) string {
+	if s.IntroVideoByTheme == nil {
+		return ""
+	}
+	return s.IntroVideoByTheme[theme]
 }
 
 // Store persists application settings in %AppData%/pixelnite/settings.json.
@@ -24,12 +47,28 @@ type Store struct {
 	data     Settings
 }
 
+func defaultControllerSettings() ControllerSettings {
+	return ControllerSettings{
+		LightbarMode:       "static",
+		LightbarColor:      "#3b82f6",
+		LeftStickDeadzone:  8,
+		RightStickDeadzone: 8,
+		TriggerDeadzone:    5,
+		InvertLeftY:        false,
+		InvertRightY:       false,
+		SwapFaceButtons:    false,
+	}
+}
+
 func defaultSettings() Settings {
 	return Settings{
 		IntroVideoPath:        "",
+		IntroVideoByTheme:     map[string]string{},
 		IntroVideoFit:         "ambient",
 		PlayIntroOnFullscreen: true,
 		Theme:                 "pixelnite",
+		ScanFolders:           []string{},
+		Controller:            defaultControllerSettings(),
 	}
 }
 
@@ -86,6 +125,79 @@ func (s *Store) normalizeLocked() {
 	default:
 		s.data.Theme = "pixelnite"
 	}
+
+	cleanedVideos := map[string]string{}
+	for key, val := range s.data.IntroVideoByTheme {
+		switch key {
+		case "pixelnite", "ps5", "ps4", "xbox":
+			trimmed := strings.TrimSpace(val)
+			if trimmed != "" {
+				cleanedVideos[key] = trimmed
+			}
+		}
+	}
+	legacyPath := strings.TrimSpace(s.data.IntroVideoPath)
+	if legacyPath != "" && len(cleanedVideos) == 0 {
+		cleanedVideos[s.data.Theme] = legacyPath
+	}
+	s.data.IntroVideoPath = ""
+	s.data.IntroVideoByTheme = cleanedVideos
+
+	cleaned := make([]string, 0, len(s.data.ScanFolders))
+	seen := make(map[string]bool, len(s.data.ScanFolders))
+	for _, folder := range s.data.ScanFolders {
+		f := strings.TrimSpace(folder)
+		if f == "" {
+			continue
+		}
+		f = filepath.Clean(f)
+		key := strings.ToLower(f)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		cleaned = append(cleaned, f)
+	}
+	s.data.ScanFolders = cleaned
+	s.normalizeControllerLocked()
+}
+
+func (s *Store) normalizeControllerLocked() {
+	c := &s.data.Controller
+	switch c.LightbarMode {
+	case "static", "battery", "off":
+	default:
+		c.LightbarMode = "static"
+	}
+	c.LightbarColor = normalizeHexColor(c.LightbarColor, "#3b82f6")
+	c.LeftStickDeadzone = clampInt(c.LeftStickDeadzone, 0, 45)
+	c.RightStickDeadzone = clampInt(c.RightStickDeadzone, 0, 45)
+	c.TriggerDeadzone = clampInt(c.TriggerDeadzone, 0, 40)
+}
+
+func clampInt(v, minVal, maxVal int) int {
+	if v < minVal {
+		return minVal
+	}
+	if v > maxVal {
+		return maxVal
+	}
+	return v
+}
+
+func normalizeHexColor(raw, fallback string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if len(s) != 7 || s[0] != '#' {
+		return fallback
+	}
+	for i := 1; i < 7; i++ {
+		ch := s[i]
+		isHex := (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')
+		if !isHex {
+			return fallback
+		}
+	}
+	return s
 }
 
 func (s *Store) saveLocked() error {
@@ -100,11 +212,28 @@ func (s *Store) saveLocked() error {
 	return os.Rename(tmp, s.filePath)
 }
 
+func cloneSettings(src Settings) Settings {
+	out := src
+	videos := make(map[string]string, len(src.IntroVideoByTheme))
+	for k, v := range src.IntroVideoByTheme {
+		videos[k] = v
+	}
+	out.IntroVideoByTheme = videos
+	if src.ScanFolders != nil {
+		folders := make([]string, len(src.ScanFolders))
+		copy(folders, src.ScanFolders)
+		out.ScanFolders = folders
+	} else {
+		out.ScanFolders = []string{}
+	}
+	return out
+}
+
 // Get returns a copy of current settings.
 func (s *Store) Get() Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.data
+	return cloneSettings(s.data)
 }
 
 // Update normalizes and persists settings.
@@ -112,10 +241,10 @@ func (s *Store) Update(next Settings) (Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next.IntroVideoPath = strings.TrimSpace(next.IntroVideoPath)
-	s.data = next
+	s.data = cloneSettings(next)
 	s.normalizeLocked()
 	if err := s.saveLocked(); err != nil {
 		return Settings{}, err
 	}
-	return s.data, nil
+	return cloneSettings(s.data), nil
 }

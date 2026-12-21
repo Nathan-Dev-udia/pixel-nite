@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
 	"pixelnite/internal/metadata"
+	"pixelnite/internal/scanner"
 	"pixelnite/internal/settings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -66,8 +68,22 @@ func NewApp() *App {
 			runtime.EventsEmit(app.ctx, "game:state", evt)
 		}
 	})
+	app.bridge.ApplyControllerConfig(toBridgeControllerConfig(settingsStore.Get().Controller))
 	app.bridge.StartBackgroundMonitor()
 	return app
+}
+
+func toBridgeControllerConfig(c settings.ControllerSettings) inputbridge.ControllerConfig {
+	return inputbridge.ControllerConfig{
+		LightbarMode:       c.LightbarMode,
+		LightbarColor:      c.LightbarColor,
+		LeftStickDeadzone:  c.LeftStickDeadzone,
+		RightStickDeadzone: c.RightStickDeadzone,
+		TriggerDeadzone:    c.TriggerDeadzone,
+		InvertLeftY:        c.InvertLeftY,
+		InvertRightY:       c.InvertRightY,
+		SwapFaceButtons:    c.SwapFaceButtons,
+	}
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -194,7 +210,14 @@ func (a *App) GetSettings() settings.Settings {
 }
 
 func (a *App) UpdateSettings(next settings.Settings) (settings.Settings, error) {
-	return a.settings.Update(next)
+	saved, err := a.settings.Update(next)
+	if err != nil {
+		return settings.Settings{}, err
+	}
+	if a.bridge != nil {
+		a.bridge.ApplyControllerConfig(toBridgeControllerConfig(saved.Controller))
+	}
+	return saved, nil
 }
 
 // PickIntroVideo opens a native file dialog to pick a fullscreen intro video.
@@ -208,9 +231,14 @@ func (a *App) PickIntroVideo() (string, error) {
 	})
 }
 
-// serveIntroVideo streams the configured local intro video with HTTP Range support.
+// serveIntroVideo streams the configured local intro video for the requested theme with HTTP Range support.
 func (a *App) serveIntroVideo(w http.ResponseWriter, r *http.Request) {
-	path := a.settings.Get().IntroVideoPath
+	cfg := a.settings.Get()
+	theme := strings.TrimSpace(r.URL.Query().Get("theme"))
+	if theme == "" {
+		theme = cfg.Theme
+	}
+	path := cfg.IntroVideoForTheme(theme)
 	if path == "" {
 		http.NotFound(w, r)
 		return
@@ -222,6 +250,50 @@ func (a *App) serveIntroVideo(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, path)
+}
+
+// PickDirectory opens a native directory selection dialog.
+func (a *App) PickDirectory(title string) (string, error) {
+	if title == "" {
+		title = "Selecionar pasta de jogos"
+	}
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: title,
+	})
+}
+
+// ScanFolder scans a single directory for candidate game executables.
+func (a *App) ScanFolder(dir string) (scanner.ScanResult, error) {
+	games := a.store.List()
+	existing := make([]string, 0, len(games))
+	for _, g := range games {
+		existing = append(existing, g.ExecutablePath)
+	}
+	return scanner.ScanFolder(dir, existing)
+}
+
+// ScanConfiguredFolders scans all saved scan folders, skipping directories that no longer exist.
+func (a *App) ScanConfiguredFolders() ([]scanner.ScanResult, error) {
+	folders := a.settings.Get().ScanFolders
+	games := a.store.List()
+	existing := make([]string, 0, len(games))
+	for _, g := range games {
+		existing = append(existing, g.ExecutablePath)
+	}
+	results := make([]scanner.ScanResult, 0, len(folders))
+	for _, dir := range folders {
+		res, err := scanner.ScanFolder(dir, existing)
+		if err != nil {
+			continue
+		}
+		results = append(results, res)
+	}
+	return results, nil
+}
+
+// ImportScannedGames adds a batch of reviewed scanned games into the library.
+func (a *App) ImportScannedGames(inputs []library.GameInput) ([]library.Game, error) {
+	return a.store.AddBatch(inputs)
 }
 
 // PickExecutable opens a native file dialog to pick a game .exe.

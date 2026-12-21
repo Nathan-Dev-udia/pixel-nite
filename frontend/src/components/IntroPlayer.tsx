@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { IntroVideoFit } from '../types';
+import { IntroVideoFit, UITheme } from '../types';
 
 interface IntroPlayerProps {
   isOpen: boolean;
+  theme: UITheme;
   fit: IntroVideoFit;
   nonce: number;
   onFinish: () => void;
@@ -11,6 +12,7 @@ interface IntroPlayerProps {
 
 export const IntroPlayer: React.FC<IntroPlayerProps> = ({
   isOpen,
+  theme,
   fit,
   nonce,
   onFinish,
@@ -74,7 +76,7 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
 
   if (!isOpen) return null;
 
-  const src = `/local-media/intro-video?v=${nonce}`;
+  const src = `/local-media/intro-video?theme=${encodeURIComponent(theme)}&v=${nonce}`;
 
   return (
     <div

@@ -46,6 +46,10 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function ImportScannedGames(arg1) {
+  return window['go']['main']['App']['ImportScannedGames'](arg1);
+}
+
 export function InstallViGEmBus() {
   return window['go']['main']['App']['InstallViGEmBus']();
 }
@@ -62,6 +66,10 @@ export function PickCoverImage() {
   return window['go']['main']['App']['PickCoverImage']();
 }
 
+export function PickDirectory(arg1) {
+  return window['go']['main']['App']['PickDirectory'](arg1);
+}
+
 export function PickExecutable() {
   return window['go']['main']['App']['PickExecutable']();
 }
@@ -72,6 +80,14 @@ export function PickIntroVideo() {
 
 export function RefreshBridgeStatus() {
   return window['go']['main']['App']['RefreshBridgeStatus']();
+}
+
+export function ScanConfiguredFolders() {
+  return window['go']['main']['App']['ScanConfiguredFolders']();
+}
+
+export function ScanFolder(arg1) {
+  return window['go']['main']['App']['ScanFolder'](arg1);
 }
 
 export function SearchMetadata(arg1) {

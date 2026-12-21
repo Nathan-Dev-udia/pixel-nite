@@ -47,10 +47,29 @@ public sealed class BridgeService : IDisposable
     private bool _prevDs4PsPressed;
     private bool _emulationActive;
     private string _lastTelemetryJson = string.Empty;
+    private ControllerConfig _config = new();
+    private bool _lightbarDirty = true;
 
     public BridgeService(Action<object> emit)
     {
         _emit = emit;
+    }
+
+    public void UpdateConfig(ControllerConfig cfg)
+    {
+        lock (_ds4StateGate)
+        {
+            _config = cfg;
+            _lightbarDirty = true;
+        }
+    }
+
+    private ControllerConfig GetConfigSnapshot()
+    {
+        lock (_ds4StateGate)
+        {
+            return _config;
+        }
     }
 
     public IReadOnlyList<HidDevice> FindDs4Devices()
@@ -211,6 +230,8 @@ public sealed class BridgeService : IDisposable
                         nav.Edit,
                         nav.Metadata,
                         nav.Home,
+                        nav.PrevTab,
+                        nav.NextTab,
                         action => _emit(new
                         {
                             type = "nav",
@@ -307,6 +328,7 @@ public sealed class BridgeService : IDisposable
                 using var stream = device.Open();
                 stream.ReadTimeout = 200;
                 var buffer = new byte[device.GetMaxInputReportLength()];
+                (byte r, byte g, byte b)? lastRgb = null;
 
                 while (!token.IsCancellationRequested)
                 {
@@ -325,6 +347,7 @@ public sealed class BridgeService : IDisposable
                         continue;
 
                     HandleDs4StateTelemetryOnly(name, state);
+                    TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
                     string? ds4Dir = ResolveDs4Direction(state);
                     _ds4Nav.Update(
                         ds4Dir,
@@ -333,6 +356,8 @@ public sealed class BridgeService : IDisposable
                         state.Square,
                         state.Triangle,
                         state.Ps,
+                        state.L1,
+                        state.R1,
                         action => _emit(new
                         {
                             type = "nav",
@@ -427,6 +452,7 @@ public sealed class BridgeService : IDisposable
             using var stream = device.Open();
             stream.ReadTimeout = 250;
             var buffer = new byte[device.GetMaxInputReportLength()];
+            (byte r, byte g, byte b)? lastRgb = null;
 
             while (!token.IsCancellationRequested)
             {
@@ -446,7 +472,8 @@ public sealed class BridgeService : IDisposable
                     continue;
 
                 HandleDs4StateTelemetryAndHome(name, state);
-                ApplyToXbox360(pad, state);
+                TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                ApplyToXbox360(pad, state, GetConfigSnapshot());
                 pad.SubmitReport();
             }
         }
@@ -547,15 +574,90 @@ public sealed class BridgeService : IDisposable
         }
     }
 
-    private static void ApplyToXbox360(IXbox360Controller pad, Ds4State s)
+    private void TryApplyLightbar(
+        HidStream stream,
+        bool isBluetooth,
+        int batteryPercent,
+        bool isCharging,
+        ref (byte r, byte g, byte b)? lastSent)
+    {
+        ControllerConfig cfg;
+        bool dirty;
+        lock (_ds4StateGate)
+        {
+            cfg = _config;
+            dirty = _lightbarDirty;
+        }
+
+        var desired = ResolveLightbarRgb(cfg, batteryPercent, isCharging);
+        if (!dirty && lastSent == desired)
+            return;
+
+        try
+        {
+            var report = Ds4State.BuildLightbarReport(isBluetooth, desired.r, desired.g, desired.b);
+            stream.Write(report, 0, report.Length);
+            lastSent = desired;
+            lock (_ds4StateGate)
+            {
+                _lightbarDirty = false;
+            }
+        }
+        catch
+        {
+            // Ignore transient HID output report errors (e.g., unsupported clone controller)
+        }
+    }
+
+    private static (byte r, byte g, byte b) ResolveLightbarRgb(
+        ControllerConfig cfg,
+        int batteryPercent,
+        bool isCharging)
+    {
+        string mode = (cfg.LightbarMode ?? "static").Trim().ToLowerInvariant();
+        if (mode == "off")
+            return (0, 0, 0);
+
+        if (mode == "battery")
+        {
+            if (isCharging) return (59, 130, 246); // Blue while charging
+            if (batteryPercent < 0) return (139, 92, 246); // Purple if unknown
+            if (batteryPercent <= 20) return (239, 68, 68); // Red low
+            if (batteryPercent <= 55) return (245, 158, 11); // Amber medium
+            return (34, 197, 94); // Green full
+        }
+
+        string hex = (cfg.LightbarColor ?? "#3b82f6").Trim();
+        if (hex.StartsWith('#') && hex.Length == 7 &&
+            byte.TryParse(hex.AsSpan(1, 2), System.Globalization.NumberStyles.HexNumber, null, out byte r) &&
+            byte.TryParse(hex.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out byte g) &&
+            byte.TryParse(hex.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out byte b))
+        {
+            return (r, g, b);
+        }
+
+        return (59, 130, 246);
+    }
+
+    private static void ApplyToXbox360(IXbox360Controller pad, Ds4State s, ControllerConfig cfg)
     {
         pad.ResetReport();
 
-        // Face buttons (PS -> Xbox)
-        pad.SetButtonState(Xbox360Button.A, s.Cross);
-        pad.SetButtonState(Xbox360Button.B, s.Circle);
-        pad.SetButtonState(Xbox360Button.X, s.Square);
-        pad.SetButtonState(Xbox360Button.Y, s.Triangle);
+        // Face buttons (PS -> Xbox, optional A<->B / X<->Y swap)
+        if (cfg.SwapFaceButtons)
+        {
+            pad.SetButtonState(Xbox360Button.B, s.Cross);
+            pad.SetButtonState(Xbox360Button.A, s.Circle);
+            pad.SetButtonState(Xbox360Button.Y, s.Square);
+            pad.SetButtonState(Xbox360Button.X, s.Triangle);
+        }
+        else
+        {
+            pad.SetButtonState(Xbox360Button.A, s.Cross);
+            pad.SetButtonState(Xbox360Button.B, s.Circle);
+            pad.SetButtonState(Xbox360Button.X, s.Square);
+            pad.SetButtonState(Xbox360Button.Y, s.Triangle);
+        }
 
         // Shoulders & menu
         pad.SetButtonState(Xbox360Button.LeftShoulder, s.L1);
@@ -576,15 +678,19 @@ public sealed class BridgeService : IDisposable
         pad.SetButtonState(Xbox360Button.Down, down);
         pad.SetButtonState(Xbox360Button.Left, left);
 
-        // Analog triggers
-        pad.SetSliderValue(Xbox360Slider.LeftTrigger, s.L2Trigger > 0 ? s.L2Trigger : (byte)(s.L2 ? 255 : 0));
-        pad.SetSliderValue(Xbox360Slider.RightTrigger, s.R2Trigger > 0 ? s.R2Trigger : (byte)(s.R2 ? 255 : 0));
+        // Analog triggers with optional deadzone
+        byte rawL2 = s.L2Trigger > 0 ? s.L2Trigger : (byte)(s.L2 ? 255 : 0);
+        byte rawR2 = s.R2Trigger > 0 ? s.R2Trigger : (byte)(s.R2 ? 255 : 0);
+        pad.SetSliderValue(Xbox360Slider.LeftTrigger, Ds4State.ApplyTriggerDeadzone(rawL2, cfg.TriggerDeadzone));
+        pad.SetSliderValue(Xbox360Slider.RightTrigger, Ds4State.ApplyTriggerDeadzone(rawR2, cfg.TriggerDeadzone));
 
-        // Analog sticks (Xbox Y axis is inverted relative to HID)
-        pad.SetAxisValue(Xbox360Axis.LeftThumbX, Ds4State.AxisToShort(s.LeftX));
-        pad.SetAxisValue(Xbox360Axis.LeftThumbY, Ds4State.AxisToShort(s.LeftY, invertY: true));
-        pad.SetAxisValue(Xbox360Axis.RightThumbX, Ds4State.AxisToShort(s.RightX));
-        pad.SetAxisValue(Xbox360Axis.RightThumbY, Ds4State.AxisToShort(s.RightY, invertY: true));
+        // Analog sticks with radial anti-drift deadzone (Xbox Y axis is inverted relative to HID)
+        var (lx, ly) = Ds4State.ApplyStickDeadzone(s.LeftX, s.LeftY, cfg.LeftStickDeadzone, invertY: !cfg.InvertLeftY);
+        var (rx, ry) = Ds4State.ApplyStickDeadzone(s.RightX, s.RightY, cfg.RightStickDeadzone, invertY: !cfg.InvertRightY);
+        pad.SetAxisValue(Xbox360Axis.LeftThumbX, lx);
+        pad.SetAxisValue(Xbox360Axis.LeftThumbY, ly);
+        pad.SetAxisValue(Xbox360Axis.RightThumbX, rx);
+        pad.SetAxisValue(Xbox360Axis.RightThumbY, ry);
     }
 
     public static string SafeName(HidDevice device)

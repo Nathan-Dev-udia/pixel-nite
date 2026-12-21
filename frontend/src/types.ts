@@ -79,9 +79,47 @@ export interface NavEventPayload {
   source?: string;
 }
 
+export type LightbarMode = 'static' | 'battery' | 'off';
+
+export interface ControllerSettings {
+  lightbarMode: LightbarMode;
+  lightbarColor: string;
+  leftStickDeadzone: number;
+  rightStickDeadzone: number;
+  triggerDeadzone: number;
+  invertLeftY: boolean;
+  invertRightY: boolean;
+  swapFaceButtons: boolean;
+}
+
 export interface AppSettings {
   introVideoPath: string;
+  introVideoByTheme: Partial<Record<UITheme, string>>;
   introVideoFit: IntroVideoFit;
   playIntroOnFullscreen: boolean;
   theme: UITheme;
+  scanFolders: string[];
+  controller: ControllerSettings;
+}
+
+export interface ScanCandidate {
+  title: string;
+  executablePath: string;
+  workingDir: string;
+  folderName: string;
+  relativePath: string;
+  fileName: string;
+  sizeBytes: number;
+  likelyGame: boolean;
+  recommended: boolean;
+  filteredReason?: string;
+  alreadyAdded: boolean;
+}
+
+export interface ScanResult {
+  rootDir: string;
+  candidates: ScanCandidate[];
+  totalScanned: number;
+  filteredCount: number;
+  alreadyInLib: number;
 }

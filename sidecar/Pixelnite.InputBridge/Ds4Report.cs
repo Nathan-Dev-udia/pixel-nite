@@ -110,4 +110,107 @@ public readonly struct Ds4State
         if (scaled < short.MinValue) return short.MinValue;
         return (short)scaled;
     }
+
+    public static (short X, short Y) ApplyStickDeadzone(byte rawX, byte rawY, int deadzonePercent, bool invertY = false)
+    {
+        double nx = (rawX - 128) / 128.0;
+        double ny = (rawY - 128) / 128.0;
+        if (invertY)
+            ny = -ny;
+
+        double dz = Math.Clamp(deadzonePercent, 0, 45) / 100.0;
+        if (dz > 0)
+        {
+            double mag = Math.Sqrt(nx * nx + ny * ny);
+            if (mag <= dz || mag < 1e-6)
+                return (0, 0);
+
+            double rescaled = Math.Min(1.0, (mag - dz) / (1.0 - dz));
+            nx = (nx / mag) * rescaled;
+            ny = (ny / mag) * rescaled;
+        }
+
+        short sx = (short)Math.Clamp((int)Math.Round(nx * short.MaxValue), short.MinValue, short.MaxValue);
+        short sy = (short)Math.Clamp((int)Math.Round(ny * short.MaxValue), short.MinValue, short.MaxValue);
+        return (sx, sy);
+    }
+
+    public static byte ApplyTriggerDeadzone(byte raw, int deadzonePercent)
+    {
+        double dz = Math.Clamp(deadzonePercent, 0, 40) / 100.0;
+        if (dz <= 0)
+            return raw;
+
+        double norm = raw / 255.0;
+        if (norm <= dz)
+            return 0;
+
+        double rescaled = Math.Min(1.0, (norm - dz) / (1.0 - dz));
+        return (byte)Math.Clamp((int)Math.Round(rescaled * 255.0), 0, 255);
+    }
+
+    public static byte[] BuildLightbarReport(bool isBluetooth, byte r, byte g, byte b)
+    {
+        if (!isBluetooth)
+        {
+            var usb = new byte[32];
+            usb[0] = 0x05;
+            usb[1] = 0x07; // enable rumble + lightbar + flash clear
+            usb[6] = r;
+            usb[7] = g;
+            usb[8] = b;
+            return usb;
+        }
+
+        var bt = new byte[78];
+        bt[0] = 0x11;
+        bt[1] = 0xC0;
+        bt[2] = 0x00;
+        bt[3] = 0x07; // enable rumble + lightbar + flash clear
+        bt[8] = r;
+        bt[9] = g;
+        bt[10] = b;
+
+        uint crc = ComputeDs4BtCrc32(bt.AsSpan(0, 74));
+        bt[74] = (byte)(crc & 0xFF);
+        bt[75] = (byte)((crc >> 8) & 0xFF);
+        bt[76] = (byte)((crc >> 16) & 0xFF);
+        bt[77] = (byte)((crc >> 24) & 0xFF);
+        return bt;
+    }
+
+    private static uint ComputeDs4BtCrc32(ReadOnlySpan<byte> payload)
+    {
+        const uint poly = 0xEDB88320u;
+        uint crc = 0xFFFFFFFFu;
+
+        // Seed with Bluetooth HID output report header byte (0xA2)
+        crc = UpdateCrc32(crc, 0xA2, poly);
+        for (int i = 0; i < payload.Length; i++)
+        {
+            crc = UpdateCrc32(crc, payload[i], poly);
+        }
+        return ~crc;
+    }
+
+    private static uint UpdateCrc32(uint crc, byte b, uint poly)
+    {
+        crc ^= b;
+        for (int bit = 0; bit < 8; bit++)
+        {
+            crc = (crc & 1) != 0 ? (crc >> 1) ^ poly : crc >> 1;
+        }
+        return crc;
+    }
 }
+
+public sealed record ControllerConfig(
+    string LightbarMode = "static",
+    string LightbarColor = "#3b82f6",
+    int LeftStickDeadzone = 8,
+    int RightStickDeadzone = 8,
+    int TriggerDeadzone = 5,
+    bool InvertLeftY = false,
+    bool InvertRightY = false,
+    bool SwapFaceButtons = false
+);

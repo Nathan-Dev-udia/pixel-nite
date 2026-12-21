@@ -11,13 +11,17 @@ import {
   GetRunningGameIDs,
   GetRunningSessions,
   GetSettings,
+  ImportScannedGames,
   InstallViGEmBus,
   IsFullscreen,
   LaunchGame,
   PickCoverImage,
+  PickDirectory,
   PickExecutable,
   PickIntroVideo,
   RefreshBridgeStatus,
+  ScanConfiguredFolders,
+  ScanFolder,
   SearchMetadata,
   StopGame,
   ToggleFullscreen,
@@ -25,21 +29,28 @@ import {
   UpdateSettings,
 } from '../wailsjs/go/main/App';
 import { EventsOff, EventsOn } from '../wailsjs/runtime/runtime';
+import { settings as settingsModels } from '../wailsjs/go/models';
+import { ButtonPrompt, PromptItem } from './components/ButtonPrompt';
+import { ControllerModal, DEFAULT_CONTROLLER_SETTINGS } from './components/ControllerModal';
 import { GameModal } from './components/GameModal';
 import { formatIntroFitLabel, HomeMenu } from './components/HomeMenu';
 import { IntroPlayer } from './components/IntroPlayer';
+import { ScanModal } from './components/ScanModal';
 import { GamepadDirection, useGamepad } from './hooks/useGamepad';
 import { getThemeDefinition, THEME_ORDER } from './themes/themes';
 import {
   AppSettings,
   BridgeStatus,
+  ControllerSettings,
   ControllerTelemetry,
   Game,
   GameInput,
   GameStateEvent,
   InputMode,
   IntroVideoFit,
+  LightbarMode,
   NavEventPayload,
+  ScanResult,
   SearchResult,
   UITheme,
 } from './types';
@@ -47,12 +58,16 @@ import './App.css';
 
 const DEFAULT_SETTINGS: AppSettings = {
   introVideoPath: '',
+  introVideoByTheme: {},
   introVideoFit: 'ambient',
   playIntroOnFullscreen: true,
   theme: 'pixelnite',
+  scanFolders: [],
+  controller: DEFAULT_CONTROLLER_SETTINGS,
 };
 
 const FIT_ORDER: IntroVideoFit[] = ['ambient', 'cover', 'contain'];
+const LIBRARY_TABS: Array<'all' | 'recent'> = ['all', 'recent'];
 
 function formatPlayTime(seconds: number): string {
   if (!seconds || seconds < 60) return 'Menos de 1 min';
@@ -100,6 +115,8 @@ export default function App() {
   const [libraryTab, setLibraryTab] = useState<'all' | 'recent'>('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
+  const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [controllerModalOpen, setControllerModalOpen] = useState(false);
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const [homeFocusedIndex, setHomeFocusedIndex] = useState(0);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
@@ -160,10 +177,19 @@ export default function App() {
     setIsFullscreen(Boolean(fs));
     if (loadedSettings) {
       setSettings({
-        introVideoPath: loadedSettings.introVideoPath || '',
+        introVideoPath: '',
+        introVideoByTheme: (loadedSettings.introVideoByTheme as Partial<Record<UITheme, string>>) || {},
         introVideoFit: (loadedSettings.introVideoFit as IntroVideoFit) || 'ambient',
         playIntroOnFullscreen: loadedSettings.playIntroOnFullscreen ?? true,
         theme: (loadedSettings.theme as UITheme) || 'pixelnite',
+        scanFolders: Array.isArray(loadedSettings.scanFolders) ? loadedSettings.scanFolders : [],
+        controller: {
+          ...DEFAULT_CONTROLLER_SETTINGS,
+          ...(loadedSettings.controller || {}),
+          lightbarMode:
+            (loadedSettings.controller?.lightbarMode as LightbarMode) ||
+            DEFAULT_CONTROLLER_SETTINGS.lightbarMode,
+        },
       });
     }
   }, []);
@@ -288,15 +314,27 @@ export default function App() {
   );
 
   const persistSettings = useCallback(async (next: AppSettings) => {
-    const saved = (await UpdateSettings(next)) as AppSettings;
+    const payload = settingsModels.Settings.createFrom({
+      ...next,
+      introVideoPath: '',
+    });
+    const saved = (await UpdateSettings(payload)) as AppSettings;
     setSettings({
-      introVideoPath: saved.introVideoPath || '',
+      introVideoPath: '',
+      introVideoByTheme: (saved.introVideoByTheme as Partial<Record<UITheme, string>>) || {},
       introVideoFit: (saved.introVideoFit as IntroVideoFit) || 'ambient',
       playIntroOnFullscreen: saved.playIntroOnFullscreen ?? true,
       theme: (saved.theme as UITheme) || 'pixelnite',
+      scanFolders: Array.isArray(saved.scanFolders) ? saved.scanFolders : [],
+      controller: {
+        ...DEFAULT_CONTROLLER_SETTINGS,
+        ...(saved.controller || {}),
+      },
     });
     return saved;
   }, []);
+
+  const activeIntroVideoPath = settings.introVideoByTheme?.[settings.theme] || '';
 
   const handleCycleTheme = useCallback(async () => {
     try {
@@ -316,7 +354,7 @@ export default function App() {
     try {
       const fs = await ToggleFullscreen();
       setIsFullscreen(Boolean(fs));
-      if (fs && settings.introVideoPath && settings.playIntroOnFullscreen) {
+      if (fs && activeIntroVideoPath && settings.playIntroOnFullscreen) {
         startIntroVideo();
       } else {
         showToast(fs ? 'Modo tela cheia ativado' : 'Modo janela ativado');
@@ -324,7 +362,7 @@ export default function App() {
     } catch (err) {
       showToast(String(err));
     }
-  }, [settings.introVideoPath, settings.playIntroOnFullscreen, showToast, startIntroVideo]);
+  }, [activeIntroVideoPath, settings.playIntroOnFullscreen, showToast, startIntroVideo]);
 
   const handlePickIntroVideo = useCallback(async () => {
     try {
@@ -332,10 +370,14 @@ export default function App() {
       if (!path) return;
       await persistSettings({
         ...settings,
-        introVideoPath: path,
+        introVideoPath: '',
+        introVideoByTheme: {
+          ...settings.introVideoByTheme,
+          [settings.theme]: path,
+        },
         playIntroOnFullscreen: true,
       });
-      showToast('Vídeo de abertura salvo!');
+      showToast(`Vídeo de abertura salvo para ${getThemeDefinition(settings.theme).label}!`);
     } catch (err) {
       showToast(String(err));
     }
@@ -356,20 +398,23 @@ export default function App() {
   }, [persistSettings, settings, showToast]);
 
   const handlePreviewIntro = useCallback(() => {
-    if (!settings.introVideoPath) {
-      showToast('Escolha um vídeo de abertura primeiro.');
+    if (!activeIntroVideoPath) {
+      showToast(`Escolha um vídeo de abertura para ${getThemeDefinition(settings.theme).label} primeiro.`);
       return;
     }
     startIntroVideo();
-  }, [settings.introVideoPath, showToast, startIntroVideo]);
+  }, [activeIntroVideoPath, settings.theme, showToast, startIntroVideo]);
 
   const handleClearIntroVideo = useCallback(async () => {
     try {
+      const nextVideos = { ...settings.introVideoByTheme };
+      delete nextVideos[settings.theme];
       await persistSettings({
         ...settings,
         introVideoPath: '',
+        introVideoByTheme: nextVideos,
       });
-      showToast('Vídeo de abertura removido.');
+      showToast(`Vídeo de abertura removido para ${getThemeDefinition(settings.theme).label}.`);
     } catch (err) {
       showToast(String(err));
     }
@@ -451,12 +496,66 @@ export default function App() {
     [runningIds, showToast]
   );
 
-  const hasIntroVideo = Boolean(settings.introVideoPath);
+  const handleOpenScanner = useCallback(() => {
+    setHomeMenuOpen(false);
+    setScanModalOpen(true);
+  }, []);
+
+  const handleOpenControllerSettings = useCallback(() => {
+    setHomeMenuOpen(false);
+    setControllerModalOpen(true);
+  }, []);
+
+  const handleSaveControllerSettings = useCallback(
+    async (controller: ControllerSettings) => {
+      await persistSettings({
+        ...settings,
+        controller,
+      });
+      showToast('Configurações do controle salvas!');
+    },
+    [persistSettings, settings, showToast]
+  );
+
+  const handleSaveScanFolders = useCallback(
+    async (folders: string[]) => {
+      await persistSettings({
+        ...settings,
+        scanFolders: folders,
+      });
+    },
+    [persistSettings, settings]
+  );
+
+  const handleImportScannedGames = useCallback(
+    async (inputs: GameInput[]) => {
+      const added = (await ImportScannedGames(inputs)) as Game[];
+      const count = Array.isArray(added) ? added.length : 0;
+      const list = await GetGames();
+      setGames((list as Game[]) || []);
+      if (count > 0) {
+        showToast(`${count} jogo(s) importado(s) para a biblioteca!`);
+      } else {
+        showToast('Nenhum jogo novo foi importado.');
+      }
+      return count;
+    },
+    [showToast]
+  );
+
+  const hasIntroVideo = Boolean(activeIntroVideoPath);
   const needsVigemInstall = Boolean(bridge && !bridge.vigemInstalled);
   const homeActionIds = useMemo(() => {
     const ids = ['fullscreen'];
     if (activeGame) ids.push('stop-game');
-    ids.push('cycle-theme', 'fetch-all', 'pick-intro', 'cycle-intro-fit');
+    ids.push(
+      'cycle-theme',
+      'controller-settings',
+      'scan-games',
+      'fetch-all',
+      'pick-intro',
+      'cycle-intro-fit'
+    );
     if (hasIntroVideo) ids.push('preview-intro', 'clear-intro');
     if (needsVigemInstall) ids.push('install-vigem');
     ids.push('refresh-bridge', 'close');
@@ -471,6 +570,8 @@ export default function App() {
       if (chosen === 'fullscreen') handleToggleFullscreen();
       else if (chosen === 'stop-game' && activeGame) handleLaunchOrStop(activeGame);
       else if (chosen === 'cycle-theme') handleCycleTheme();
+      else if (chosen === 'controller-settings') handleOpenControllerSettings();
+      else if (chosen === 'scan-games') handleOpenScanner();
       else if (chosen === 'fetch-all') handleFetchAllMetadata();
       else if (chosen === 'pick-intro') handlePickIntroVideo();
       else if (chosen === 'cycle-intro-fit') handleCycleIntroFit();
@@ -489,6 +590,8 @@ export default function App() {
       handleFetchAllMetadata,
       handleInstallVigem,
       handleLaunchOrStop,
+      handleOpenControllerSettings,
+      handleOpenScanner,
       handlePickIntroVideo,
       handlePreviewIntro,
       handleRefreshBridge,
@@ -505,7 +608,7 @@ export default function App() {
           setHomeFocusedIndex((curr) => (curr - 1 + homeActionCount) % homeActionCount);
         return;
       }
-      if (modalOpen || filteredGames.length === 0) return;
+      if (modalOpen || scanModalOpen || controllerModalOpen || filteredGames.length === 0) return;
       if (isConsoleRibbon) {
         setSelectedIndex((curr) => {
           if (dir === 'right') return Math.min(filteredGames.length - 1, curr + 1);
@@ -524,7 +627,34 @@ export default function App() {
         return curr;
       });
     },
-    [filteredGames.length, homeActionCount, homeMenuOpen, introPlaying, isConsoleRibbon, modalOpen]
+    [
+      filteredGames.length,
+      homeActionCount,
+      homeMenuOpen,
+      introPlaying,
+      isConsoleRibbon,
+      modalOpen,
+      scanModalOpen,
+      controllerModalOpen,
+    ]
+  );
+
+  const handleSwitchTab = useCallback(
+    (delta: -1 | 1) => {
+      if (isConsoleRibbon) {
+        if (filteredGames.length === 0) return;
+        setSelectedIndex((curr) =>
+          Math.max(0, Math.min(filteredGames.length - 1, curr + delta * 5))
+        );
+        return;
+      }
+      setLibraryTab((curr) => {
+        const idx = LIBRARY_TABS.indexOf(curr);
+        const next = (idx + delta + LIBRARY_TABS.length) % LIBRARY_TABS.length;
+        return LIBRARY_TABS[next];
+      });
+    },
+    [filteredGames.length, isConsoleRibbon]
   );
 
   const handleNavAction = useCallback(
@@ -543,12 +673,24 @@ export default function App() {
         navigateGrid(action);
         return;
       }
+      if (action === 'prev_tab') {
+        if (!homeMenuOpen && !modalOpen && !scanModalOpen && !controllerModalOpen) {
+          handleSwitchTab(-1);
+        }
+        return;
+      }
+      if (action === 'next_tab') {
+        if (!homeMenuOpen && !modalOpen && !scanModalOpen && !controllerModalOpen) {
+          handleSwitchTab(1);
+        }
+        return;
+      }
       if (action === 'confirm') {
         if (homeMenuOpen) {
           triggerHomeAction(homeFocusedIndex);
           return;
         }
-        if (!modalOpen && selectedGame) {
+        if (!modalOpen && !scanModalOpen && !controllerModalOpen && selectedGame) {
           handleLaunchOrStop(selectedGame);
         }
         return;
@@ -558,18 +700,26 @@ export default function App() {
           setHomeMenuOpen(false);
           return;
         }
+        if (controllerModalOpen) {
+          setControllerModalOpen(false);
+          return;
+        }
+        if (scanModalOpen) {
+          setScanModalOpen(false);
+          return;
+        }
         if (modalOpen) setModalOpen(false);
         return;
       }
       if (action === 'edit') {
-        if (!homeMenuOpen && !modalOpen && selectedGame) {
+        if (!homeMenuOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && selectedGame) {
           setEditingGame(selectedGame);
           setModalOpen(true);
         }
         return;
       }
       if (action === 'metadata') {
-        if (!homeMenuOpen && !modalOpen && selectedGame) {
+        if (!homeMenuOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && selectedGame) {
           handleAutoFetchMetadata(selectedGame);
         }
       }
@@ -579,9 +729,12 @@ export default function App() {
       homeMenuOpen,
       introPlaying,
       modalOpen,
+      scanModalOpen,
+      controllerModalOpen,
       selectedGame,
       handleAutoFetchMetadata,
       handleLaunchOrStop,
+      handleSwitchTab,
       navigateGrid,
       toggleHomeMenu,
       triggerHomeAction,
@@ -624,6 +777,16 @@ export default function App() {
       setInputMode('xbox');
       toggleHomeMenu();
     },
+    onPrevTab: () => {
+      if (sidecarAvailable) return;
+      setInputMode('xbox');
+      handleNavAction('prev_tab');
+    },
+    onNextTab: () => {
+      if (sidecarAvailable) return;
+      setInputMode('xbox');
+      handleNavAction('next_tab');
+    },
   });
 
   useEffect(() => {
@@ -653,6 +816,14 @@ export default function App() {
         else if (e.key === 'Enter') triggerHomeAction(homeFocusedIndex);
         return;
       }
+      if (controllerModalOpen) {
+        if (e.key === 'Escape') setControllerModalOpen(false);
+        return;
+      }
+      if (scanModalOpen) {
+        if (e.key === 'Escape') setScanModalOpen(false);
+        return;
+      }
       if (modalOpen) {
         if (e.key === 'Escape') setModalOpen(false);
         return;
@@ -660,6 +831,11 @@ export default function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        handleSwitchTab(e.shiftKey ? -1 : 1);
+        return;
+      }
       if (e.key === 'ArrowRight') navigateGrid('right');
       else if (e.key === 'ArrowLeft') navigateGrid('left');
       else if (e.key === 'ArrowDown') navigateGrid('down');
@@ -673,9 +849,12 @@ export default function App() {
     homeFocusedIndex,
     introPlaying,
     modalOpen,
+    scanModalOpen,
+    controllerModalOpen,
     navigateGrid,
     selectedGame,
     handleLaunchOrStop,
+    handleSwitchTab,
     handleToggleFullscreen,
     toggleHomeMenu,
     triggerHomeAction,
@@ -840,6 +1019,14 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className="btn btn-secondary"
+                onClick={handleOpenScanner}
+                title="Escanear pasta de jogos"
+              >
+                Escanear
+              </button>
+              <button
+                type="button"
                 className="btn btn-primary"
                 onClick={() => {
                   setEditingGame(null);
@@ -873,6 +1060,15 @@ export default function App() {
               ) : (
                 <span>Nenhum controle detectado</span>
               )}
+              <button
+                type="button"
+                className="pill-refresh"
+                onClick={handleOpenControllerSettings}
+                title="Configurar controle (LED e zona de drift)"
+                aria-label="Configurar controle"
+              >
+                ⚙
+              </button>
             </div>
 
             <div
@@ -920,16 +1116,25 @@ export default function App() {
                 Adicione qualquer jogo <code>.exe</code> instalado fora das lojas. Você pode
                 baixar capa, sinopse e troféus em PT-BR e ativar a emulação Xbox 360 por jogo.
               </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setEditingGame(null);
-                  setModalOpen(true);
-                }}
-              >
-                + Adicionar primeiro jogo
-              </button>
+              <div className="empty-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setEditingGame(null);
+                    setModalOpen(true);
+                  }}
+                >
+                  + Adicionar primeiro jogo
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleOpenScanner}
+                >
+                  Escanear pasta de jogos
+                </button>
+              </div>
             </div>
           ) : isConsoleRibbon ? (
             <div className={`console-stage layout-${activeTheme.layout}`}>
@@ -1183,6 +1388,11 @@ export default function App() {
               <section className="shelf-section">
                 <div className="shelf-header">
                   <div className="shelf-tabs" role="tablist" aria-label="Filtro da biblioteca">
+                    {inputMode !== 'keyboard' && (
+                      <span className="shelf-tab-prompt">
+                        <ButtonPrompt mode={inputMode} action="prev-tab" size="sm" />
+                      </span>
+                    )}
                     <button
                       type="button"
                       role="tab"
@@ -1201,6 +1411,11 @@ export default function App() {
                     >
                       Últimos jogados
                     </button>
+                    {inputMode !== 'keyboard' && (
+                      <span className="shelf-tab-prompt">
+                        <ButtonPrompt mode={inputMode} action="next-tab" size="sm" />
+                      </span>
+                    )}
                   </div>
                   <span>{filteredGames.length} jogo(s)</span>
                 </div>
@@ -1283,56 +1498,30 @@ export default function App() {
       </main>
 
       <footer className="hint-bar">
-        {inputMode === 'ds4' ? (
+        {inputMode === 'keyboard' ? (
           <>
-            <span>
-              <kbd>D-Pad</kbd> Navegar
-            </span>
-            <span>
-              <kbd>✕</kbd> Jogar
-            </span>
-            <span>
-              <kbd>△</kbd> Info PT-BR
-            </span>
-            <span>
-              <kbd>□</kbd> Editar
-            </span>
-            <span>
-              <kbd>PS</kbd> Menu
-            </span>
-          </>
-        ) : inputMode === 'xbox' ? (
-          <>
-            <span>
-              <kbd>D-Pad</kbd> Navegar
-            </span>
-            <span>
-              <kbd>A</kbd> Jogar
-            </span>
-            <span>
-              <kbd>Y</kbd> Info PT-BR
-            </span>
-            <span>
-              <kbd>X</kbd> Editar
-            </span>
-            <span>
-              <kbd>Guide</kbd> Menu
-            </span>
+            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+            <PromptItem mode={inputMode} action="confirm" label="Jogar" />
+            <PromptItem
+              mode={inputMode}
+              action="shoulders"
+              label={isConsoleRibbon ? 'Pular 5' : 'Abas'}
+            />
+            <PromptItem mode={inputMode} action="home" label="Menu" />
+            <PromptItem mode={inputMode} action="fullscreen" label="Tela cheia" />
           </>
         ) : (
           <>
-            <span>
-              <kbd>Setas</kbd> Navegar
-            </span>
-            <span>
-              <kbd>Enter</kbd> Jogar
-            </span>
-            <span>
-              <kbd>Home</kbd> Menu
-            </span>
-            <span>
-              <kbd>F11</kbd> Tela cheia
-            </span>
+            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+            <PromptItem mode={inputMode} action="confirm" label="Jogar" />
+            <PromptItem mode={inputMode} action="metadata" label="Info PT-BR" />
+            <PromptItem mode={inputMode} action="edit" label="Editar" />
+            <PromptItem
+              mode={inputMode}
+              action="shoulders"
+              label={isConsoleRibbon ? 'Pular 5' : 'Abas'}
+            />
+            <PromptItem mode={inputMode} action="home" label="Menu" />
           </>
         )}
       </footer>
@@ -1360,6 +1549,8 @@ export default function App() {
         }}
         onRefreshBridge={handleRefreshBridge}
         onCycleTheme={handleCycleTheme}
+        onOpenControllerSettings={handleOpenControllerSettings}
+        onOpenScanner={handleOpenScanner}
         onFetchAllMetadata={handleFetchAllMetadata}
         onPickIntroVideo={handlePickIntroVideo}
         onCycleIntroFit={handleCycleIntroFit}
@@ -1382,8 +1573,29 @@ export default function App() {
         onApplyOnline={handleApplyOnline}
       />
 
+      <ScanModal
+        isOpen={scanModalOpen}
+        scanFolders={settings.scanFolders}
+        onClose={() => setScanModalOpen(false)}
+        onPickDirectory={PickDirectory}
+        onScanFolder={async (dir) => (await ScanFolder(dir)) as ScanResult}
+        onScanConfiguredFolders={async () =>
+          ((await ScanConfiguredFolders()) as ScanResult[]) || []
+        }
+        onSaveScanFolders={handleSaveScanFolders}
+        onImportGames={handleImportScannedGames}
+      />
+
+      <ControllerModal
+        isOpen={controllerModalOpen}
+        value={settings.controller}
+        onClose={() => setControllerModalOpen(false)}
+        onSave={handleSaveControllerSettings}
+      />
+
       <IntroPlayer
         isOpen={introPlaying}
+        theme={effectiveTheme}
         fit={settings.introVideoFit}
         nonce={introNonce}
         onFinish={() => setIntroPlaying(false)}

@@ -1,0 +1,149 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+	dir := t.TempDir()
+	return &Store{
+		filePath: filepath.Join(dir, "settings.json"),
+		data:     defaultSettings(),
+	}
+}
+
+func TestIntroVideoByTheme(t *testing.T) {
+	s := newTestStore(t)
+
+	saved, err := s.Update(Settings{
+		Theme: "ps5",
+		IntroVideoByTheme: map[string]string{
+			"ps5": `C:\videos\ps5.mp4`,
+			"ps4": `C:\videos\ps4.mp4`,
+			"bad": `C:\videos\ignored.mp4`,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+
+	if got := saved.IntroVideoForTheme("ps5"); got != `C:\videos\ps5.mp4` {
+		t.Errorf("expected ps5 video, got %q", got)
+	}
+	if got := saved.IntroVideoForTheme("ps4"); got != `C:\videos\ps4.mp4` {
+		t.Errorf("expected ps4 video, got %q", got)
+	}
+	if got := saved.IntroVideoForTheme("xbox"); got != "" {
+		t.Errorf("expected empty xbox video, got %q", got)
+	}
+	if _, exists := saved.IntroVideoByTheme["bad"]; exists {
+		t.Errorf("expected unknown theme key to be dropped")
+	}
+
+	// Verify returned map is cloned
+	saved.IntroVideoByTheme["xbox"] = `C:\videos\mutated.mp4`
+	if got := s.Get().IntroVideoForTheme("xbox"); got != "" {
+		t.Errorf("mutating Get/Update result affected store state: %q", got)
+	}
+}
+
+func TestLegacyIntroVideoMigration(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	legacyJSON := `{
+		"introVideoPath": "C:\\videos\\legacy.mp4",
+		"introVideoFit": "ambient",
+		"playIntroOnFullscreen": true,
+		"theme": "ps4"
+	}`
+	if err := os.WriteFile(path, []byte(legacyJSON), 0o644); err != nil {
+		t.Fatalf("write legacy settings: %v", err)
+	}
+
+	s := &Store{
+		filePath: path,
+		data:     defaultSettings(),
+	}
+	if err := s.load(); err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+
+	cfg := s.Get()
+	if got := cfg.IntroVideoForTheme("ps4"); got != `C:\videos\legacy.mp4` {
+		t.Fatalf("expected legacy video migrated to ps4, got %q", got)
+	}
+	if cfg.IntroVideoPath != "" {
+		t.Errorf("expected legacy introVideoPath cleared after migration, got %q", cfg.IntroVideoPath)
+	}
+
+	// Removing the theme's video should not resurrect the legacy path
+	delete(cfg.IntroVideoByTheme, "ps4")
+	afterDelete, err := s.Update(cfg)
+	if err != nil {
+		t.Fatalf("Update after delete failed: %v", err)
+	}
+	if got := afterDelete.IntroVideoForTheme("ps4"); got != "" {
+		t.Errorf("expected ps4 video to remain removed, got %q", got)
+	}
+}
+
+func TestControllerSettingsNormalization(t *testing.T) {
+	s := newTestStore(t)
+
+	// Defaults
+	def := s.Get().Controller
+	if def.LightbarMode != "static" || def.LightbarColor != "#3b82f6" {
+		t.Fatalf("unexpected lightbar defaults: %+v", def)
+	}
+	if def.LeftStickDeadzone != 8 || def.RightStickDeadzone != 8 || def.TriggerDeadzone != 5 {
+		t.Fatalf("unexpected deadzone defaults: %+v", def)
+	}
+
+	// Out-of-range values & invalid hex
+	saved, err := s.Update(Settings{
+		Controller: ControllerSettings{
+			LightbarMode:       "invalid",
+			LightbarColor:      "blue",
+			LeftStickDeadzone:  90,
+			RightStickDeadzone: -5,
+			TriggerDeadzone:    75,
+			InvertLeftY:        true,
+			SwapFaceButtons:    true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	if saved.Controller.LightbarMode != "static" {
+		t.Errorf("expected fallback mode 'static', got %q", saved.Controller.LightbarMode)
+	}
+	if saved.Controller.LightbarColor != "#3b82f6" {
+		t.Errorf("expected fallback color '#3b82f6', got %q", saved.Controller.LightbarColor)
+	}
+	if saved.Controller.LeftStickDeadzone != 45 || saved.Controller.RightStickDeadzone != 0 || saved.Controller.TriggerDeadzone != 40 {
+		t.Errorf("unexpected clamped deadzones: %+v", saved.Controller)
+	}
+
+	// Explicit 0 deadzones and uppercase hex preserved/normalized
+	savedZero, err := s.Update(Settings{
+		Controller: ControllerSettings{
+			LightbarMode:       "battery",
+			LightbarColor:      "#FF00AA",
+			LeftStickDeadzone:  0,
+			RightStickDeadzone: 0,
+			TriggerDeadzone:    0,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Update zero failed: %v", err)
+	}
+	if savedZero.Controller.LightbarMode != "battery" || savedZero.Controller.LightbarColor != "#ff00aa" {
+		t.Errorf("unexpected normalized lightbar: %+v", savedZero.Controller)
+	}
+	if savedZero.Controller.LeftStickDeadzone != 0 || savedZero.Controller.RightStickDeadzone != 0 || savedZero.Controller.TriggerDeadzone != 0 {
+		t.Errorf("expected explicit 0 deadzones preserved, got %+v", savedZero.Controller)
+	}
+}

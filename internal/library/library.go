@@ -177,6 +177,67 @@ func (s *Store) Add(input GameInput) (Game, error) {
 	return g, nil
 }
 
+// AddBatch adds multiple games in a single write, skipping empty or duplicate executable paths.
+func (s *Store) AddBatch(inputs []GameInput) ([]Game, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	existing := make(map[string]bool, len(s.games))
+	for _, g := range s.games {
+		p := strings.TrimSpace(g.ExecutablePath)
+		if p != "" {
+			existing[strings.ToLower(filepath.Clean(p))] = true
+		}
+	}
+
+	added := make([]Game, 0, len(inputs))
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	for _, input := range inputs {
+		execPath := strings.TrimSpace(input.ExecutablePath)
+		if execPath == "" {
+			continue
+		}
+		execPath = filepath.Clean(execPath)
+		key := strings.ToLower(execPath)
+		if existing[key] {
+			continue
+		}
+		existing[key] = true
+
+		title := strings.TrimSpace(input.Title)
+		if title == "" {
+			base := filepath.Base(execPath)
+			title = strings.TrimSuffix(base, filepath.Ext(base))
+		}
+		workDir := strings.TrimSpace(input.WorkingDir)
+		if workDir == "" {
+			workDir = filepath.Dir(execPath)
+		}
+
+		g := Game{
+			ID:             newID(),
+			Title:          title,
+			ExecutablePath: execPath,
+			WorkingDir:     workDir,
+			Args:           strings.TrimSpace(input.Args),
+			CoverDataURL:   input.CoverDataURL,
+			HeroDataURL:    input.HeroDataURL,
+			EmulateXInput:  input.EmulateXInput,
+			CreatedAt:      now,
+		}
+		s.games = append(s.games, g)
+		added = append(added, g)
+	}
+
+	if len(added) > 0 {
+		if err := s.saveLocked(); err != nil {
+			return nil, err
+		}
+	}
+	return added, nil
+}
+
 // Update modifies an existing game entry.
 func (s *Store) Update(id string, input GameInput) (Game, error) {
 	input.Title = strings.TrimSpace(input.Title)
