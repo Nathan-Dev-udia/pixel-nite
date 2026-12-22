@@ -32,6 +32,22 @@ const LIGHTBAR_MODES: Array<{ id: LightbarMode; label: string }> = [
 
 const WHEEL_SIZE = 156;
 const WHEEL_RADIUS = WHEEL_SIZE / 2;
+const WHEEL_STEP_PX = 14;
+
+function moveWheelColor(hex: string, dx: number, dy: number): string {
+  const hsv = hexToHsv(hex);
+  const rad = (hsv.h * Math.PI) / 180;
+  let x = Math.cos(rad) * hsv.s * WHEEL_RADIUS + dx;
+  let y = Math.sin(rad) * hsv.s * WHEEL_RADIUS + dy;
+  const dist = Math.sqrt(x * x + y * y);
+  if (dist > WHEEL_RADIUS) {
+    x = (x / dist) * WHEEL_RADIUS;
+    y = (y / dist) * WHEEL_RADIUS;
+  }
+  const newHue = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  const newSat = Math.min(1, Math.sqrt(x * x + y * y) / WHEEL_RADIUS);
+  return hsvToHex(newHue, newSat, 1);
+}
 
 function hexToHsv(hex: string): { h: number; s: number; v: number } {
   const clean = hex.replace('#', '');
@@ -86,10 +102,12 @@ function hsvToHex(h: number, s: number, v = 1): string {
 function ColorWheel({
   color,
   focused,
+  editing,
   onChange,
 }: {
   color: string;
   focused: boolean;
+  editing: boolean;
   onChange: (hex: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -164,7 +182,9 @@ function ColorWheel({
   const thumbY = WHEEL_RADIUS + Math.sin(rad) * hsv.s * (WHEEL_RADIUS - 3);
 
   return (
-    <div className={`color-wheel-wrap ${focused ? 'controller-focus-ring' : ''}`}>
+    <div
+      className={`color-wheel-wrap ${editing ? 'wheel-editing' : focused ? 'controller-focus-ring' : ''}`}
+    >
       <canvas
         ref={canvasRef}
         className="color-wheel-canvas"
@@ -280,6 +300,7 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
   const [draft, setDraft] = useState<ControllerSettings>(value);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [focusRow, setFocusRow] = useState(1);
+  const [wheelEditing, setWheelEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [sticks, setSticks] = useState<StickPair>({
@@ -294,6 +315,8 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
   draftRef.current = draft;
   const focusRowRef = useRef(focusRow);
   focusRowRef.current = focusRow;
+  const wheelEditingRef = useRef(wheelEditing);
+  wheelEditingRef.current = wheelEditing;
   const savingRef = useRef(false);
   const previewTimerRef = useRef<number | null>(null);
   const initialValueRef = useRef(value);
@@ -310,6 +333,7 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
       setDraft(initial);
       setAdvancedOpen(false);
       setFocusRow(initial.lightbarMode === 'static' ? 1 : 0);
+      setWheelEditing(false);
       setError('');
       setSaving(false);
       didInitializeRef.current = true;
@@ -342,8 +366,15 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
   useEffect(() => {
     if (!visibleRows.includes(focusRow)) {
       setFocusRow(visibleRows[0]);
+      setWheelEditing(false);
     }
   }, [visibleRows, focusRow]);
+
+  useEffect(() => {
+    if (draft.lightbarMode !== 'static' && wheelEditing) {
+      setWheelEditing(false);
+    }
+  }, [draft.lightbarMode, wheelEditing]);
 
   const handleSave = useCallback(async () => {
     if (savingRef.current) return;
@@ -378,9 +409,46 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
       const currentRow = rows.includes(focusRowRef.current) ? focusRowRef.current : rows[0];
       const rowIdx = rows.indexOf(currentRow);
 
+      // Inside 2D Color Wheel editing mode
+      if (wheelEditingRef.current) {
+        if (action === 'up') {
+          setDraft((prev) => ({
+            ...prev,
+            lightbarColor: moveWheelColor(prev.lightbarColor, 0, -WHEEL_STEP_PX),
+          }));
+          return;
+        }
+        if (action === 'down') {
+          setDraft((prev) => ({
+            ...prev,
+            lightbarColor: moveWheelColor(prev.lightbarColor, 0, WHEEL_STEP_PX),
+          }));
+          return;
+        }
+        if (action === 'left') {
+          setDraft((prev) => ({
+            ...prev,
+            lightbarColor: moveWheelColor(prev.lightbarColor, -WHEEL_STEP_PX, 0),
+          }));
+          return;
+        }
+        if (action === 'right') {
+          setDraft((prev) => ({
+            ...prev,
+            lightbarColor: moveWheelColor(prev.lightbarColor, WHEEL_STEP_PX, 0),
+          }));
+          return;
+        }
+        if (action === 'confirm' || action === 'back') {
+          setWheelEditing(false);
+          setFocusRow(2);
+          return;
+        }
+        return;
+      }
+
       if (action === 'back') {
-        // Circle / B saves the live-previewed color/settings and exits
-        handleSave();
+        handleCancel();
         return;
       }
       if (action === 'up') {
@@ -415,23 +483,11 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
         return;
       }
 
-      if (currentRow === 2) {
-        if (action === 'left' || action === 'right') {
-          const hsv = hexToHsv(current.lightbarColor);
-          const nextHue = hsv.h + (action === 'right' ? 12 : -12);
-          const nextSat = hsv.s < 0.15 ? 0.85 : hsv.s;
-          setDraft((prev) => ({ ...prev, lightbarColor: hsvToHex(nextHue, nextSat, 1) }));
-          return;
-        }
-        if (action === 'prev_tab' || action === 'next_tab') {
-          const hsv = hexToHsv(current.lightbarColor);
-          const nextSat = Math.max(0.05, Math.min(1, hsv.s + (action === 'next_tab' ? 0.15 : -0.15)));
-          setDraft((prev) => ({ ...prev, lightbarColor: hsvToHex(hsv.h, nextSat, 1) }));
-          return;
-        }
-      }
-
       if (action === 'confirm') {
+        if (currentRow === 2) {
+          setWheelEditing(true);
+          return;
+        }
         if (currentRow === 3) {
           setAdvancedOpen((v) => !v);
           return;
@@ -440,7 +496,7 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
           handleSave();
           return;
         }
-        // On mode/swatch/wheel rows, confirm also advances or saves cleanly
+        // On mode/swatch rows, confirm moves to Save cleanly
         setFocusRow(4);
       }
     };
@@ -448,7 +504,7 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
     return () => {
       navHandlerRef.current = null;
     };
-  }, [isOpen, navHandlerRef, handleSave]);
+  }, [isOpen, navHandlerRef, handleSave, handleCancel]);
 
   // Poll live stick axes only while modal is open and advanced panel is expanded
   useEffect(() => {
@@ -591,15 +647,25 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
                   <ColorWheel
                     color={draft.lightbarColor}
                     focused={focusRow === 2}
+                    editing={wheelEditing}
                     onChange={(hex) => {
                       setFocusRow(2);
                       setDraft((prev) => ({ ...prev, lightbarColor: hex }));
                     }}
                   />
                   <div className="color-wheel-help">
-                    <strong>Roda de cores</strong>
-                    <span>Arraste com o mouse ou use o controle:</span>
-                    <small>← / → gira a cor · L1 / R1 ajusta a saturação</small>
+                    <strong>{wheelEditing ? 'Editando roda de cores' : 'Roda de cores'}</strong>
+                    {wheelEditing ? (
+                      <>
+                        <span>Use ↑ ↓ ← → para escolher o tom no controle</span>
+                        <small>Aperte ✕ / A ou ○ / B para voltar ao menu</small>
+                      </>
+                    ) : (
+                      <>
+                        <span>Aperte ✕ / A para entrar e escolher o tom</span>
+                        <small>Ou arraste diretamente com o mouse</small>
+                      </>
+                    )}
                   </div>
                 </div>
               </>
@@ -762,7 +828,7 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
 
         <div className="modal-footer scan-footer">
           <span className="controller-hint">
-            Prévia ao vivo no controle · ○ / B salva e fecha.
+            Prévia ao vivo no controle · ✕ seleciona · ○ volta.
           </span>
           <div className="scan-footer-actions">
             <button type="button" className="btn btn-secondary" onClick={handleCancel}>

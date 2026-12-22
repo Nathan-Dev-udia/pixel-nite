@@ -2290,3 +2290,16 @@ kbd,
 .color-wheel-wrap.controller-focus-ring {
   border-radius: 50%;
 }
+
+.color-wheel-wrap.wheel-editing {
+  border-radius: 50%;
+  outline: 3px solid #38bdf8;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35), 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.color-wheel-wrap.wheel-editing .color-wheel-thumb {
+  width: 22px;
+  height: 22px;
+  border-width: 3px;
+}
