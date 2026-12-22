@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControllerSettings, LightbarMode } from '../types';
 
 export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
@@ -24,11 +24,188 @@ const COLOR_PRESETS: Array<{ label: string; value: string }> = [
   { label: 'Branco', value: '#f8fafc' },
 ];
 
+const LIGHTBAR_MODES: Array<{ id: LightbarMode; label: string }> = [
+  { id: 'static', label: 'Cor fixa' },
+  { id: 'battery', label: 'Nível de bateria' },
+  { id: 'off', label: 'Desligado' },
+];
+
+const WHEEL_SIZE = 156;
+const WHEEL_RADIUS = WHEEL_SIZE / 2;
+
+function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return { h: 217, s: 0.76, v: 0.96 };
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+    return { h: 217, s: 0.76, v: 0.96 };
+  }
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function hsvToHex(h: number, s: number, v = 1): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(1, s));
+  const val = Math.max(0, Math.min(1, v));
+
+  const c = val * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = val - c;
+
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (hue < 60) [r1, g1, b1] = [c, x, 0];
+  else if (hue < 120) [r1, g1, b1] = [x, c, 0];
+  else if (hue < 180) [r1, g1, b1] = [0, c, x];
+  else if (hue < 240) [r1, g1, b1] = [0, x, c];
+  else if (hue < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+
+  const toHex = (n: number) =>
+    Math.round(Math.max(0, Math.min(255, (n + m) * 255)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
+}
+
+function ColorWheel({
+  color,
+  focused,
+  onChange,
+}: {
+  color: string;
+  focused: boolean;
+  onChange: (hex: string) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const draggingRef = useRef(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const img = ctx.createImageData(WHEEL_SIZE, WHEEL_SIZE);
+    const data = img.data;
+
+    for (let y = 0; y < WHEEL_SIZE; y++) {
+      for (let x = 0; x < WHEEL_SIZE; x++) {
+        const dx = x - WHEEL_RADIUS;
+        const dy = y - WHEEL_RADIUS;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const idx = (y * WHEEL_SIZE + x) * 4;
+
+        if (dist > WHEEL_RADIUS) {
+          data[idx + 3] = 0;
+          continue;
+        }
+
+        const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+        const sat = Math.min(1, dist / WHEEL_RADIUS);
+        const c = sat;
+        const xVal = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+        const m = 1 - c;
+
+        let r1 = 0;
+        let g1 = 0;
+        let b1 = 0;
+        if (hue < 60) [r1, g1, b1] = [c, xVal, 0];
+        else if (hue < 120) [r1, g1, b1] = [xVal, c, 0];
+        else if (hue < 180) [r1, g1, b1] = [0, c, xVal];
+        else if (hue < 240) [r1, g1, b1] = [0, xVal, c];
+        else if (hue < 300) [r1, g1, b1] = [xVal, 0, c];
+        else [r1, g1, b1] = [c, 0, xVal];
+
+        data[idx] = Math.round((r1 + m) * 255);
+        data[idx + 1] = Math.round((g1 + m) * 255);
+        data[idx + 2] = Math.round((b1 + m) * 255);
+        data[idx + 3] = dist > WHEEL_RADIUS - 1 ? Math.round((WHEEL_RADIUS - dist) * 255) : 255;
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }, []);
+
+  const pickFromClientPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dx = clientX - rect.left - rect.width / 2;
+      const dy = clientY - rect.top - rect.height / 2;
+      const radius = rect.width / 2;
+      const dist = Math.min(radius, Math.sqrt(dx * dx + dy * dy));
+      const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const sat = Math.min(1, dist / radius);
+      onChange(hsvToHex(hue, sat, 1));
+    },
+    [onChange]
+  );
+
+  const hsv = hexToHsv(color);
+  const rad = (hsv.h * Math.PI) / 180;
+  const thumbX = WHEEL_RADIUS + Math.cos(rad) * hsv.s * (WHEEL_RADIUS - 3);
+  const thumbY = WHEEL_RADIUS + Math.sin(rad) * hsv.s * (WHEEL_RADIUS - 3);
+
+  return (
+    <div className={`color-wheel-wrap ${focused ? 'controller-focus-ring' : ''}`}>
+      <canvas
+        ref={canvasRef}
+        className="color-wheel-canvas"
+        width={WHEEL_SIZE}
+        height={WHEEL_SIZE}
+        onPointerDown={(e) => {
+          draggingRef.current = true;
+          (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+          pickFromClientPoint(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (!draggingRef.current) return;
+          pickFromClientPoint(e.clientX, e.clientY);
+        }}
+        onPointerUp={() => {
+          draggingRef.current = false;
+        }}
+        onPointerCancel={() => {
+          draggingRef.current = false;
+        }}
+      />
+      <div
+        className="color-wheel-thumb"
+        style={{
+          left: `${thumbX}px`,
+          top: `${thumbY}px`,
+          backgroundColor: color,
+        }}
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
+
 interface ControllerModalProps {
   isOpen: boolean;
   value: ControllerSettings;
   onClose: () => void;
   onSave: (next: ControllerSettings) => Promise<void>;
+  onPreview?: (next: ControllerSettings) => void;
+  navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
 }
 
 interface StickPair {
@@ -97,9 +274,12 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
   value,
   onClose,
   onSave,
+  onPreview,
+  navHandlerRef,
 }) => {
   const [draft, setDraft] = useState<ControllerSettings>(value);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [focusRow, setFocusRow] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [sticks, setSticks] = useState<StickPair>({
@@ -110,13 +290,165 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
     connected: false,
   });
 
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const focusRowRef = useRef(focusRow);
+  focusRowRef.current = focusRow;
+  const savingRef = useRef(false);
+  const previewTimerRef = useRef<number | null>(null);
+  const initialValueRef = useRef(value);
+  const didInitializeRef = useRef(false);
+
   useEffect(() => {
-    if (!isOpen) return;
-    setDraft({ ...DEFAULT_CONTROLLER_SETTINGS, ...value });
-    setAdvancedOpen(false);
-    setError('');
-    setSaving(false);
+    if (!isOpen) {
+      didInitializeRef.current = false;
+      return;
+    }
+    if (!didInitializeRef.current) {
+      const initial = { ...DEFAULT_CONTROLLER_SETTINGS, ...value };
+      initialValueRef.current = initial;
+      setDraft(initial);
+      setAdvancedOpen(false);
+      setFocusRow(initial.lightbarMode === 'static' ? 1 : 0);
+      setError('');
+      setSaving(false);
+      didInitializeRef.current = true;
+    }
   }, [isOpen, value]);
+
+  // Live preview DS4 lightbar color/mode (throttled ~40ms)
+  useEffect(() => {
+    if (!isOpen || !onPreview || !didInitializeRef.current) return;
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+    }
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTimerRef.current = null;
+      onPreview(draft);
+    }, 40);
+    return () => {
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
+      }
+    };
+  }, [isOpen, draft, onPreview]);
+
+  const visibleRows = useMemo(
+    () => (draft.lightbarMode === 'static' ? [0, 1, 2, 3, 4] : [0, 3, 4]),
+    [draft.lightbarMode]
+  );
+
+  useEffect(() => {
+    if (!visibleRows.includes(focusRow)) {
+      setFocusRow(visibleRows[0]);
+    }
+  }, [visibleRows, focusRow]);
+
+  const handleSave = useCallback(async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setError('');
+    setSaving(true);
+    try {
+      await onSave(draftRef.current);
+      onClose();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }, [onSave, onClose]);
+
+  const handleCancel = useCallback(() => {
+    if (onPreview) {
+      onPreview(initialValueRef.current);
+    }
+    onClose();
+  }, [onPreview, onClose]);
+
+  // Register controller navigation handler while modal is open
+  useEffect(() => {
+    if (!isOpen || !navHandlerRef) return;
+
+    navHandlerRef.current = (action: string) => {
+      const current = draftRef.current;
+      const rows = current.lightbarMode === 'static' ? [0, 1, 2, 3, 4] : [0, 3, 4];
+      const currentRow = rows.includes(focusRowRef.current) ? focusRowRef.current : rows[0];
+      const rowIdx = rows.indexOf(currentRow);
+
+      if (action === 'back') {
+        // Circle / B saves the live-previewed color/settings and exits
+        handleSave();
+        return;
+      }
+      if (action === 'up') {
+        setFocusRow(rows[(rowIdx - 1 + rows.length) % rows.length]);
+        return;
+      }
+      if (action === 'down') {
+        setFocusRow(rows[(rowIdx + 1) % rows.length]);
+        return;
+      }
+
+      if (currentRow === 0 && (action === 'left' || action === 'right')) {
+        const modeIdx = Math.max(0, LIGHTBAR_MODES.findIndex((m) => m.id === current.lightbarMode));
+        const delta = action === 'right' ? 1 : -1;
+        const nextMode = LIGHTBAR_MODES[(modeIdx + delta + LIGHTBAR_MODES.length) % LIGHTBAR_MODES.length].id;
+        setDraft((prev) => ({ ...prev, lightbarMode: nextMode }));
+        return;
+      }
+
+      if (currentRow === 1 && (action === 'left' || action === 'right')) {
+        const presetIdx = COLOR_PRESETS.findIndex(
+          (p) => p.value.toLowerCase() === current.lightbarColor.toLowerCase()
+        );
+        const delta = action === 'right' ? 1 : -1;
+        const nextIdx =
+          presetIdx < 0
+            ? delta > 0
+              ? 0
+              : COLOR_PRESETS.length - 1
+            : (presetIdx + delta + COLOR_PRESETS.length) % COLOR_PRESETS.length;
+        setDraft((prev) => ({ ...prev, lightbarColor: COLOR_PRESETS[nextIdx].value }));
+        return;
+      }
+
+      if (currentRow === 2) {
+        if (action === 'left' || action === 'right') {
+          const hsv = hexToHsv(current.lightbarColor);
+          const nextHue = hsv.h + (action === 'right' ? 12 : -12);
+          const nextSat = hsv.s < 0.15 ? 0.85 : hsv.s;
+          setDraft((prev) => ({ ...prev, lightbarColor: hsvToHex(nextHue, nextSat, 1) }));
+          return;
+        }
+        if (action === 'prev_tab' || action === 'next_tab') {
+          const hsv = hexToHsv(current.lightbarColor);
+          const nextSat = Math.max(0.05, Math.min(1, hsv.s + (action === 'next_tab' ? 0.15 : -0.15)));
+          setDraft((prev) => ({ ...prev, lightbarColor: hsvToHex(hsv.h, nextSat, 1) }));
+          return;
+        }
+      }
+
+      if (action === 'confirm') {
+        if (currentRow === 3) {
+          setAdvancedOpen((v) => !v);
+          return;
+        }
+        if (currentRow === 4) {
+          handleSave();
+          return;
+        }
+        // On mode/swatch/wheel rows, confirm also advances or saves cleanly
+        setFocusRow(4);
+      }
+    };
+
+    return () => {
+      navHandlerRef.current = null;
+    };
+  }, [isOpen, navHandlerRef, handleSave]);
 
   // Poll live stick axes only while modal is open and advanced panel is expanded
   useEffect(() => {
@@ -160,30 +492,17 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
       ? 'none'
       : `0 0 22px ${previewColor}aa, 0 0 6px ${previewColor}`;
 
-  const handleSave = async () => {
-    setError('');
-    setSaving(true);
-    try {
-      await onSave(draft);
-      onClose();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={handleSave}>
       <div className="modal controller-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
             <h2>Configurar controle</h2>
             <small className="scan-subtitle">
-              Cor do LED (DualShock 4) e ajustes avançados de calibragem
+              Cor do LED (DualShock 4) em tempo real e ajustes avançados de calibragem
             </small>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
+          <button type="button" className="icon-btn" onClick={handleCancel} aria-label="Fechar">
             ✕
           </button>
         </div>
@@ -192,7 +511,13 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
           <section className="controller-section">
             <div className="controller-section-head">
               <h3>Cor do LED (Lightbar)</h3>
-              <span className="controller-hex">{draft.lightbarMode === 'off' ? 'Desligado' : draft.lightbarMode === 'battery' ? 'Bateria' : draft.lightbarColor.toUpperCase()}</span>
+              <span className="controller-hex">
+                {draft.lightbarMode === 'off'
+                  ? 'Desligado'
+                  : draft.lightbarMode === 'battery'
+                  ? 'Bateria'
+                  : draft.lightbarColor.toUpperCase()}
+              </span>
             </div>
 
             <div className="lightbar-preview-wrap" aria-hidden="true">
@@ -205,19 +530,20 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
               />
             </div>
 
-            <div className="mode-pills" role="group" aria-label="Modo do LED">
-              {(
-                [
-                  { id: 'static', label: 'Cor fixa' },
-                  { id: 'battery', label: 'Nível de bateria' },
-                  { id: 'off', label: 'Desligado' },
-                ] as Array<{ id: LightbarMode; label: string }>
-              ).map((opt) => (
+            <div
+              className={`mode-pills ${focusRow === 0 ? 'controller-focus-ring' : ''}`}
+              role="group"
+              aria-label="Modo do LED"
+            >
+              {LIGHTBAR_MODES.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   className={`mode-pill ${draft.lightbarMode === opt.id ? 'active' : ''}`}
-                  onClick={() => setDraft((prev) => ({ ...prev, lightbarMode: opt.id }))}
+                  onClick={() => {
+                    setFocusRow(0);
+                    setDraft((prev) => ({ ...prev, lightbarMode: opt.id }));
+                  }}
                 >
                   {opt.label}
                 </button>
@@ -225,35 +551,58 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
             </div>
 
             {draft.lightbarMode === 'static' && (
-              <div className="color-picker-row">
-                <div className="color-swatches">
-                  {COLOR_PRESETS.map((preset) => (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      className={`color-swatch ${
-                        draft.lightbarColor.toLowerCase() === preset.value.toLowerCase()
-                          ? 'active'
-                          : ''
-                      }`}
-                      style={{ backgroundColor: preset.value }}
-                      title={preset.label}
-                      aria-label={preset.label}
-                      onClick={() => setDraft((prev) => ({ ...prev, lightbarColor: preset.value }))}
+              <>
+                <div
+                  className={`color-picker-row ${focusRow === 1 ? 'controller-focus-ring' : ''}`}
+                >
+                  <div className="color-swatches">
+                    {COLOR_PRESETS.map((preset) => (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        className={`color-swatch ${
+                          draft.lightbarColor.toLowerCase() === preset.value.toLowerCase()
+                            ? 'active'
+                            : ''
+                        }`}
+                        style={{ backgroundColor: preset.value }}
+                        title={preset.label}
+                        aria-label={preset.label}
+                        onClick={() => {
+                          setFocusRow(1);
+                          setDraft((prev) => ({ ...prev, lightbarColor: preset.value }));
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <label className="color-custom-label" title="Escolher cor personalizada">
+                    <input
+                      type="color"
+                      value={draft.lightbarColor}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, lightbarColor: e.target.value.toLowerCase() }))
+                      }
                     />
-                  ))}
+                    <span>Hex</span>
+                  </label>
                 </div>
-                <label className="color-custom-label" title="Escolher cor personalizada">
-                  <input
-                    type="color"
-                    value={draft.lightbarColor}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, lightbarColor: e.target.value.toLowerCase() }))
-                    }
+
+                <div className="color-wheel-section">
+                  <ColorWheel
+                    color={draft.lightbarColor}
+                    focused={focusRow === 2}
+                    onChange={(hex) => {
+                      setFocusRow(2);
+                      setDraft((prev) => ({ ...prev, lightbarColor: hex }));
+                    }}
                   />
-                  <span>Outra cor</span>
-                </label>
-              </div>
+                  <div className="color-wheel-help">
+                    <strong>Roda de cores</strong>
+                    <span>Arraste com o mouse ou use o controle:</span>
+                    <small>← / → gira a cor · L1 / R1 ajusta a saturação</small>
+                  </div>
+                </div>
+              </>
             )}
 
             {draft.lightbarMode === 'battery' && (
@@ -266,9 +615,12 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
           <section className="controller-advanced-wrap">
             <button
               type="button"
-              className="advanced-toggle"
+              className={`advanced-toggle ${focusRow === 3 ? 'controller-focus-ring' : ''}`}
               aria-expanded={advancedOpen}
-              onClick={() => setAdvancedOpen((v) => !v)}
+              onClick={() => {
+                setFocusRow(3);
+                setAdvancedOpen((v) => !v);
+              }}
             >
               <span>Configurações avançadas (zona de drift e eixos)</span>
               <span>{advancedOpen ? '▲' : '▼'}</span>
@@ -410,13 +762,18 @@ export const ControllerModal: React.FC<ControllerModalProps> = ({
 
         <div className="modal-footer scan-footer">
           <span className="controller-hint">
-            A cor do LED é aplicada automaticamente ao salvar (via sidecar).
+            Prévia ao vivo no controle · ○ / B salva e fecha.
           </span>
           <div className="scan-footer-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={handleCancel}>
               Cancelar
             </button>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSave}>
+            <button
+              type="button"
+              className={`btn btn-primary ${focusRow === 4 ? 'controller-focus-ring' : ''}`}
+              disabled={saving}
+              onClick={handleSave}
+            >
               {saving ? 'Salvando...' : 'Salvar'}
             </button>
           </div>

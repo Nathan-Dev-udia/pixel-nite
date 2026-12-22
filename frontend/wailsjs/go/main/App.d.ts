@@ -44,6 +44,8 @@ export function PickExecutable():Promise<string>;
 
 export function PickIntroVideo():Promise<string>;
 
+export function PreviewControllerConfig(arg1:settings.ControllerSettings):Promise<void>;
+
 export function RefreshBridgeStatus():Promise<inputbridge.Status>;
 
 export function ScanConfiguredFolders():Promise<Array<scanner.ScanResult>>;

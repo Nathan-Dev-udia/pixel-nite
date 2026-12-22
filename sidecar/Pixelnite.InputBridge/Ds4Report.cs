@@ -149,8 +149,19 @@ public readonly struct Ds4State
         return (byte)Math.Clamp((int)Math.Round(rescaled * 255.0), 0, 255);
     }
 
+    private static byte GammaCorrect(byte channel)
+    {
+        if (channel == 0)
+            return 0;
+        return (byte)Math.Clamp((int)Math.Round(Math.Pow(channel / 255.0, 2.4) * 255.0), 1, 255);
+    }
+
     public static byte[] BuildLightbarReport(bool isBluetooth, byte r, byte g, byte b)
     {
+        r = GammaCorrect(r);
+        g = GammaCorrect(g);
+        b = GammaCorrect(b);
+
         if (!isBluetooth)
         {
             var usb = new byte[32];

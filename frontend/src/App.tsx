@@ -19,6 +19,7 @@ import {
   PickDirectory,
   PickExecutable,
   PickIntroVideo,
+  PreviewControllerConfig,
   RefreshBridgeStatus,
   ScanConfiguredFolders,
   ScanFolder,
@@ -128,6 +129,7 @@ export default function App() {
 
   const lastHomeToggleRef = useRef(0);
   const navHandlerRef = useRef<(action: string) => void>(() => {});
+  const controllerModalNavRef = useRef<((action: string) => void) | null>(null);
   const runningCountRef = useRef(0);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const sidecarAvailable = Boolean(bridge?.sidecarAvailable);
@@ -506,6 +508,13 @@ export default function App() {
     setControllerModalOpen(true);
   }, []);
 
+  const handlePreviewControllerSettings = useCallback((controller: ControllerSettings) => {
+    const payload = settingsModels.ControllerSettings.createFrom(controller);
+    PreviewControllerConfig(payload).catch(() => {
+      // Ignore transient preview errors while dragging rapidly
+    });
+  }, []);
+
   const handleSaveControllerSettings = useCallback(
     async (controller: ControllerSettings) => {
       await persistSettings({
@@ -667,6 +676,21 @@ export default function App() {
       }
       if (action === 'home') {
         toggleHomeMenu();
+        return;
+      }
+      if (controllerModalOpen && controllerModalNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back' ||
+          action === 'prev_tab' ||
+          action === 'next_tab'
+        ) {
+          controllerModalNavRef.current(action);
+        }
         return;
       }
       if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
@@ -1591,6 +1615,8 @@ export default function App() {
         value={settings.controller}
         onClose={() => setControllerModalOpen(false)}
         onSave={handleSaveControllerSettings}
+        onPreview={handlePreviewControllerSettings}
+        navHandlerRef={controllerModalNavRef}
       />
 
       <IntroPlayer

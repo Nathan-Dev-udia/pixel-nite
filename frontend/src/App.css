@@ -2220,3 +2220,73 @@ kbd,
 .app-shell[data-theme='xbox'] .toggle-card {
   background: rgba(16, 124, 16, 0.14);
 }
+
+/* Controller Color Wheel & Gamepad Focus Ring */
+.color-wheel-section {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(13, 16, 23, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.color-wheel-wrap {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  touch-action: none;
+  cursor: crosshair;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.color-wheel-canvas {
+  display: block;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+}
+
+.color-wheel-thumb {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.color-wheel-help {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.color-wheel-help span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.color-wheel-help small {
+  color: #a5b4fc;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.controller-focus-ring {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px rgba(108, 92, 231, 0.45);
+}
+
+.color-wheel-wrap.controller-focus-ring {
+  border-radius: 50%;
+}

@@ -220,6 +220,13 @@ func (a *App) UpdateSettings(next settings.Settings) (settings.Settings, error) 
 	return saved, nil
 }
 
+// PreviewControllerConfig applies controller settings (e.g. DS4 lightbar color) live without writing settings.json.
+func (a *App) PreviewControllerConfig(cfg settings.ControllerSettings) {
+	if a.bridge != nil {
+		a.bridge.ApplyControllerConfig(toBridgeControllerConfig(cfg))
+	}
+}
+
 // PickIntroVideo opens a native file dialog to pick a fullscreen intro video.
 func (a *App) PickIntroVideo() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{

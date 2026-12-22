@@ -78,6 +78,10 @@ export function PickIntroVideo() {
   return window['go']['main']['App']['PickIntroVideo']();
 }
 
+export function PreviewControllerConfig(arg1) {
+  return window['go']['main']['App']['PreviewControllerConfig'](arg1);
+}
+
 export function RefreshBridgeStatus() {
   return window['go']['main']['App']['RefreshBridgeStatus']();
 }
