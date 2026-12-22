@@ -300,19 +300,98 @@ public sealed class BridgeService : IDisposable
         }
     }
 
+    private static bool TryOpenActiveDs4(
+        IReadOnlyList<HidDevice> devices,
+        CancellationToken token,
+        out HidDevice? activeDevice,
+        out HidStream? activeStream,
+        out Ds4State firstState,
+        out bool firstIsBt)
+    {
+        activeDevice = null;
+        activeStream = null;
+        firstState = default;
+        firstIsBt = false;
+
+        foreach (var device in devices)
+        {
+            if (token.IsCancellationRequested)
+                return false;
+
+            HidStream? stream = null;
+            try
+            {
+                stream = device.Open();
+                stream.ReadTimeout = 180;
+
+                int maxLen = device.GetMaxInputReportLength();
+                if (maxLen > 64)
+                {
+                    // Best-effort feature report read to switch Bluetooth DS4 v1 (0x05C4) into full 0x11 report mode
+                    try
+                    {
+                        var feat = new byte[37];
+                        feat[0] = 0x02;
+                        stream.GetFeature(feat);
+                    }
+                    catch
+                    {
+                        // Ignored on clones or devices that do not require/support feature 0x02
+                    }
+                }
+
+                var buffer = new byte[Math.Max(maxLen, 78)];
+                long deadline = Environment.TickCount64 + 350;
+                for (int attempt = 0; attempt < 3 && !token.IsCancellationRequested; attempt++)
+                {
+                    int read;
+                    try
+                    {
+                        read = stream.Read(buffer, 0, Math.Min(maxLen, buffer.Length));
+                    }
+                    catch (TimeoutException)
+                    {
+                        if (Environment.TickCount64 >= deadline)
+                            break;
+                        continue;
+                    }
+
+                    if (read > 0 && Ds4State.TryParse(buffer.AsSpan(0, read), out var parsed))
+                    {
+                        activeDevice = device;
+                        activeStream = stream;
+                        firstState = parsed;
+                        firstIsBt = buffer[0] == 0x11;
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // Device is asleep, unavailable, or disconnected; try the next paired device
+            }
+
+            stream?.Dispose();
+        }
+
+        return false;
+    }
+
     private async Task RunPassiveDs4Loop(CancellationToken token)
     {
         while (!token.IsCancellationRequested)
         {
             var devices = FindDs4Devices();
-            if (devices.Count == 0)
+            if (devices.Count == 0 ||
+                !TryOpenActiveDs4(devices, token, out var device, out var stream, out var firstState, out var firstIsBt) ||
+                device is null || stream is null)
             {
                 UpdateDs4Telemetry(null);
                 _prevDs4PsPressed = false;
                 _ds4Nav.Reset();
                 try
                 {
-                    await Task.Delay(1500, token);
+                    await Task.Delay(800, token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -321,43 +400,28 @@ public sealed class BridgeService : IDisposable
                 continue;
             }
 
-            var device = devices[0];
             string name = SafeName(device);
             try
             {
-                using var stream = device.Open();
-                stream.ReadTimeout = 200;
-                var buffer = new byte[device.GetMaxInputReportLength()];
-                (byte r, byte g, byte b)? lastRgb = null;
-
-                while (!token.IsCancellationRequested)
+                using (stream)
                 {
-                    int read;
-                    try
-                    {
-                        read = stream.Read(buffer, 0, buffer.Length);
-                    }
-                    catch (TimeoutException)
-                    {
-                        continue;
-                    }
+                    stream.ReadTimeout = 200;
+                    var buffer = new byte[device.GetMaxInputReportLength()];
+                    (byte r, byte g, byte b)? lastRgb = null;
+                    long lastPacketAt = Environment.TickCount64;
 
-                    if (read <= 0) continue;
-                    if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
-                        continue;
-
-                    HandleDs4StateTelemetryOnly(name, state);
-                    TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
-                    string? ds4Dir = ResolveDs4Direction(state);
+                    HandleDs4StateTelemetryOnly(name, firstState);
+                    TryApplyLightbar(stream, firstIsBt, firstState.BatteryPercent, firstState.IsCharging, ref lastRgb);
+                    string? firstDir = ResolveDs4Direction(firstState);
                     _ds4Nav.Update(
-                        ds4Dir,
-                        state.Cross,
-                        state.Circle,
-                        state.Square,
-                        state.Triangle,
-                        state.Ps,
-                        state.L1,
-                        state.R1,
+                        firstDir,
+                        firstState.Cross,
+                        firstState.Circle,
+                        firstState.Square,
+                        firstState.Triangle,
+                        firstState.Ps,
+                        firstState.L1,
+                        firstState.R1,
                         action => _emit(new
                         {
                             type = "nav",
@@ -365,6 +429,46 @@ public sealed class BridgeService : IDisposable
                             source = "ds4"
                         })
                     );
+
+                    while (!token.IsCancellationRequested)
+                    {
+                        int read;
+                        try
+                        {
+                            read = stream.Read(buffer, 0, buffer.Length);
+                        }
+                        catch (TimeoutException)
+                        {
+                            if (Environment.TickCount64 - lastPacketAt > 2500)
+                                break;
+                            continue;
+                        }
+
+                        if (read <= 0) continue;
+                        if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
+                            continue;
+
+                        lastPacketAt = Environment.TickCount64;
+                        HandleDs4StateTelemetryOnly(name, state);
+                        TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                        string? ds4Dir = ResolveDs4Direction(state);
+                        _ds4Nav.Update(
+                            ds4Dir,
+                            state.Cross,
+                            state.Circle,
+                            state.Square,
+                            state.Triangle,
+                            state.Ps,
+                            state.L1,
+                            state.R1,
+                            action => _emit(new
+                            {
+                                type = "nav",
+                                action,
+                                source = "ds4"
+                            })
+                        );
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -379,7 +483,7 @@ public sealed class BridgeService : IDisposable
                 _ds4Nav.Reset();
                 try
                 {
-                    await Task.Delay(1000, token);
+                    await Task.Delay(800, token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -392,18 +496,19 @@ public sealed class BridgeService : IDisposable
     private void RunEmulationLoop(string gameId, CancellationToken token)
     {
         var devices = FindDs4Devices();
-        if (devices.Count == 0)
+        if (devices.Count == 0 ||
+            !TryOpenActiveDs4(devices, token, out var device, out var stream, out var firstState, out var firstIsBt) ||
+            device is null || stream is null)
         {
             _emit(new
             {
                 type = "warning",
                 gameId,
-                message = "Nenhum controle PS4/DualShock 4 detectado (GameSir/XInput não precisa de emulação)."
+                message = "Nenhum controle PS4/DualShock 4 ativo detectado (GameSir/XInput não precisa de emulação)."
             });
             return;
         }
 
-        var device = devices[0];
         string name = SafeName(device);
 
         ViGEmClient? client = null;
@@ -418,6 +523,7 @@ public sealed class BridgeService : IDisposable
         }
         catch (VigemBusNotFoundException)
         {
+            stream.Dispose();
             client?.Dispose();
             _emit(new
             {
@@ -429,6 +535,7 @@ public sealed class BridgeService : IDisposable
         }
         catch (Exception ex)
         {
+            stream.Dispose();
             client?.Dispose();
             _emit(new
             {
@@ -449,32 +556,51 @@ public sealed class BridgeService : IDisposable
 
         try
         {
-            using var stream = device.Open();
-            stream.ReadTimeout = 250;
-            var buffer = new byte[device.GetMaxInputReportLength()];
-            (byte r, byte g, byte b)? lastRgb = null;
-
-            while (!token.IsCancellationRequested)
+            using (stream)
             {
-                int read;
-                try
-                {
-                    read = stream.Read(buffer, 0, buffer.Length);
-                }
-                catch (TimeoutException)
-                {
-                    continue;
-                }
+                stream.ReadTimeout = 250;
+                var buffer = new byte[device.GetMaxInputReportLength()];
+                (byte r, byte g, byte b)? lastRgb = null;
+                long lastPacketAt = Environment.TickCount64;
 
-                if (read <= 0) continue;
-
-                if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
-                    continue;
-
-                HandleDs4StateTelemetryAndHome(name, state);
-                TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
-                ApplyToXbox360(pad, state, GetConfigSnapshot());
+                HandleDs4StateTelemetryAndHome(name, firstState);
+                TryApplyLightbar(stream, firstIsBt, firstState.BatteryPercent, firstState.IsCharging, ref lastRgb);
+                ApplyToXbox360(pad, firstState, GetConfigSnapshot());
                 pad.SubmitReport();
+
+                while (!token.IsCancellationRequested)
+                {
+                    int read;
+                    try
+                    {
+                        read = stream.Read(buffer, 0, buffer.Length);
+                    }
+                    catch (TimeoutException)
+                    {
+                        if (Environment.TickCount64 - lastPacketAt > 4000)
+                        {
+                            _emit(new
+                            {
+                                type = "warning",
+                                gameId,
+                                message = $"Conexão perdida com '{name}'. Aguardando controle..."
+                            });
+                            break;
+                        }
+                        continue;
+                    }
+
+                    if (read <= 0) continue;
+
+                    if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
+                        continue;
+
+                    lastPacketAt = Environment.TickCount64;
+                    HandleDs4StateTelemetryAndHome(name, state);
+                    TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                    ApplyToXbox360(pad, state, GetConfigSnapshot());
+                    pad.SubmitReport();
+                }
             }
         }
         catch (OperationCanceledException)
