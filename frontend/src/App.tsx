@@ -114,6 +114,7 @@ export default function App() {
   const [introNonce, setIntroNonce] = useState(0);
   const [search, setSearch] = useState('');
   const [libraryTab, setLibraryTab] = useState<'all' | 'recent'>('all');
+  const [ps5View, setPs5View] = useState<'home' | 'library'>('home');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [scanModalOpen, setScanModalOpen] = useState(false);
@@ -275,6 +276,14 @@ export default function App() {
   const effectiveTheme: UITheme = settings.theme;
   const activeTheme = getThemeDefinition(effectiveTheme);
   const isConsoleRibbon = activeTheme.layout === 'ps5' || activeTheme.layout === 'ps4';
+  const isPs5Layout = activeTheme.layout === 'ps5';
+  const isPs5Library = isPs5Layout && ps5View === 'library';
+
+  useEffect(() => {
+    if (activeTheme.layout !== 'ps5') {
+      setPs5View('home');
+    }
+  }, [activeTheme.layout]);
 
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -292,24 +301,33 @@ export default function App() {
     return base;
   }, [games, search, isConsoleRibbon, libraryTab, runningIds]);
 
+  const isLibraryTileSelected =
+    isPs5Layout && !isPs5Library && selectedIndex === filteredGames.length;
+
   useEffect(() => {
     setSelectedIndex(0);
   }, [libraryTab]);
 
   useEffect(() => {
-    if (selectedIndex >= filteredGames.length) {
-      setSelectedIndex(Math.max(0, filteredGames.length - 1));
+    const maxIndex =
+      isPs5Layout && !isPs5Library
+        ? filteredGames.length
+        : Math.max(0, filteredGames.length - 1);
+    if (selectedIndex > maxIndex) {
+      setSelectedIndex(maxIndex);
     }
-  }, [filteredGames.length, selectedIndex]);
+  }, [filteredGames.length, selectedIndex, isPs5Layout, isPs5Library]);
 
   useEffect(() => {
     const el = cardRefs.current[selectedIndex];
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     }
-  }, [selectedIndex]);
+  }, [selectedIndex, ps5View]);
 
-  const selectedGame = filteredGames[selectedIndex] || null;
+  const selectedGame = isLibraryTileSelected
+    ? filteredGames[filteredGames.length - 1] || null
+    : filteredGames[selectedIndex] || null;
   const activeGame = useMemo(
     () => games.find((g) => runningIds.has(g.id)) || null,
     [games, runningIds]
@@ -618,9 +636,22 @@ export default function App() {
         return;
       }
       if (modalOpen || scanModalOpen || controllerModalOpen || filteredGames.length === 0) return;
-      if (isConsoleRibbon) {
+      if (isPs5Library) {
+        const effectiveWidth = Math.min(window.innerWidth, 1920);
+        const cols = Math.max(1, Math.floor((effectiveWidth - 48) / 205));
         setSelectedIndex((curr) => {
           if (dir === 'right') return Math.min(filteredGames.length - 1, curr + 1);
+          if (dir === 'left') return Math.max(0, curr - 1);
+          if (dir === 'down') return Math.min(filteredGames.length - 1, curr + cols);
+          if (dir === 'up') return Math.max(0, curr - cols);
+          return curr;
+        });
+        return;
+      }
+      if (isConsoleRibbon) {
+        const maxIdx = isPs5Layout ? filteredGames.length : filteredGames.length - 1;
+        setSelectedIndex((curr) => {
+          if (dir === 'right') return Math.min(maxIdx, curr + 1);
           if (dir === 'left') return Math.max(0, curr - 1);
           return curr;
         });
@@ -642,6 +673,8 @@ export default function App() {
       homeMenuOpen,
       introPlaying,
       isConsoleRibbon,
+      isPs5Layout,
+      isPs5Library,
       modalOpen,
       scanModalOpen,
       controllerModalOpen,
@@ -650,6 +683,11 @@ export default function App() {
 
   const handleSwitchTab = useCallback(
     (delta: -1 | 1) => {
+      if (isPs5Layout) {
+        setPs5View((curr) => (curr === 'home' ? 'library' : 'home'));
+        setSelectedIndex(0);
+        return;
+      }
       if (isConsoleRibbon) {
         if (filteredGames.length === 0) return;
         setSelectedIndex((curr) =>
@@ -663,7 +701,7 @@ export default function App() {
         return LIBRARY_TABS[next];
       });
     },
-    [filteredGames.length, isConsoleRibbon]
+    [filteredGames.length, isConsoleRibbon, isPs5Layout]
   );
 
   const handleNavAction = useCallback(
@@ -714,8 +752,15 @@ export default function App() {
           triggerHomeAction(homeFocusedIndex);
           return;
         }
-        if (!modalOpen && !scanModalOpen && !controllerModalOpen && selectedGame) {
-          handleLaunchOrStop(selectedGame);
+        if (!modalOpen && !scanModalOpen && !controllerModalOpen) {
+          if (isLibraryTileSelected) {
+            setPs5View('library');
+            setSelectedIndex(0);
+            return;
+          }
+          if (selectedGame) {
+            handleLaunchOrStop(selectedGame);
+          }
         }
         return;
       }
@@ -732,7 +777,14 @@ export default function App() {
           setScanModalOpen(false);
           return;
         }
-        if (modalOpen) setModalOpen(false);
+        if (modalOpen) {
+          setModalOpen(false);
+          return;
+        }
+        if (isPs5Library) {
+          setPs5View('home');
+          setSelectedIndex(0);
+        }
         return;
       }
       if (action === 'edit') {
@@ -950,8 +1002,36 @@ export default function App() {
         <header className="ps5-header">
           <div className="ps5-header-inner">
             <div className="ps5-nav-tabs">
-              <span className="ps5-tab active">Jogos</span>
-              <span className="ps5-count">{filteredGames.length} na biblioteca</span>
+              {isPs5Layout ? (
+                <>
+                  <button
+                    type="button"
+                    className={`ps5-tab-btn ${ps5View === 'home' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPs5View('home');
+                      setSelectedIndex(0);
+                    }}
+                  >
+                    Início
+                  </button>
+                  <button
+                    type="button"
+                    className={`ps5-tab-btn ${ps5View === 'library' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPs5View('library');
+                      setSelectedIndex(0);
+                    }}
+                  >
+                    Biblioteca
+                  </button>
+                  <span className="ps5-count">{filteredGames.length} na biblioteca</span>
+                </>
+              ) : (
+                <>
+                  <span className="ps5-tab active">Jogos</span>
+                  <span className="ps5-count">{filteredGames.length} na biblioteca</span>
+                </>
+              )}
             </div>
 
             <div className="ps5-status-right">
@@ -1162,133 +1242,280 @@ export default function App() {
             </div>
           ) : isConsoleRibbon ? (
             <div className={`console-stage layout-${activeTheme.layout}`}>
-              <div className="console-ribbon" role="list" aria-label="Jogos">
-                {filteredGames.map((game, idx) => {
-                  const isSelected = idx === selectedIndex;
-                  const isRunning = runningIds.has(game.id);
-                  const cover = getGameCover(game);
-                  const liveSec =
-                    isRunning && startedAtMap[game.id]
-                      ? Math.max(0, Math.floor((nowMs - startedAtMap[game.id]) / 1000))
-                      : 0;
+              {isPs5Layout && !isFullscreen && (
+                <div className="ps5-subtabs" role="tablist" aria-label="Seções PS5">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={ps5View === 'home'}
+                    className={`ps5-tab-btn ${ps5View === 'home' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPs5View('home');
+                      setSelectedIndex(0);
+                    }}
+                  >
+                    Início
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={ps5View === 'library'}
+                    className={`ps5-tab-btn ${ps5View === 'library' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPs5View('library');
+                      setSelectedIndex(0);
+                    }}
+                  >
+                    Biblioteca
+                  </button>
+                  <span className="ps5-count">{filteredGames.length} jogo(s)</span>
+                </div>
+              )}
 
-                  return (
-                    <button
-                      key={game.id}
-                      type="button"
-                      ref={(el) => {
-                        cardRefs.current[idx] = el;
-                      }}
-                      className={`console-tile ${isSelected ? 'selected' : ''} ${
-                        isRunning ? 'running' : ''
-                      }`}
-                      onClick={() => setSelectedIndex(idx)}
-                      onDoubleClick={() => handleLaunchOrStop(game)}
-                      title={game.title}
-                    >
-                      {cover ? (
-                        <img src={cover} alt={game.title} />
-                      ) : (
-                        <div className="cover-placeholder">
-                          <span>{game.title.slice(0, 2).toUpperCase()}</span>
+              {isPs5Library ? (
+                <section className="ps5-library-section">
+                  <div className="shelf-header">
+                    <span className="ps5-library-title">Biblioteca de Jogos</span>
+                    <span>{filteredGames.length} jogo(s)</span>
+                  </div>
+                  <div className="ps5-library-grid">
+                    {filteredGames.map((game, idx) => {
+                      const isSelected = idx === selectedIndex;
+                      const isRunning = runningIds.has(game.id);
+                      const cover = getGameCover(game);
+                      const liveSec =
+                        isRunning && startedAtMap[game.id]
+                          ? Math.max(0, Math.floor((nowMs - startedAtMap[game.id]) / 1000))
+                          : 0;
+
+                      return (
+                        <article
+                          key={game.id}
+                          ref={(el) => {
+                            cardRefs.current[idx] = el;
+                          }}
+                          className={`game-card ${isSelected ? 'selected' : ''} ${
+                            isRunning ? 'running' : ''
+                          }`}
+                          onClick={() => setSelectedIndex(idx)}
+                          onDoubleClick={() => handleLaunchOrStop(game)}
+                        >
+                          <div className="card-cover">
+                            {cover ? (
+                              <img src={cover} alt={game.title} />
+                            ) : (
+                              <div className="cover-placeholder">
+                                <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                              </div>
+                            )}
+                            {isRunning && (
+                              <span className="badge badge-running">
+                                {formatDurationClock(liveSec)}
+                              </span>
+                            )}
+                            {game.emulateXInput && (
+                              <span className="badge badge-xinput" title="Emulação Xbox 360 ativa">
+                                XInput
+                              </span>
+                            )}
+                          </div>
+                          <div className="card-body">
+                            <h3 title={game.title}>{game.title}</h3>
+                            <span className="meta">
+                              {formatPlayTime(game.playTimeSeconds + liveSec)}
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : (
+                <>
+                  <div className="console-ribbon" role="list" aria-label="Jogos">
+                    {filteredGames.map((game, idx) => {
+                      const isSelected = idx === selectedIndex;
+                      const isRunning = runningIds.has(game.id);
+                      const cover = getGameCover(game);
+                      const liveSec =
+                        isRunning && startedAtMap[game.id]
+                          ? Math.max(0, Math.floor((nowMs - startedAtMap[game.id]) / 1000))
+                          : 0;
+
+                      return (
+                        <button
+                          key={game.id}
+                          type="button"
+                          ref={(el) => {
+                            cardRefs.current[idx] = el;
+                          }}
+                          className={`console-tile ${isSelected ? 'selected' : ''} ${
+                            isRunning ? 'running' : ''
+                          }`}
+                          onClick={() => setSelectedIndex(idx)}
+                          onDoubleClick={() => handleLaunchOrStop(game)}
+                          title={game.title}
+                        >
+                          {cover ? (
+                            <img src={cover} alt={game.title} />
+                          ) : (
+                            <div className="cover-placeholder">
+                              <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                            </div>
+                          )}
+                          {isRunning && (
+                            <span className="badge badge-running">
+                              {formatDurationClock(liveSec)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    {isPs5Layout && (
+                      <button
+                        type="button"
+                        ref={(el) => {
+                          cardRefs.current[filteredGames.length] = el;
+                        }}
+                        className={`console-tile console-tile-library ${
+                          isLibraryTileSelected ? 'selected' : ''
+                        }`}
+                        onClick={() => {
+                          setPs5View('library');
+                          setSelectedIndex(0);
+                        }}
+                        title="Abrir Biblioteca de Jogos"
+                      >
+                        <div className="library-tile-inner">
+                          <span className="library-tile-icon" aria-hidden="true">
+                            ⊞
+                          </span>
+                          <strong>Biblioteca</strong>
+                          <small>{filteredGames.length} jogo(s)</small>
                         </div>
-                      )}
-                      {isRunning && (
-                        <span className="badge badge-running">{formatDurationClock(liveSec)}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {selectedGame && (
-                <section className="console-details">
-                  <div className="hero-title-row">
-                    <h2>{selectedGame.title}</h2>
-                    {selectedGame.emulateXInput && <span className="hero-chip accent">XInput</span>}
-                    {selectedIsRunning && (
-                      <span className="hero-chip running">
-                        ● Rodando · {formatDurationClock(selectedLiveSeconds)}
-                      </span>
+                      </button>
                     )}
                   </div>
 
-                  <div className="hero-meta-row">
-                    {selectedGame.developer && <span>{selectedGame.developer}</span>}
-                    {selectedGame.releaseDate && <span>{selectedGame.releaseDate}</span>}
-                    <span>
-                      Tempo total:{' '}
-                      <strong>
-                        {formatPlayTime(selectedGame.playTimeSeconds + selectedLiveSeconds)}
-                      </strong>
-                    </span>
-                    {selectedGame.genres &&
-                      selectedGame.genres.slice(0, 3).map((genre) => (
-                        <span key={genre} className="hero-genre">
-                          {genre}
-                        </span>
-                      ))}
-                  </div>
-
-                  <p className="hero-synopsis">
-                    {selectedGame.synopsis
-                      ? selectedGame.synopsis
-                      : 'Sem sinopse ainda. Pressione Y / △ ou clique em "Baixar info PT-BR" para buscar capa, sinopse e troféus na Steam.'}
-                  </p>
-
-                  {selectedGame.achievementsTotal && selectedGame.achievementsTotal > 0 ? (
-                    <div className="trophy-section">
-                      <span className="trophy-count">
-                        🏆 {selectedGame.achievementsUnlocked || 0} /{' '}
-                        {selectedGame.achievementsTotal} troféus
-                      </span>
-                      {selectedGame.achievements && selectedGame.achievements.length > 0 && (
-                        <div className="trophy-strip">
-                          {selectedGame.achievements.slice(0, 6).map((ach) => (
-                            <div
-                              key={`${ach.name}-${ach.iconUrl}`}
-                              className="trophy-item"
-                              title={ach.name}
-                            >
-                              <img src={ach.iconUrl} alt={ach.name} />
-                              <span>{ach.name}</span>
-                            </div>
-                          ))}
+                  {isLibraryTileSelected ? (
+                    <section className="console-details">
+                      <div className="hero-title-row">
+                        <h2>Biblioteca de Jogos</h2>
+                      </div>
+                      <p className="hero-synopsis">
+                        Veja todos os {filteredGames.length} jogo(s) da sua biblioteca em grade
+                        completa, com tempo jogado e acesso rápido.
+                      </p>
+                      <div className="hero-actions">
+                        <button
+                          type="button"
+                          className="btn btn-lg btn-primary console-play-btn"
+                          onClick={() => {
+                            setPs5View('library');
+                            setSelectedIndex(0);
+                          }}
+                        >
+                          Abrir Biblioteca
+                        </button>
+                      </div>
+                    </section>
+                  ) : (
+                    selectedGame && (
+                      <section className="console-details">
+                        <div className="hero-title-row">
+                          <h2>{selectedGame.title}</h2>
+                          {selectedGame.emulateXInput && (
+                            <span className="hero-chip accent">XInput</span>
+                          )}
+                          {selectedIsRunning && (
+                            <span className="hero-chip running">
+                              ● Rodando · {formatDurationClock(selectedLiveSeconds)}
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  ) : null}
 
-                  <div className="hero-actions">
-                    <button
-                      type="button"
-                      className={`btn btn-lg ${
-                        selectedIsRunning ? 'btn-danger' : 'btn-primary console-play-btn'
-                      }`}
-                      onClick={() => handleLaunchOrStop(selectedGame)}
-                    >
-                      {selectedIsRunning ? 'Encerrar jogo' : '▶ Jogar'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={fetchingMetaId === selectedGame.id}
-                      onClick={() => handleAutoFetchMetadata(selectedGame)}
-                    >
-                      {fetchingMetaId === selectedGame.id ? 'Buscando...' : 'Baixar info PT-BR'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => {
-                        setEditingGame(selectedGame);
-                        setModalOpen(true);
-                      }}
-                    >
-                      Editar
-                    </button>
-                  </div>
-                </section>
+                        <div className="hero-meta-row">
+                          {selectedGame.developer && <span>{selectedGame.developer}</span>}
+                          {selectedGame.releaseDate && <span>{selectedGame.releaseDate}</span>}
+                          <span>
+                            Tempo total:{' '}
+                            <strong>
+                              {formatPlayTime(selectedGame.playTimeSeconds + selectedLiveSeconds)}
+                            </strong>
+                          </span>
+                          {selectedGame.genres &&
+                            selectedGame.genres.slice(0, 3).map((genre) => (
+                              <span key={genre} className="hero-genre">
+                                {genre}
+                              </span>
+                            ))}
+                        </div>
+
+                        <p className="hero-synopsis">
+                          {selectedGame.synopsis
+                            ? selectedGame.synopsis
+                            : 'Sem sinopse ainda. Pressione Y / △ ou clique em "Baixar info PT-BR" para buscar capa, sinopse e troféus na Steam.'}
+                        </p>
+
+                        {selectedGame.achievementsTotal && selectedGame.achievementsTotal > 0 ? (
+                          <div className="trophy-section">
+                            <span className="trophy-count">
+                              🏆 {selectedGame.achievementsUnlocked || 0} /{' '}
+                              {selectedGame.achievementsTotal} troféus
+                            </span>
+                            {selectedGame.achievements && selectedGame.achievements.length > 0 && (
+                              <div className="trophy-strip">
+                                {selectedGame.achievements.slice(0, 6).map((ach) => (
+                                  <div
+                                    key={`${ach.name}-${ach.iconUrl}`}
+                                    className="trophy-item"
+                                    title={ach.name}
+                                  >
+                                    <img src={ach.iconUrl} alt={ach.name} />
+                                    <span>{ach.name}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
+
+                        <div className="hero-actions">
+                          <button
+                            type="button"
+                            className={`btn btn-lg ${
+                              selectedIsRunning ? 'btn-danger' : 'btn-primary console-play-btn'
+                            }`}
+                            onClick={() => handleLaunchOrStop(selectedGame)}
+                          >
+                            {selectedIsRunning ? 'Encerrar jogo' : '▶ Jogar'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={fetchingMetaId === selectedGame.id}
+                            onClick={() => handleAutoFetchMetadata(selectedGame)}
+                          >
+                            {fetchingMetaId === selectedGame.id
+                              ? 'Buscando...'
+                              : 'Baixar info PT-BR'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => {
+                              setEditingGame(selectedGame);
+                              setModalOpen(true);
+                            }}
+                          >
+                            Editar
+                          </button>
+                        </div>
+                      </section>
+                    )
+                  )}
+                </>
               )}
             </div>
           ) : (

@@ -2092,16 +2092,113 @@ kbd,
   justify-content: space-between;
 }
 
+.app-shell[data-theme='ps5'] .console-ribbon {
+  gap: 22px;
+  padding: 28px 28px 30px;
+}
+
 .app-shell[data-theme='ps5'] .console-tile {
-  width: 108px;
-  height: 108px;
-  border-radius: 22px;
+  width: 164px;
+  height: 164px;
+  border-radius: 26px;
 }
 
 .app-shell[data-theme='ps5'] .console-tile.selected {
-  transform: scale(1.16);
+  transform: scale(1.13);
   border: 3px solid #ffffff;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25), 0 18px 36px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.24), 0 20px 40px rgba(0, 0, 0, 0.65);
+}
+
+.console-tile-library {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  display: grid;
+  place-items: center;
+}
+
+.library-tile-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #f8fafc;
+}
+
+.library-tile-icon {
+  font-size: 44px;
+  line-height: 1;
+  opacity: 0.92;
+}
+
+.library-tile-inner strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.library-tile-inner small {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.ps5-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-size: 22px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  letter-spacing: 0.2px;
+  border-bottom: 2px solid transparent;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.ps5-tab-btn:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.ps5-tab-btn.active {
+  color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+.ps5-subtabs {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  padding: 6px 28px 0;
+}
+
+.ps5-library-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 12px 28px 28px;
+}
+
+.ps5-library-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.ps5-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 20px;
+}
+
+.app-shell[data-theme='ps5'] .ps5-library-grid .game-card {
+  background: rgba(15, 20, 32, 0.72);
+  backdrop-filter: blur(10px);
+  border-radius: 16px;
+}
+
+.app-shell[data-theme='ps5'] .ps5-library-grid .game-card.selected {
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.22), 0 18px 34px rgba(0, 0, 0, 0.6);
+  transform: translateY(-4px) scale(1.02);
 }
 
 .app-shell[data-theme='ps5'] .console-details {
