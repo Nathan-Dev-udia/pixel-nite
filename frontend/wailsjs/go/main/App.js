@@ -14,6 +14,14 @@ export function AutoFetchMetadata(arg1) {
   return window['go']['main']['App']['AutoFetchMetadata'](arg1);
 }
 
+export function CaptureScreen(arg1) {
+  return window['go']['main']['App']['CaptureScreen'](arg1);
+}
+
+export function DeleteCapture(arg1) {
+  return window['go']['main']['App']['DeleteCapture'](arg1);
+}
+
 export function DeleteGame(arg1) {
   return window['go']['main']['App']['DeleteGame'](arg1);
 }
@@ -24,6 +32,10 @@ export function FetchAllMetadata() {
 
 export function GetBridgeStatus() {
   return window['go']['main']['App']['GetBridgeStatus']();
+}
+
+export function GetCaptures() {
+  return window['go']['main']['App']['GetCaptures']();
 }
 
 export function GetControllers() {
@@ -46,6 +58,10 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function ImportCapture(arg1) {
+  return window['go']['main']['App']['ImportCapture'](arg1);
+}
+
 export function ImportScannedGames(arg1) {
   return window['go']['main']['App']['ImportScannedGames'](arg1);
 }
@@ -60,6 +76,10 @@ export function IsFullscreen() {
 
 export function LaunchGame(arg1) {
   return window['go']['main']['App']['LaunchGame'](arg1);
+}
+
+export function OpenCapturesFolder() {
+  return window['go']['main']['App']['OpenCapturesFolder']();
 }
 
 export function PickCoverImage() {

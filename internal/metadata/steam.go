@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,9 +26,12 @@ type SearchResult struct {
 
 // Achievement holds a Steam trophy/achievement entry.
 type Achievement struct {
-	Name     string `json:"name"`
-	IconURL  string `json:"iconUrl"`
-	Unlocked bool   `json:"unlocked"`
+	APIName     string `json:"apiName,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	IconURL     string `json:"iconUrl"`
+	Hidden      bool   `json:"hidden,omitempty"`
+	Unlocked    bool   `json:"unlocked"`
 }
 
 // GameMetadata contains PT-BR metadata fetched from Steam Store plus local achievement counts.
@@ -204,15 +208,36 @@ func FetchSteamDetailsPTBR(appID int) (GameMetadata, error) {
 		heroURL = resolveHeroURL(appID, data.HeaderImage)
 	}
 
-	achievements := make([]Achievement, 0, len(data.Achievements.Highlighted))
-	for _, a := range data.Achievements.Highlighted {
-		achievements = append(achievements, Achievement{
-			Name:    a.Name,
-			IconURL: a.Path,
-		})
+	achievements, err := fetchAllSteamAchievementsPTBR(appID)
+	if err != nil || len(achievements) == 0 {
+		achievements = make([]Achievement, 0, len(data.Achievements.Highlighted))
+		for _, a := range data.Achievements.Highlighted {
+			achievements = append(achievements, Achievement{
+				Name:    a.Name,
+				IconURL: a.Path,
+			})
+		}
 	}
 
-	unlocked := CountLocalUnlockedAchievements(appID)
+	unlockedIDs, unlocked := LoadLocalUnlockedAchievementIDs(appID)
+	if len(unlockedIDs) > 0 {
+		matched := 0
+		for i := range achievements {
+			key := strings.ToLower(strings.TrimSpace(achievements[i].APIName))
+			if key != "" && unlockedIDs[key] {
+				achievements[i].Unlocked = true
+				matched++
+			}
+		}
+		if matched > unlocked {
+			unlocked = matched
+		}
+	}
+
+	total := data.Achievements.Total
+	if len(achievements) > total {
+		total = len(achievements)
+	}
 
 	return GameMetadata{
 		SteamAppID:           appID,
@@ -223,7 +248,7 @@ func FetchSteamDetailsPTBR(appID int) (GameMetadata, error) {
 		Genres:               genres,
 		CoverURL:             coverURL,
 		HeroURL:              heroURL,
-		AchievementsTotal:    data.Achievements.Total,
+		AchievementsTotal:    total,
 		AchievementsUnlocked: unlocked,
 		Achievements:         achievements,
 	}, nil
@@ -346,10 +371,137 @@ func cleanHTML(raw string) string {
 	return strings.TrimSpace(spaceRe.ReplaceAllString(stripped, " "))
 }
 
+var valveSSRRe = regexp.MustCompile(`(?s)<script[^>]*id="valve-ssr-data"[^>]*>(.*?)</script>`)
+
+type ssrEnvelope struct {
+	LoaderData []string `json:"loaderData"`
+}
+
+type ssrAchievement struct {
+	APIName      string `json:"api_name"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Hidden       bool   `json:"hidden"`
+	IconAchieved string `json:"icon_achieved"`
+}
+
+func fetchAllSteamAchievementsPTBR(appID int) ([]Achievement, error) {
+	endpoint := fmt.Sprintf("https://steamcommunity.com/stats/%d/achievements/?l=brazilian", appID)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Pixelnite/1.0")
+	req.Header.Set("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
+	req.Header.Set("Cookie", "Steam_Language=brazilian")
+
+	resp, err := httpCli.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("steamcommunity retornou status %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	return parseValveSSRAchievements(string(body), appID)
+}
+
+func parseValveSSRAchievements(htmlBody string, appID int) ([]Achievement, error) {
+	m := valveSSRRe.FindStringSubmatch(htmlBody)
+	if len(m) < 2 {
+		return nil, errors.New("valve-ssr-data não encontrado")
+	}
+	var env ssrEnvelope
+	if err := json.Unmarshal([]byte(m[1]), &env); err != nil {
+		return nil, err
+	}
+
+	seen := make(map[string]bool)
+	out := make([]Achievement, 0)
+	baseIconURL := fmt.Sprintf("https://cdn.fastly.steamstatic.com/steamcommunity/public/images/apps/%d/", appID)
+
+	var walk func(v interface{})
+	walk = func(v interface{}) {
+		switch node := v.(type) {
+		case map[string]interface{}:
+			if rawList, ok := node["achievements"]; ok {
+				if arr, ok := rawList.([]interface{}); ok && len(arr) > 0 {
+					b, err := json.Marshal(arr)
+					if err == nil {
+						var items []ssrAchievement
+						if err := json.Unmarshal(b, &items); err == nil {
+							for _, it := range items {
+								if it.APIName == "" && it.Name == "" {
+									continue
+								}
+								dedupKey := strings.ToLower(strings.TrimSpace(it.APIName))
+								if dedupKey == "" {
+									dedupKey = "name:" + strings.ToLower(strings.TrimSpace(it.Name))
+								}
+								if seen[dedupKey] {
+									continue
+								}
+								seen[dedupKey] = true
+								iconURL := ""
+								if strings.TrimSpace(it.IconAchieved) != "" {
+									if strings.HasPrefix(it.IconAchieved, "http") {
+										iconURL = it.IconAchieved
+									} else {
+										iconURL = baseIconURL + it.IconAchieved
+									}
+								}
+								out = append(out, Achievement{
+									APIName:     strings.TrimSpace(it.APIName),
+									Name:        strings.TrimSpace(it.Name),
+									Description: strings.TrimSpace(it.Description),
+									IconURL:     iconURL,
+									Hidden:      it.Hidden,
+								})
+							}
+						}
+					}
+				}
+			}
+			for _, child := range node {
+				walk(child)
+			}
+		case []interface{}:
+			for _, child := range node {
+				walk(child)
+			}
+		}
+	}
+
+	for _, chunk := range env.LoaderData {
+		if strings.TrimSpace(chunk) == "" || !strings.Contains(chunk, "achievements") {
+			continue
+		}
+		var parsed interface{}
+		if err := json.Unmarshal([]byte(chunk), &parsed); err != nil {
+			continue
+		}
+		walk(parsed)
+	}
+
+	return out, nil
+}
+
 // CountLocalUnlockedAchievements inspects common local Steam emulator achievement files on Windows.
 func CountLocalUnlockedAchievements(appID int) int {
+	_, count := LoadLocalUnlockedAchievementIDs(appID)
+	return count
+}
+
+// LoadLocalUnlockedAchievementIDs inspects local Steam emulator achievement files and returns
+// the lowercased unlocked api_name set plus the total unlocked count.
+func LoadLocalUnlockedAchievementIDs(appID int) (map[string]bool, int) {
 	if appID <= 0 {
-		return 0
+		return nil, 0
 	}
 	idStr := strconv.Itoa(appID)
 	appData, _ := os.UserConfigDir()
@@ -362,8 +514,8 @@ func CountLocalUnlockedAchievements(appID int) int {
 		)
 	}
 	for _, p := range jsonPaths {
-		if n, ok := countUnlockedFromJSON(p); ok {
-			return n
+		if ids, n, ok := loadUnlockedFromJSON(p); ok {
+			return ids, n
 		}
 	}
 
@@ -373,46 +525,64 @@ func CountLocalUnlockedAchievements(appID int) int {
 		filepath.Join(`C:\Users\Public\Documents\OnlineFix`, idStr, "Stats", "Achievements.ini"),
 	}
 	for _, p := range iniPaths {
-		if n, ok := countUnlockedFromINI(p); ok {
-			return n
+		if ids, n, ok := loadUnlockedFromINI(p); ok {
+			return ids, n
 		}
 	}
 
-	return 0
+	return nil, 0
 }
 
-func countUnlockedFromJSON(path string) (int, bool) {
+func loadUnlockedFromJSON(path string) (map[string]bool, int, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, false
+		return nil, 0, false
 	}
 	var entries map[string]struct {
 		Earned bool `json:"earned"`
 	}
 	if err := json.Unmarshal(data, &entries); err != nil {
-		return 0, false
+		return nil, 0, false
 	}
+	ids := make(map[string]bool)
 	count := 0
-	for _, e := range entries {
+	for k, e := range entries {
 		if e.Earned {
 			count++
+			key := strings.ToLower(strings.TrimSpace(k))
+			if key != "" {
+				ids[key] = true
+			}
 		}
 	}
-	return count, true
+	return ids, count, true
 }
 
-func countUnlockedFromINI(path string) (int, bool) {
+func loadUnlockedFromINI(path string) (map[string]bool, int, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, false
+		return nil, 0, false
 	}
+	ids := make(map[string]bool)
 	count := 0
+	currentSection := ""
 	lines := strings.Split(string(data), "\n")
 	for _, raw := range lines {
-		line := strings.TrimSpace(strings.ToLower(raw))
-		if line == "achieved=1" || line == "state=1" {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			currentSection = strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
+			continue
+		}
+		lower := strings.ToLower(line)
+		if lower == "achieved=1" || lower == "state=1" {
 			count++
+			if currentSection != "" {
+				ids[currentSection] = true
+			}
 		}
 	}
-	return count, true
+	return ids, count, true
 }

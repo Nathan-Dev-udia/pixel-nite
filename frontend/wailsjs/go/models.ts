@@ -1,3 +1,32 @@
+export namespace captures {
+	
+	export class Capture {
+	    id: string;
+	    gameId: string;
+	    gameTitle: string;
+	    fileName: string;
+	    width: number;
+	    height: number;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Capture(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.gameId = source["gameId"];
+	        this.gameTitle = source["gameTitle"];
+	        this.fileName = source["fileName"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+
+}
+
 export namespace inputbridge {
 	
 	export class ControllerTelemetry {
@@ -52,8 +81,11 @@ export namespace inputbridge {
 export namespace library {
 	
 	export class Achievement {
+	    apiName?: string;
 	    name: string;
+	    description?: string;
 	    iconUrl: string;
+	    hidden?: boolean;
 	    unlocked: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -62,8 +94,11 @@ export namespace library {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.apiName = source["apiName"];
 	        this.name = source["name"];
+	        this.description = source["description"];
 	        this.iconUrl = source["iconUrl"];
+	        this.hidden = source["hidden"];
 	        this.unlocked = source["unlocked"];
 	    }
 	}

@@ -1,6 +1,9 @@
 export interface Achievement {
+  apiName?: string;
   name: string;
+  description?: string;
   iconUrl: string;
+  hidden?: boolean;
   unlocked: boolean;
 }
 
@@ -122,4 +125,14 @@ export interface ScanResult {
   totalScanned: number;
   filteredCount: number;
   alreadyInLib: number;
+}
+
+export interface Capture {
+  id: string;
+  gameId: string;
+  gameTitle: string;
+  fileName: string;
+  width: number;
+  height: number;
+  createdAt: string;
 }

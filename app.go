@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pixelnite/internal/captures"
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
@@ -22,11 +23,13 @@ import (
 
 // App struct exposes backend methods to the React frontend via Wails bindings.
 type App struct {
-	ctx      context.Context
-	store    *library.Store
-	settings *settings.Store
-	bridge   *inputbridge.Manager
-	launcher *launcher.Manager
+	ctx        context.Context
+	store      *library.Store
+	settings   *settings.Store
+	captures   *captures.Store
+	bridge     *inputbridge.Manager
+	launcher   *launcher.Manager
+	stopHotkey func()
 }
 
 // NewApp creates a new App instance.
@@ -39,8 +42,12 @@ func NewApp() *App {
 	if err != nil {
 		panic(fmt.Sprintf("falha ao inicializar configurações: %v", err))
 	}
+	capturesStore, err := captures.NewStore()
+	if err != nil {
+		panic(fmt.Sprintf("falha ao inicializar capturas: %v", err))
+	}
 
-	app := &App{store: store, settings: settingsStore}
+	app := &App{store: store, settings: settingsStore, captures: capturesStore}
 	app.bridge = inputbridge.NewManager(
 		func(st inputbridge.Status) {
 			if app.ctx != nil {
@@ -91,9 +98,27 @@ func (a *App) startup(ctx context.Context) {
 	if a.bridge != nil {
 		a.bridge.StartBackgroundMonitor()
 	}
+	if a.stopHotkey == nil {
+		a.stopHotkey = captures.StartGlobalHotkey(func() {
+			gameID := ""
+			if a.launcher != nil {
+				if ids := a.launcher.RunningIDs(); len(ids) > 0 {
+					gameID = ids[0]
+				}
+			}
+			capItem, err := a.CaptureScreen(gameID)
+			if err == nil && a.ctx != nil {
+				runtime.EventsEmit(a.ctx, "capture:created", capItem)
+			}
+		})
+	}
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.stopHotkey != nil {
+		a.stopHotkey()
+		a.stopHotkey = nil
+	}
 	if a.bridge != nil {
 		a.bridge.Shutdown()
 	}
@@ -140,6 +165,12 @@ func (a *App) AutoFetchMetadata(gameID string) (library.Game, error) {
 	if err != nil {
 		return library.Game{}, err
 	}
+	if g.SteamAppID > 0 {
+		meta, err := metadata.FetchSteamDetailsPTBR(g.SteamAppID)
+		if err == nil {
+			return a.store.ApplyMetadata(gameID, meta)
+		}
+	}
 	meta, err := metadata.AutoFetchPTBR(g.Title)
 	if err != nil {
 		return library.Game{}, err
@@ -158,10 +189,13 @@ func (a *App) ApplyMetadataByAppID(gameID string, appID int) (library.Game, erro
 func (a *App) FetchAllMetadata() ([]library.Game, error) {
 	games := a.store.List()
 	for _, g := range games {
+		var meta metadata.GameMetadata
+		var err error
 		if g.SteamAppID > 0 {
-			continue
+			meta, err = metadata.FetchSteamDetailsPTBR(g.SteamAppID)
+		} else {
+			meta, err = metadata.AutoFetchPTBR(g.Title)
 		}
-		meta, err := metadata.AutoFetchPTBR(g.Title)
 		if err != nil {
 			continue
 		}
@@ -335,4 +369,86 @@ func (a *App) PickCoverImage() (string, error) {
 	}
 	encoded := base64.StdEncoding.EncodeToString(data)
 	return fmt.Sprintf("data:%s;base64,%s", mimeType, encoded), nil
+}
+
+func (a *App) resolveCaptureGame(gameID string) (string, string) {
+	id := strings.TrimSpace(gameID)
+	if id == "" && a.launcher != nil {
+		if ids := a.launcher.RunningIDs(); len(ids) > 0 {
+			id = ids[0]
+		}
+	}
+	if id == "" {
+		return "", "Captura de Tela"
+	}
+	if g, err := a.store.Get(id); err == nil {
+		return g.ID, g.Title
+	}
+	return "", "Captura de Tela"
+}
+
+// GetCaptures lists saved screenshots and imported images, newest first.
+func (a *App) GetCaptures() []captures.Capture {
+	if a.captures == nil {
+		return []captures.Capture{}
+	}
+	return a.captures.List()
+}
+
+// CaptureScreen captures the primary monitor and saves it to the captures gallery.
+func (a *App) CaptureScreen(gameID string) (captures.Capture, error) {
+	img, err := captures.CapturePrimaryScreen()
+	if err != nil {
+		return captures.Capture{}, err
+	}
+	resolvedID, title := a.resolveCaptureGame(gameID)
+	return a.captures.AddFromImage(img, resolvedID, title)
+}
+
+// ImportCapture opens a file picker to import an existing screenshot into the captures gallery.
+func (a *App) ImportCapture(gameID string) (captures.Capture, error) {
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Importar imagem para Capturas",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Imagens (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		},
+	})
+	if err != nil || path == "" {
+		return captures.Capture{}, err
+	}
+	resolvedID, title := a.resolveCaptureGame(gameID)
+	if resolvedID == "" {
+		title = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	}
+	return a.captures.ImportFile(path, resolvedID, title)
+}
+
+// DeleteCapture removes a saved capture entry and file.
+func (a *App) DeleteCapture(id string) error {
+	return a.captures.Delete(id)
+}
+
+// OpenCapturesFolder opens the local captures directory in Windows Explorer.
+func (a *App) OpenCapturesFolder() error {
+	return captures.OpenFolderInExplorer(a.captures.Dir())
+}
+
+// serveCapture serves a saved capture image safely from the captures directory.
+func (a *App) serveCapture(w http.ResponseWriter, r *http.Request) {
+	if a.captures == nil {
+		http.NotFound(w, r)
+		return
+	}
+	fileName := strings.TrimPrefix(r.URL.Path, "/local-media/captures/")
+	fullPath, err := a.captures.FilePath(fileName)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := os.Stat(fullPath); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeFile(w, r, fullPath)
 }

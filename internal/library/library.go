@@ -17,9 +17,12 @@ import (
 
 // Achievement represents a trophy/achievement displayed for a game.
 type Achievement struct {
-	Name     string `json:"name"`
-	IconURL  string `json:"iconUrl"`
-	Unlocked bool   `json:"unlocked"`
+	APIName     string `json:"apiName,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	IconURL     string `json:"iconUrl"`
+	Hidden      bool   `json:"hidden,omitempty"`
+	Unlocked    bool   `json:"unlocked"`
 }
 
 // Game represents an executable game registered in Pixelnite.
@@ -296,9 +299,12 @@ func (s *Store) ApplyMetadata(id string, meta metadata.GameMetadata) (Game, erro
 			achs := make([]Achievement, 0, len(meta.Achievements))
 			for _, a := range meta.Achievements {
 				achs = append(achs, Achievement{
-					Name:     a.Name,
-					IconURL:  a.IconURL,
-					Unlocked: a.Unlocked,
+					APIName:     a.APIName,
+					Name:        a.Name,
+					Description: a.Description,
+					IconURL:     a.IconURL,
+					Hidden:      a.Hidden,
+					Unlocked:    a.Unlocked,
 				})
 			}
 			s.games[i].Achievements = achs
@@ -312,14 +318,22 @@ func (s *Store) ApplyMetadata(id string, meta metadata.GameMetadata) (Game, erro
 	return Game{}, errors.New("jogo não encontrado")
 }
 
-// UpdateUnlockedAchievements updates the unlocked trophy count for a game.
-func (s *Store) UpdateUnlockedAchievements(id string, unlocked int) (Game, error) {
+// UpdateUnlockedAchievements updates the unlocked trophy count and per-achievement unlocked flags for a game.
+func (s *Store) UpdateUnlockedAchievements(id string, unlocked int, unlockedIDs map[string]bool) (Game, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for i := range s.games {
 		if s.games[i].ID == id {
 			s.games[i].AchievementsUnlocked = unlocked
+			if len(unlockedIDs) > 0 {
+				for j := range s.games[i].Achievements {
+					key := strings.ToLower(strings.TrimSpace(s.games[i].Achievements[j].APIName))
+					if key != "" {
+						s.games[i].Achievements[j].Unlocked = unlockedIDs[key]
+					}
+				}
+			}
 			if err := s.saveLocked(); err != nil {
 				return Game{}, err
 			}

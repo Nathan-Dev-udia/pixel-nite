@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"net/http"
+	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -29,6 +30,10 @@ func main() {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.URL.Path == "/local-media/intro-video" {
 						app.serveIntroVideo(w, r)
+						return
+					}
+					if strings.HasPrefix(r.URL.Path, "/local-media/captures/") {
+						app.serveCapture(w, r)
 						return
 					}
 					next.ServeHTTP(w, r)

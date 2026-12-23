@@ -107,8 +107,8 @@ func (m *Manager) Launch(gameID string) error {
 		_ = m.store.RecordSession(game.ID, duration)
 
 		if latest, gErr := m.store.Get(game.ID); gErr == nil && latest.SteamAppID > 0 {
-			unlocked := metadata.CountLocalUnlockedAchievements(latest.SteamAppID)
-			_, _ = m.store.UpdateUnlockedAchievements(game.ID, unlocked)
+			unlockedIDs, unlocked := metadata.LoadLocalUnlockedAchievementIDs(latest.SteamAppID)
+			_, _ = m.store.UpdateUnlockedAchievements(game.ID, unlocked, unlockedIDs)
 		}
 
 		if m.onState != nil {

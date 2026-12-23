@@ -36,6 +36,7 @@ interface HomeMenuProps {
   onCycleTheme: () => void;
   onOpenControllerSettings: () => void;
   onOpenScanner: () => void;
+  onCaptureScreen: () => void;
   onRefreshBridge: () => void;
   onFetchAllMetadata: () => void;
   onPickIntroVideo: () => void;
@@ -89,6 +90,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onCycleTheme,
   onOpenControllerSettings,
   onOpenScanner,
+  onCaptureScreen,
   onRefreshBridge,
   onFetchAllMetadata,
   onPickIntroVideo,
@@ -138,6 +140,12 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       label: 'Escanear pasta de jogos',
       sublabel: 'Detectar .exe em uma pasta específica ou configurada',
       onSelect: onOpenScanner,
+    },
+    {
+      id: 'capture-screen',
+      label: '📷 Capturar tela (F12)',
+      sublabel: 'Salva um print na aba de Capturas (Shared)',
+      onSelect: onCaptureScreen,
     },
     {
       id: 'fetch-all',

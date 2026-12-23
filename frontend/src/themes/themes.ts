@@ -4,15 +4,15 @@ export interface ThemeDefinition {
   id: UITheme;
   label: string;
   description: string;
-  layout: 'grid' | 'ps5' | 'ps4';
+  layout: 'default' | 'grid' | 'ps5' | 'ps4';
 }
 
 export const THEMES: ThemeDefinition[] = [
   {
     id: 'pixelnite',
     label: 'Pixelnite (Padrão)',
-    description: 'Showcase superior com grade de capas',
-    layout: 'grid',
+    description: 'Layout Onda Pixel com barra lateral, destaque hero e grade',
+    layout: 'default',
   },
   {
     id: 'ps5',
