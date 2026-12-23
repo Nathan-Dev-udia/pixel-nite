@@ -373,10 +373,6 @@ func cleanHTML(raw string) string {
 
 var valveSSRRe = regexp.MustCompile(`(?s)<script[^>]*id="valve-ssr-data"[^>]*>(.*?)</script>`)
 
-type ssrEnvelope struct {
-	LoaderData []string `json:"loaderData"`
-}
-
 type ssrAchievement struct {
 	APIName      string `json:"api_name"`
 	Name         string `json:"name"`
@@ -416,8 +412,8 @@ func parseValveSSRAchievements(htmlBody string, appID int) ([]Achievement, error
 	if len(m) < 2 {
 		return nil, errors.New("valve-ssr-data não encontrado")
 	}
-	var env ssrEnvelope
-	if err := json.Unmarshal([]byte(m[1]), &env); err != nil {
+	var root interface{}
+	if err := json.Unmarshal([]byte(m[1]), &root); err != nil {
 		return nil, err
 	}
 
@@ -425,9 +421,25 @@ func parseValveSSRAchievements(htmlBody string, appID int) ([]Achievement, error
 	out := make([]Achievement, 0)
 	baseIconURL := fmt.Sprintf("https://cdn.fastly.steamstatic.com/steamcommunity/public/images/apps/%d/", appID)
 
-	var walk func(v interface{})
-	walk = func(v interface{}) {
+	const maxDepth = 16
+	var walk func(v interface{}, depth int)
+	walk = func(v interface{}, depth int) {
+		if depth > maxDepth || v == nil {
+			return
+		}
 		switch node := v.(type) {
+		case string:
+			trimmed := strings.TrimSpace(node)
+			if len(trimmed) < 2 || !strings.Contains(trimmed, "achievements") {
+				return
+			}
+			if (trimmed[0] == '{' && trimmed[len(trimmed)-1] == '}') ||
+				(trimmed[0] == '[' && trimmed[len(trimmed)-1] == ']') {
+				var nested interface{}
+				if err := json.Unmarshal([]byte(trimmed), &nested); err == nil {
+					walk(nested, depth+1)
+				}
+			}
 		case map[string]interface{}:
 			if rawList, ok := node["achievements"]; ok {
 				if arr, ok := rawList.([]interface{}); ok && len(arr) > 0 {
@@ -468,26 +480,16 @@ func parseValveSSRAchievements(htmlBody string, appID int) ([]Achievement, error
 				}
 			}
 			for _, child := range node {
-				walk(child)
+				walk(child, depth+1)
 			}
 		case []interface{}:
 			for _, child := range node {
-				walk(child)
+				walk(child, depth+1)
 			}
 		}
 	}
 
-	for _, chunk := range env.LoaderData {
-		if strings.TrimSpace(chunk) == "" || !strings.Contains(chunk, "achievements") {
-			continue
-		}
-		var parsed interface{}
-		if err := json.Unmarshal([]byte(chunk), &parsed); err != nil {
-			continue
-		}
-		walk(parsed)
-	}
-
+	walk(root, 0)
 	return out, nil
 }
 

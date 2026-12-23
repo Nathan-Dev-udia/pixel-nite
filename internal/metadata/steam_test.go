@@ -31,6 +31,27 @@ func TestParseValveSSRAchievements(t *testing.T) {
 	}
 }
 
+func TestParseValveSSRAchievementsRenderContextQueryData(t *testing.T) {
+	html := `<!doctype html><html><head>
+<script type="application/json" id="valve-ssr-data">
+{"route":"/achievements/:appid","loaderData":["{\"steamid\":\"0\"}"],"renderContext":{"queryData":"{\"queries\":[{\"state\":{\"data\":{\"appid\":3768760,\"language\":\"brazilian\",\"groups\":[{\"id\":0,\"achievements\":[{\"api_name\":\"KNT_Achievement_01\",\"name\":\"Quebra-Gelo\",\"description\":\"Sobreviva ao acidente de helicóptero\",\"hidden\":true,\"icon_achieved\":\"b3332b48b48964e7ddb245b4cfe6672b33df1c68.jpg\"},{\"api_name\":\"KNT_Achievement_02\",\"name\":\"De Malta com Amor\",\"description\":\"Conclua o treinamento\",\"hidden\":false,\"icon_achieved\":\"def456.jpg\"}]}]}}}]}"}}
+</script></head></html>`
+
+	got, err := parseValveSSRAchievements(html, 3768760)
+	if err != nil {
+		t.Fatalf("parseValveSSRAchievements failed: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 achievements from renderContext.queryData, got %d: %+v", len(got), got)
+	}
+	if got[0].APIName != "KNT_Achievement_01" || got[0].Name != "Quebra-Gelo" || !got[0].Hidden {
+		t.Fatalf("unexpected first achievement: %+v", got[0])
+	}
+	if got[1].APIName != "KNT_Achievement_02" || got[1].Name != "De Malta com Amor" || got[1].Hidden {
+		t.Fatalf("unexpected second achievement: %+v", got[1])
+	}
+}
+
 func TestLoadUnlockedFromJSON(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "achievements.json")
