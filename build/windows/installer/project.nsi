@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 
 !include "wails_tools.nsh"
 
@@ -16,15 +16,18 @@ VIAddVersionKey "ProductName"     "${INFO_PRODUCTNAME}"
 # Suporte a telas HiDPI
 ManifestDPIAware true
 
-!include "MUI.nsh"
+!include "MUI2.nsh"
 
 # Ícone do app no instalador e no desinstalador
 !define MUI_ICON "..\icon.ico"
 !define MUI_UNICON "..\icon.ico"
 
+# Exibe descrição abaixo da lista para não cortar os nomes dos componentes
+!define MUI_COMPONENTSPAGE_SMALLDESC
+!define MUI_FINISHPAGE_NOAUTOCLOSE
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$WINDIR\explorer.exe"
-!define MUI_FINISHPAGE_RUN_PARAMETERS '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
 !define MUI_FINISHPAGE_RUN_TEXT "Iniciar o ${INFO_PRODUCTNAME}"
 
 # Páginas do instalador (com seleção opcional do atalho na Área de Trabalho)
@@ -50,15 +53,22 @@ Function .onInit
    !insertmacro wails.checkArchitecture
 FunctionEnd
 
+Function LaunchApp
+   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'
+FunctionEnd
+
 Section "Pixelnite (obrigatório)" SecCore
     SectionIn RO
     !insertmacro wails.setShellContext
 
     !insertmacro wails.webview2runtime
 
-    # Fecha instâncias abertas antes de atualizar os binários
-    nsExec::ExecToLog 'taskkill /F /IM "${PRODUCT_EXECUTABLE}" /T'
-    nsExec::ExecToLog 'taskkill /F /IM "Pixelnite.InputBridge.exe" /T'
+    # Fecha instâncias abertas sem /T (não mata o próprio instalador)
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "Pixelnite.InputBridge.exe"'
+    Pop $0
+    Sleep 400
 
     SetOutPath "$INSTDIR"
 
@@ -93,8 +103,11 @@ LangString DESC_SecDesktop ${LANG_PORTUGUESEBR} "Cria um atalho opcional do Pixe
 Section "uninstall"
     !insertmacro wails.setShellContext
 
-    nsExec::ExecToLog 'taskkill /F /IM "${PRODUCT_EXECUTABLE}" /T'
-    nsExec::ExecToLog 'taskkill /F /IM "Pixelnite.InputBridge.exe" /T'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "Pixelnite.InputBridge.exe"'
+    Pop $0
+    Sleep 400
 
     # Remove apenas o cache do WebView2; preserva os jogos e configs em %APPDATA%\pixelnite
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
