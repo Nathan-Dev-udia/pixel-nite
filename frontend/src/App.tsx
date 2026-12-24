@@ -3,6 +3,7 @@ import appIcon from './assets/images/app-icon.png';
 import {
   AddGame,
   ApplyMetadataByAppID,
+  ApplyUpdate,
   AutoFetchMetadata,
   CancelSteamLogin,
   CaptureScreen,
@@ -95,6 +96,7 @@ import {
   StoreInfo,
   UITheme,
   UpdateInfo,
+  UpdateProgress,
 } from './types';
 import './App.css';
 
@@ -215,6 +217,10 @@ export default function App() {
   const [ps5View, setPs5View] = useState<'home' | 'library' | 'trophies' | 'profile'>('home');
   const [ps5ProfileTab, setPs5ProfileTab] = useState<'overview' | 'games' | 'shared'>('overview');
   const [ps5ProfileMenuOpen, setPs5ProfileMenuOpen] = useState(false);
+  const [ps5ProfileMenuIndex, setPs5ProfileMenuIndex] = useState(0);
+  const [ps5TopFocus, setPs5TopFocus] = useState(false);
+  const [ps5TopIndex, setPs5TopIndex] = useState(1);
+  const [hasFallbackCtrl, setHasFallbackCtrl] = useState(false);
   const [ps5MoreMenuOpen, setPs5MoreMenuOpen] = useState(false);
   const [ps5SearchOpen, setPs5SearchOpen] = useState(false);
   const [ps5LibraryTab, setPs5LibraryTab] = useState<'collection' | 'recent' | 'xinput'>('collection');
@@ -242,6 +248,7 @@ export default function App() {
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [downloadedUpdatePath, setDownloadedUpdatePath] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [dismissedUpdateBannerVersion, setDismissedUpdateBannerVersion] = useState<string | null>(() => {
@@ -294,6 +301,8 @@ export default function App() {
     const now = Date.now();
     if (now - lastHomeToggleRef.current < 350) return;
     lastHomeToggleRef.current = now;
+    setPs5TopFocus(false);
+    setPs5ProfileMenuOpen(false);
     setHomeMenuOpen((prev) => !prev);
   }, [introPlaying]);
 
@@ -396,6 +405,10 @@ export default function App() {
       showToast(`Captura salva: ${cap.gameTitle}`);
     });
 
+    EventsOn('updater:progress', (p: UpdateProgress) => {
+      if (p) setUpdateProgress(p);
+    });
+
     EventsOn('controller:nav', (payload: NavEventPayload | string) => {
       if (runningCountRef.current > 0 && !document.hasFocus()) return;
       if (typeof payload === 'string') {
@@ -435,6 +448,7 @@ export default function App() {
       EventsOff('controller:nav');
       EventsOff('steam:auth');
       EventsOff('steam:sync-progress');
+      EventsOff('updater:progress');
       if (launchSplashTimerRef.current !== null) {
         window.clearTimeout(launchSplashTimerRef.current);
       }
@@ -510,6 +524,13 @@ export default function App() {
     setPs5MoreMenuOpen(false);
     setPs5ProfileMenuOpen(false);
   }, [ps5View, selectedIndex, effectiveTheme]);
+
+  useEffect(() => {
+    if (!isPs5Layout || !isFullscreen) {
+      setPs5TopFocus(false);
+      setPs5ProfileMenuOpen(false);
+    }
+  }, [isPs5Layout, isFullscreen]);
 
   const ps4LibraryGames = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1146,21 +1167,41 @@ export default function App() {
   }, [runUpdateCheck]);
 
   const handleDownloadUpdate = useCallback(async () => {
-    if (!updateInfo?.downloadUrl || downloadingUpdate) return;
+    if ((!updateInfo?.packageUrl && !updateInfo?.downloadUrl) || downloadingUpdate) return;
     setDownloadingUpdate(true);
     setUpdateError(null);
     setDownloadedUpdatePath(null);
+    setUpdateProgress({
+      stage: 'downloading',
+      percent: 2,
+      bytesDownloaded: 0,
+      totalBytes: 0,
+      message: 'Iniciando atualização do sistema...',
+    });
     try {
+      if (updateInfo?.packageUrl) {
+        await ApplyUpdate(updateInfo.packageUrl);
+        setUpdateProgress({
+          stage: 'restarting',
+          percent: 100,
+          bytesDownloaded: 0,
+          totalBytes: 0,
+          message: 'Reiniciando o Pixelnite...',
+        });
+        return;
+      }
       showToast(`Baixando Pixelnite ${updateInfo.latestVersion}...`);
       const path = await DownloadUpdate(updateInfo.downloadUrl);
       setDownloadedUpdatePath(path);
+      setDownloadingUpdate(false);
+      setUpdateProgress(null);
       showToast(`Atualização baixada: ${path}`);
     } catch (err) {
-      const msg = `Erro ao baixar atualização: ${String(err)}`;
+      const msg = `Erro ao atualizar: ${String(err)}`;
       setUpdateError(msg);
-      showToast(msg);
-    } finally {
       setDownloadingUpdate(false);
+      setUpdateProgress(null);
+      showToast(msg);
     }
   }, [downloadingUpdate, showToast, updateInfo]);
 
@@ -1171,6 +1212,7 @@ export default function App() {
   }, [updateInfo?.releaseUrl]);
 
   const handleOpenUpdateModal = useCallback(() => {
+    setPs5TopFocus(false);
     setPs5ProfileMenuOpen(false);
     setPs5MoreMenuOpen(false);
     setPs4OptionsOpen(false);
@@ -1388,6 +1430,144 @@ export default function App() {
     ]
   );
 
+  const ps5TopItems = useMemo(() => {
+    const items: Array<{
+      id: 'search' | 'notifications' | 'settings' | 'profile' | 'controller';
+      label: string;
+      action: () => void;
+    }> = [
+      {
+        id: 'search',
+        label: 'Buscar',
+        action: () => {
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+          setPs5SearchOpen(true);
+          window.setTimeout(() => ps5SearchInputRef.current?.focus(), 40);
+        },
+      },
+      {
+        id: 'notifications',
+        label: updateInfo?.hasUpdate ? 'Atualização disponível' : 'Notificações',
+        action: () => {
+          handleOpenUpdateModal();
+        },
+      },
+      {
+        id: 'settings',
+        label: 'Configurações',
+        action: () => {
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+          toggleHomeMenu();
+        },
+      },
+      {
+        id: 'profile',
+        label: 'Perfil',
+        action: () => {
+          setPs5ProfileMenuIndex(0);
+          setPs5ProfileMenuOpen((v) => !v);
+        },
+      },
+    ];
+    if (telemetry.length > 0 || hasFallbackCtrl) {
+      items.push({
+        id: 'controller',
+        label: 'Controle',
+        action: () => {
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+          handleOpenControllerSettings();
+        },
+      });
+    }
+    return items;
+  }, [
+    handleOpenControllerSettings,
+    handleOpenUpdateModal,
+    hasFallbackCtrl,
+    telemetry.length,
+    toggleHomeMenu,
+    updateInfo?.hasUpdate,
+  ]);
+
+  useEffect(() => {
+    if (ps5TopIndex >= ps5TopItems.length) {
+      setPs5TopIndex(Math.max(0, ps5TopItems.length - 1));
+    }
+  }, [ps5TopIndex, ps5TopItems.length]);
+
+  const ps5ProfileMenuActions = useMemo(
+    () => [
+      {
+        id: 'overview',
+        icon: '👤',
+        label: 'Perfil (Visão Geral)',
+        onSelect: () => {
+          setPs5ProfileTab('overview');
+          setPs5View('profile');
+          setPs5ProfileMenuOpen(false);
+          setPs5TopFocus(false);
+        },
+      },
+      {
+        id: 'games',
+        icon: '🎮',
+        label: 'Jogos',
+        onSelect: () => {
+          setPs5ProfileTab('games');
+          setPs5View('profile');
+          setPs5ProfileMenuOpen(false);
+          setPs5TopFocus(false);
+        },
+      },
+      {
+        id: 'trophies',
+        icon: '🏆',
+        label: 'Troféus',
+        onSelect: () => {
+          setPs5View('trophies');
+          setTrophySelectedIndex(0);
+          setPs5ProfileMenuOpen(false);
+          setPs5TopFocus(false);
+        },
+      },
+      {
+        id: 'shared',
+        icon: '📷',
+        label: 'Capturas (Shared)',
+        onSelect: () => {
+          setPs5ProfileTab('shared');
+          setPs5View('profile');
+          setPs5ProfileMenuOpen(false);
+          setPs5TopFocus(false);
+        },
+      },
+      {
+        id: 'settings',
+        icon: '⚙',
+        label: 'Configurações',
+        onSelect: () => {
+          setPs5ProfileMenuOpen(false);
+          setPs5TopFocus(false);
+          toggleHomeMenu();
+        },
+      },
+      {
+        id: 'window',
+        icon: '⤡',
+        label: 'Voltar para modo janela (F11)',
+        onSelect: () => {
+          setPs5ProfileMenuOpen(false);
+          setPs5TopFocus(false);
+          handleToggleFullscreen();
+        },
+      },
+    ],
+    [handleToggleFullscreen, toggleHomeMenu]
+  );
+
   const ps4OptionsActions = useMemo(() => {
     if (!selectedGame) return [];
     const isRun = runningIds.has(selectedGame.id);
@@ -1494,6 +1674,7 @@ export default function App() {
     setUpdateModalOpen(false);
     setPs5MoreMenuOpen(false);
     setPs5ProfileMenuOpen(false);
+    setPs5TopFocus(false);
     setPs4OptionsOpen(false);
     setPs4Area('content');
     setTrophyDetailGameId(null);
@@ -1560,7 +1741,7 @@ export default function App() {
         return;
       }
       if (updateModalOpen) {
-        setUpdateModalOpen(false);
+        if (!downloadingUpdate) setUpdateModalOpen(false);
         return;
       }
       if (homeMenuOpen) {
@@ -1583,6 +1764,7 @@ export default function App() {
       quickMenuOpen,
       toggleHomeMenu,
       updateModalOpen,
+      downloadingUpdate,
     ]
   );
 
@@ -1594,6 +1776,36 @@ export default function App() {
     (dir: GamepadDirection) => {
       if (introPlaying || homeMenuOpen || quickMenuOpen || updateModalOpen) return;
       if (modalOpen || scanModalOpen || controllerModalOpen || steamModalOpen || storeModalId !== null) return;
+      if (ps5ProfileMenuOpen && ps5ProfileMenuActions.length > 0) {
+        if (dir === 'down') {
+          setPs5ProfileMenuIndex((i) => (i + 1) % ps5ProfileMenuActions.length);
+        } else if (dir === 'up') {
+          setPs5ProfileMenuIndex(
+            (i) => (i - 1 + ps5ProfileMenuActions.length) % ps5ProfileMenuActions.length
+          );
+        }
+        return;
+      }
+      if (isPs5Layout && isFullscreen && ps5TopFocus) {
+        if (dir === 'right') {
+          setPs5TopIndex((i) => Math.min(ps5TopItems.length - 1, i + 1));
+        } else if (dir === 'left') {
+          setPs5TopIndex((i) => Math.max(0, i - 1));
+        } else if (dir === 'down') {
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+        }
+        return;
+      }
+      const enterPs5TopBar = () => {
+        const notifIdx = ps5TopItems.findIndex((item) => item.id === 'notifications');
+        setPs5TopIndex(notifIdx >= 0 ? notifIdx : 0);
+        setPs5TopFocus(true);
+      };
+      if (isPs5Layout && isFullscreen && (ps5View === 'home' || ps5View === 'profile') && dir === 'up') {
+        enterPs5TopBar();
+        return;
+      }
       if (ps4OptionsOpen && ps4OptionsActions.length > 0) {
         if (dir === 'down') {
           setPs4OptionsIndex((i) => (i + 1) % ps4OptionsActions.length);
@@ -1652,6 +1864,10 @@ export default function App() {
           return;
         }
         if (trophyGames.length === 0) return;
+        if (isPs5Layout && isFullscreen && dir === 'up' && trophySelectedIndex === 0) {
+          enterPs5TopBar();
+          return;
+        }
         setTrophySelectedIndex((curr) => {
           if (dir === 'down' || dir === 'right') {
             return Math.min(trophyGames.length - 1, curr + 1);
@@ -1670,6 +1886,10 @@ export default function App() {
           const template = window.getComputedStyle(ps5LibGridRef.current).gridTemplateColumns;
           const parsed = template ? template.trim().split(/\s+/).filter(Boolean).length : 0;
           cols = parsed > 0 ? parsed : 5;
+        }
+        if (isFullscreen && dir === 'up' && selectedIndex < cols) {
+          enterPs5TopBar();
+          return;
         }
         setSelectedIndex((curr) => {
           if (dir === 'right') return Math.min(ps5LibraryGames.length - 1, curr + 1);
@@ -1726,6 +1946,7 @@ export default function App() {
       introPlaying,
       isConsoleRibbon,
       isDefaultLayout,
+      isFullscreen,
       isPs4Captures,
       isPs4Layout,
       isPs4Library,
@@ -1737,16 +1958,23 @@ export default function App() {
       ps4FunctionItems.length,
       ps4LibraryGames.length,
       ps5LibraryGames.length,
+      ps5ProfileMenuActions.length,
+      ps5ProfileMenuOpen,
+      ps5TopFocus,
+      ps5TopItems,
+      ps5View,
       ps4OptionsActions.length,
       ps4OptionsOpen,
       ps4View,
       scanModalOpen,
+      selectedIndex,
       steamModalOpen,
       storeModalId,
       controllerModalOpen,
       trophyDetailGame,
       trophyDetailGameId,
       trophyGames.length,
+      trophySelectedIndex,
       updateModalOpen,
       viewMode,
     ]
@@ -1893,6 +2121,14 @@ export default function App() {
       }
       if (action === 'confirm') {
         if (!modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen) {
+          if (ps5ProfileMenuOpen && ps5ProfileMenuActions[ps5ProfileMenuIndex]) {
+            ps5ProfileMenuActions[ps5ProfileMenuIndex].onSelect();
+            return;
+          }
+          if (isPs5Layout && isFullscreen && ps5TopFocus && ps5TopItems[ps5TopIndex]) {
+            ps5TopItems[ps5TopIndex].action();
+            return;
+          }
           if (ps4OptionsOpen && ps4OptionsActions[ps4OptionsIndex]) {
             ps4OptionsActions[ps4OptionsIndex].onSelect();
             return;
@@ -1959,6 +2195,10 @@ export default function App() {
         }
         if (ps5ProfileMenuOpen) {
           setPs5ProfileMenuOpen(false);
+          return;
+        }
+        if (isPs5Layout && isFullscreen && ps5TopFocus) {
+          setPs5TopFocus(false);
           return;
         }
         if (ps5SearchOpen) {
@@ -2072,6 +2312,7 @@ export default function App() {
       introPlaying,
       isCapturesView,
       isDefaultLayout,
+      isFullscreen,
       isLibraryTileSelected,
       isPs4Captures,
       isPs4CapturesTileSelected,
@@ -2093,8 +2334,13 @@ export default function App() {
       ps4View,
       ps5LibraryGames,
       ps5MoreMenuOpen,
+      ps5ProfileMenuActions,
+      ps5ProfileMenuIndex,
       ps5ProfileMenuOpen,
       ps5SearchOpen,
+      ps5TopFocus,
+      ps5TopIndex,
+      ps5TopItems,
       ps5View,
       scanModalOpen,
       steamModalOpen,
@@ -2204,6 +2450,10 @@ export default function App() {
           setPs5ProfileMenuOpen(false);
           return;
         }
+        if (isPs5Layout && isFullscreen && ps5TopFocus) {
+          setPs5TopFocus(false);
+          return;
+        }
         if (ps5SearchOpen) {
           setPs5SearchOpen(false);
           return;
@@ -2282,7 +2532,7 @@ export default function App() {
             e.preventDefault();
             updateModalNavRef.current('confirm');
           }
-        } else if (e.key === 'Escape') {
+        } else if (e.key === 'Escape' && !downloadingUpdate) {
           setUpdateModalOpen(false);
         }
         return;
@@ -2367,6 +2617,14 @@ export default function App() {
       else if (e.key === 'ArrowDown') navigateGrid('down');
       else if (e.key === 'ArrowUp') navigateGrid('up');
       else if (e.key === 'Enter') {
+        if (ps5ProfileMenuOpen && ps5ProfileMenuActions[ps5ProfileMenuIndex]) {
+          ps5ProfileMenuActions[ps5ProfileMenuIndex].onSelect();
+          return;
+        }
+        if (isPs5Layout && isFullscreen && ps5TopFocus && ps5TopItems[ps5TopIndex]) {
+          ps5TopItems[ps5TopIndex].action();
+          return;
+        }
         if (ps4OptionsOpen && ps4OptionsActions[ps4OptionsIndex]) {
           ps4OptionsActions[ps4OptionsIndex].onSelect();
           return;
@@ -2418,6 +2676,7 @@ export default function App() {
     introPlaying,
     isCapturesView,
     isDefaultLayout,
+    isFullscreen,
     isPs4Captures,
     isPs4CapturesTileSelected,
     isPs4Layout,
@@ -2438,8 +2697,13 @@ export default function App() {
     ps4View,
     ps5LibraryGames,
     ps5MoreMenuOpen,
+    ps5ProfileMenuActions,
+    ps5ProfileMenuIndex,
     ps5ProfileMenuOpen,
     ps5SearchOpen,
+    ps5TopFocus,
+    ps5TopIndex,
+    ps5TopItems,
     ps5View,
     quickMenuOpen,
     updateModalOpen,
@@ -2494,6 +2758,9 @@ export default function App() {
   );
 
   const primaryTelemetry = telemetry[0] || null;
+  useEffect(() => {
+    setHasFallbackCtrl(controllers.length > 0);
+  }, [controllers.length]);
   const selectedIsRunning = selectedGame ? runningIds.has(selectedGame.id) : false;
   const selectedLiveSeconds =
     selectedGame && selectedIsRunning && startedAtMap[selectedGame.id]
@@ -4451,7 +4718,16 @@ export default function App() {
                     )}
                     <button
                       type="button"
-                      className={`ps5-top-icon ${ps5SearchOpen ? 'active' : ''}`}
+                      className={`ps5-top-icon ${ps5SearchOpen ? 'active' : ''} ${
+                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'search' ? 'ps5-top-focused' : ''
+                      }`}
+                      data-focus-label={
+                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'search' ? 'Buscar' : undefined
+                      }
+                      onMouseEnter={() => {
+                        const idx = ps5TopItems.findIndex((i) => i.id === 'search');
+                        if (idx >= 0) setPs5TopIndex(idx);
+                      }}
                       onClick={() => setPs5SearchOpen((v) => !v)}
                       title="Buscar jogos"
                       aria-label="Buscar jogos"
@@ -4465,7 +4741,20 @@ export default function App() {
 
                   <button
                     type="button"
-                    className={`ps5-top-icon notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                    className={`ps5-top-icon notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''} ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'notifications' ? 'ps5-top-focused' : ''
+                    }`}
+                    data-focus-label={
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'notifications'
+                        ? updateInfo?.hasUpdate
+                          ? 'Atualização disponível'
+                          : 'Notificações'
+                        : undefined
+                    }
+                    onMouseEnter={() => {
+                      const idx = ps5TopItems.findIndex((i) => i.id === 'notifications');
+                      if (idx >= 0) setPs5TopIndex(idx);
+                    }}
                     onClick={handleOpenUpdateModal}
                     title={
                       updateInfo?.hasUpdate
@@ -4483,7 +4772,16 @@ export default function App() {
 
                   <button
                     type="button"
-                    className="ps5-top-icon"
+                    className={`ps5-top-icon ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'settings' ? 'ps5-top-focused' : ''
+                    }`}
+                    data-focus-label={
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'settings' ? 'Configurações' : undefined
+                    }
+                    onMouseEnter={() => {
+                      const idx = ps5TopItems.findIndex((i) => i.id === 'settings');
+                      if (idx >= 0) setPs5TopIndex(idx);
+                    }}
                     onClick={toggleHomeMenu}
                     title="Configurações (Home / PS)"
                     aria-label="Configurações"
@@ -4497,8 +4795,24 @@ export default function App() {
                   <div className="ps5-avatar-wrap">
                     <button
                       type="button"
-                      className="ps5-avatar-btn"
-                      onClick={() => setPs5ProfileMenuOpen((v) => !v)}
+                      className={`ps5-avatar-btn ${
+                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'profile' ? 'ps5-top-focused' : ''
+                      }`}
+                      data-focus-label={
+                        ps5TopFocus &&
+                        !ps5ProfileMenuOpen &&
+                        ps5TopItems[ps5TopIndex]?.id === 'profile'
+                          ? 'Perfil'
+                          : undefined
+                      }
+                      onMouseEnter={() => {
+                        const idx = ps5TopItems.findIndex((i) => i.id === 'profile');
+                        if (idx >= 0) setPs5TopIndex(idx);
+                      }}
+                      onClick={() => {
+                        setPs5ProfileMenuIndex(0);
+                        setPs5ProfileMenuOpen((v) => !v);
+                      }}
                       title="Perfil Onda Pixel"
                       aria-label="Abrir menu do perfil"
                     >
@@ -4511,70 +4825,18 @@ export default function App() {
                           <strong>Onda Pixel</strong>
                           <small>{games.length} jogos · {captures.length} capturas</small>
                         </div>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setPs5ProfileTab('overview');
-                            setPs5View('profile');
-                            setPs5ProfileMenuOpen(false);
-                          }}
-                        >
-                          <span>👤</span> Perfil (Visão Geral)
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setPs5ProfileTab('games');
-                            setPs5View('profile');
-                            setPs5ProfileMenuOpen(false);
-                          }}
-                        >
-                          <span>🎮</span> Jogos
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setPs5View('trophies');
-                            setTrophySelectedIndex(0);
-                            setPs5ProfileMenuOpen(false);
-                          }}
-                        >
-                          <span>🏆</span> Troféus
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setPs5ProfileTab('shared');
-                            setPs5View('profile');
-                            setPs5ProfileMenuOpen(false);
-                          }}
-                        >
-                          <span>📷</span> Capturas (Shared)
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setPs5ProfileMenuOpen(false);
-                            toggleHomeMenu();
-                          }}
-                        >
-                          <span>⚙</span> Configurações
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setPs5ProfileMenuOpen(false);
-                            handleToggleFullscreen();
-                          }}
-                        >
-                          <span>⤡</span> Voltar para modo janela (F11)
-                        </button>
+                        {ps5ProfileMenuActions.map((act, idx) => (
+                          <button
+                            key={act.id}
+                            type="button"
+                            role="menuitem"
+                            className={idx === ps5ProfileMenuIndex ? 'focused' : ''}
+                            onMouseEnter={() => setPs5ProfileMenuIndex(idx)}
+                            onClick={act.onSelect}
+                          >
+                            <span>{act.icon}</span> {act.label}
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -4584,7 +4846,16 @@ export default function App() {
                   {(primaryTelemetry || controllers.length > 0) && (
                     <button
                       type="button"
-                      className="ps5-ctrl-badge"
+                      className={`ps5-ctrl-badge ${
+                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'controller' ? 'ps5-top-focused' : ''
+                      }`}
+                      data-focus-label={
+                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'controller' ? 'Controle' : undefined
+                      }
+                      onMouseEnter={() => {
+                        const idx = ps5TopItems.findIndex((i) => i.id === 'controller');
+                        if (idx >= 0) setPs5TopIndex(idx);
+                      }}
                       onClick={handleOpenControllerSettings}
                       title={
                         primaryTelemetry
@@ -5221,7 +5492,7 @@ export default function App() {
                           ref={(el) => {
                             cardRefs.current[idx] = el;
                           }}
-                          className={`console-tile ${isSelected ? 'selected' : ''} ${
+                          className={`console-tile ${isSelected && !ps5TopFocus ? 'selected' : ''} ${
                             isRunning ? 'running' : ''
                           }`}
                           onClick={() => setSelectedIndex(idx)}
@@ -5252,7 +5523,7 @@ export default function App() {
                             cardRefs.current[filteredGames.length] = el;
                           }}
                           className={`console-tile console-tile-library ${
-                            isLibraryTileSelected ? 'selected' : ''
+                            isLibraryTileSelected && !ps5TopFocus ? 'selected' : ''
                           }`}
                           onClick={() => {
                             setPs5View('library');
@@ -5916,10 +6187,13 @@ export default function App() {
         updateInfo={updateInfo}
         checking={checkingUpdates}
         downloading={downloadingUpdate}
+        progress={updateProgress}
         downloadedPath={downloadedUpdatePath}
         errorMessage={updateError}
         navHandlerRef={updateModalNavRef}
-        onClose={() => setUpdateModalOpen(false)}
+        onClose={() => {
+          if (!downloadingUpdate) setUpdateModalOpen(false);
+        }}
         onDownload={handleDownloadUpdate}
         onOpenReleaseUrl={handleOpenUpdateReleaseUrl}
         onCheckUpdates={handleManualRecheckUpdates}

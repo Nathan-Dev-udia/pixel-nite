@@ -1093,3 +1093,25 @@ func (a *App) OpenUpdateURL(target string) {
 func (a *App) DownloadUpdate(downloadURL string) (string, error) {
 	return updater.DownloadReleaseAsset(downloadURL)
 }
+
+// ApplyUpdate downloads and applies the update package seamlessly in place, then restarts Pixelnite.
+func (a *App) ApplyUpdate(packageURL string) error {
+	err := updater.ApplyZipUpdate(packageURL, func(p updater.UpdateProgress) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "updater:progress", p)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	go func() {
+		time.Sleep(700 * time.Millisecond)
+		if a.bridge != nil {
+			a.bridge.Shutdown()
+		}
+		if a.ctx != nil {
+			runtime.Quit(a.ctx)
+		}
+	}()
+	return nil
+}

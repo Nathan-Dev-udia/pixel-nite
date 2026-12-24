@@ -1,6 +1,11 @@
 package updater
 
-import "testing"
+import (
+	"archive/zip"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestIsNewerVersion(t *testing.T) {
 	cases := []struct {
@@ -31,6 +36,9 @@ func TestSelectDownloadAsset(t *testing.T) {
 	if got := selectDownloadAsset(assets); got != "https://example.com/Pixelnite-Setup-windows-amd64.exe" {
 		t.Fatalf("expected setup exe, got %q", got)
 	}
+	if got := selectPackageAsset(assets); got != "https://example.com/pixelnite-windows-amd64.zip" {
+		t.Fatalf("expected windows zip package, got %q", got)
+	}
 
 	zipAndExe := assets[:2]
 	if got := selectDownloadAsset(zipAndExe); got != "https://example.com/pixelnite-windows-amd64.zip" {
@@ -45,5 +53,61 @@ func TestSelectDownloadAsset(t *testing.T) {
 	}
 	if isInstallerPath("pixelnite.exe") {
 		t.Fatalf("did not expect plain exe to be detected as installer")
+	}
+}
+
+func TestExtractZipToDirAndZipSlip(t *testing.T) {
+	tmp := t.TempDir()
+	goodZip := filepath.Join(tmp, "good.zip")
+	createTestZip(t, goodZip, map[string]string{
+		"pixelnite.exe":                 "exe-bytes",
+		"sidecar/bin/Pixelnite.dll":     "dll-bytes",
+	})
+
+	dest := filepath.Join(tmp, "out")
+	if err := extractZipToDir(goodZip, dest); err != nil {
+		t.Fatalf("extractZipToDir failed: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "pixelnite.exe")); err != nil || string(b) != "exe-bytes" {
+		t.Fatalf("unexpected pixelnite.exe content: %q err=%v", string(b), err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dest, "sidecar", "bin", "Pixelnite.dll")); err != nil || string(b) != "dll-bytes" {
+		t.Fatalf("unexpected sidecar content: %q err=%v", string(b), err)
+	}
+
+	badZip := filepath.Join(tmp, "bad.zip")
+	createTestZip(t, badZip, map[string]string{
+		"../evil.txt": "nope",
+	})
+	if err := extractZipToDir(badZip, filepath.Join(tmp, "out2")); err == nil {
+		t.Fatal("expected zip-slip error for ../evil.txt")
+	}
+
+	if !canWriteDir(tmp) {
+		t.Fatal("expected temp dir to be writable")
+	}
+}
+
+func createTestZip(t *testing.T, zipPath string, files map[string]string) {
+	t.Helper()
+	f, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatalf("create zip: %v", err)
+	}
+	zw := zip.NewWriter(f)
+	for name, content := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatalf("create entry %s: %v", name, err)
+		}
+		if _, err := w.Write([]byte(content)); err != nil {
+			t.Fatalf("write entry %s: %v", name, err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close zip writer: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close zip file: %v", err)
 	}
 }

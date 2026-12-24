@@ -10,6 +10,10 @@ export function ApplyMetadataByAppID(arg1, arg2) {
   return window['go']['main']['App']['ApplyMetadataByAppID'](arg1, arg2);
 }
 
+export function ApplyUpdate(arg1) {
+  return window['go']['main']['App']['ApplyUpdate'](arg1);
+}
+
 export function AutoFetchMetadata(arg1) {
   return window['go']['main']['App']['AutoFetchMetadata'](arg1);
 }

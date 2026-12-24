@@ -14,6 +14,8 @@ export function AddGame(arg1:library.GameInput):Promise<library.Game>;
 
 export function ApplyMetadataByAppID(arg1:string,arg2:number):Promise<library.Game>;
 
+export function ApplyUpdate(arg1:string):Promise<void>;
+
 export function AutoFetchMetadata(arg1:string):Promise<library.Game>;
 
 export function CancelSteamLogin():Promise<void>;

@@ -185,8 +185,17 @@ export interface UpdateInfo {
   hasUpdate: boolean;
   releaseUrl: string;
   downloadUrl: string;
+  packageUrl?: string;
   releaseNotes: string;
   publishedAt: string;
+}
+
+export interface UpdateProgress {
+  stage: 'downloading' | 'extracting' | 'applying' | 'restarting';
+  percent: number;
+  bytesDownloaded: number;
+  totalBytes: number;
+  message: string;
 }
 
 export interface AppSettings {

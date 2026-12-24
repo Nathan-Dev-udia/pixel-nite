@@ -554,6 +554,7 @@ export namespace updater {
 	    hasUpdate: boolean;
 	    releaseUrl: string;
 	    downloadUrl: string;
+	    packageUrl: string;
 	    releaseNotes: string;
 	    publishedAt: string;
 	
@@ -568,6 +569,7 @@ export namespace updater {
 	        this.hasUpdate = source["hasUpdate"];
 	        this.releaseUrl = source["releaseUrl"];
 	        this.downloadUrl = source["downloadUrl"];
+	        this.packageUrl = source["packageUrl"];
 	        this.releaseNotes = source["releaseNotes"];
 	        this.publishedAt = source["publishedAt"];
 	    }
