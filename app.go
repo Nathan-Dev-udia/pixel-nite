@@ -105,7 +105,42 @@ func NewApp() *App {
 	})
 	app.bridge.ApplyControllerConfig(toBridgeControllerConfig(settingsStore.Get().Controller))
 	app.bridge.StartBackgroundMonitor()
+	app.syncLocalSteamPlaytimes()
 	return app
+}
+
+func (a *App) syncLocalSteamPlaytimes() {
+	steamPath := steam.FindSteamPath()
+	if steamPath == "" {
+		return
+	}
+	localPlaytimes := steam.ReadLocalPlaytimes(steamPath, a.settings.Get().Steam.SteamID)
+	if len(localPlaytimes) == 0 {
+		return
+	}
+	for _, g := range a.store.List() {
+		if g.SteamAppID <= 0 {
+			continue
+		}
+		lp, ok := localPlaytimes[g.SteamAppID]
+		if !ok {
+			continue
+		}
+		playSec := int64(lp.PlaytimeMinutes) * 60
+		lastPlayedISO := ""
+		if lp.LastPlayedUnix > 0 {
+			lastPlayedISO = time.Unix(lp.LastPlayedUnix, 0).UTC().Format(time.RFC3339)
+		}
+		if playSec > g.PlayTimeSeconds || (lastPlayedISO != "" && lastPlayedISO > g.LastPlayedAt) {
+			_, _, _ = a.store.UpsertSteamGame(library.SteamUpsertInput{
+				SteamAppID:      g.SteamAppID,
+				Title:           g.Title,
+				PlayTimeSeconds: playSec,
+				LastPlayedAt:    lastPlayedISO,
+				CreateIfMissing: false,
+			})
+		}
+	}
 }
 
 func toBridgeControllerConfig(c settings.ControllerSettings) inputbridge.ControllerConfig {
@@ -249,6 +284,23 @@ func (a *App) AutoFetchMetadata(gameID string) (library.Game, error) {
 	}
 
 	steamCfg := a.settings.Get().Steam
+	if updated.SteamAppID > 0 {
+		if lp, ok := steam.ReadLocalPlaytimes(steam.FindSteamPath(), steamCfg.SteamID)[updated.SteamAppID]; ok {
+			lastPlayedISO := ""
+			if lp.LastPlayedUnix > 0 {
+				lastPlayedISO = time.Unix(lp.LastPlayedUnix, 0).UTC().Format(time.RFC3339)
+			}
+			if merged, _, uErr := a.store.UpsertSteamGame(library.SteamUpsertInput{
+				SteamAppID:      updated.SteamAppID,
+				Title:           updated.Title,
+				PlayTimeSeconds: int64(lp.PlaytimeMinutes) * 60,
+				LastPlayedAt:    lastPlayedISO,
+				CreateIfMissing: false,
+			}); uErr == nil {
+				updated = merged
+			}
+		}
+	}
 	if steamCfg.SteamID != "" && updated.SteamAppID > 0 {
 		if achs, unlocked, aErr := steam.FetchPlayerAchievements(steamCfg.SteamID, updated.SteamAppID, steamCfg.APIKey); aErr == nil && len(achs) > 0 {
 			libAchs := make([]library.Achievement, 0, len(achs))
@@ -282,7 +334,28 @@ func (a *App) ApplyMetadataByAppID(gameID string, appID int) (library.Game, erro
 	if err != nil {
 		return library.Game{}, err
 	}
-	return a.store.ApplyMetadata(gameID, meta)
+	updated, err := a.store.ApplyMetadata(gameID, meta)
+	if err != nil {
+		return library.Game{}, err
+	}
+	if updated.SteamAppID > 0 {
+		if lp, ok := steam.ReadLocalPlaytimes(steam.FindSteamPath(), a.settings.Get().Steam.SteamID)[updated.SteamAppID]; ok {
+			lastPlayedISO := ""
+			if lp.LastPlayedUnix > 0 {
+				lastPlayedISO = time.Unix(lp.LastPlayedUnix, 0).UTC().Format(time.RFC3339)
+			}
+			if merged, _, uErr := a.store.UpsertSteamGame(library.SteamUpsertInput{
+				SteamAppID:      updated.SteamAppID,
+				Title:           updated.Title,
+				PlayTimeSeconds: int64(lp.PlaytimeMinutes) * 60,
+				LastPlayedAt:    lastPlayedISO,
+				CreateIfMissing: false,
+			}); uErr == nil {
+				updated = merged
+			}
+		}
+	}
+	return updated, nil
 }
 
 func (a *App) FetchAllMetadata() ([]library.Game, error) {
@@ -684,6 +757,7 @@ func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error
 
 	steamPath := steam.FindSteamPath()
 	installedMap := steam.ScanInstalledApps(steamPath)
+	localPlaytimes := steam.ReadLocalPlaytimes(steamPath, steamID)
 
 	a.emitSteamProgress(steam.SyncProgress{
 		Stage:   "games",
@@ -693,36 +767,64 @@ func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error
 	})
 
 	ownedGames, fetchErr := steam.FetchOwnedGames(steamID, apiKey)
-	if fetchErr != nil && len(installedMap) == 0 {
+	if fetchErr != nil && len(installedMap) == 0 && len(localPlaytimes) == 0 {
 		return steam.SyncSummary{}, fetchErr
 	}
 
-	// Merge installed apps with owned games so local installs are always known.
-	byAppID := make(map[int]steam.OwnedGame, len(ownedGames)+len(installedMap))
+	existingGames := a.store.List()
+	existingAppIDs := make(map[int]bool, len(existingGames))
+	existingByAppID := make(map[int]library.Game, len(existingGames))
+	for _, eg := range existingGames {
+		if eg.SteamAppID > 0 {
+			existingAppIDs[eg.SteamAppID] = true
+			existingByAppID[eg.SteamAppID] = eg
+		}
+	}
+
+	// Merge installed apps, localconfig.vdf playtimes, and owned games so hours are always imported.
+	byAppID := make(map[int]steam.OwnedGame, len(ownedGames)+len(installedMap)+len(existingByAppID))
 	for _, g := range ownedGames {
 		_, inst := installedMap[g.AppID]
 		g.Installed = inst
 		if instApp, ok := installedMap[g.AppID]; ok && instApp.LastPlayedUnix > g.LastPlayedUnix {
 			g.LastPlayedUnix = instApp.LastPlayedUnix
 		}
+		if lp, ok := localPlaytimes[g.AppID]; ok {
+			if lp.PlaytimeMinutes > g.PlaytimeMinutes {
+				g.PlaytimeMinutes = lp.PlaytimeMinutes
+			}
+			if lp.LastPlayedUnix > g.LastPlayedUnix {
+				g.LastPlayedUnix = lp.LastPlayedUnix
+			}
+		}
 		byAppID[g.AppID] = g
 	}
 	for appID, instApp := range installedMap {
 		if _, exists := byAppID[appID]; !exists {
+			lp := localPlaytimes[appID]
+			lastPlayed := instApp.LastPlayedUnix
+			if lp.LastPlayedUnix > lastPlayed {
+				lastPlayed = lp.LastPlayedUnix
+			}
 			byAppID[appID] = steam.OwnedGame{
-				AppID:          appID,
-				Name:           instApp.Name,
-				LastPlayedUnix: instApp.LastPlayedUnix,
-				Installed:      true,
+				AppID:           appID,
+				Name:            instApp.Name,
+				PlaytimeMinutes: lp.PlaytimeMinutes,
+				LastPlayedUnix:  lastPlayed,
+				Installed:       true,
 			}
 		}
 	}
-
-	existingGames := a.store.List()
-	existingAppIDs := make(map[int]bool, len(existingGames))
-	for _, eg := range existingGames {
-		if eg.SteamAppID > 0 {
-			existingAppIDs[eg.SteamAppID] = true
+	for appID, eg := range existingByAppID {
+		if _, exists := byAppID[appID]; !exists {
+			if lp, ok := localPlaytimes[appID]; ok {
+				byAppID[appID] = steam.OwnedGame{
+					AppID:           appID,
+					Name:            eg.Title,
+					PlaytimeMinutes: lp.PlaytimeMinutes,
+					LastPlayedUnix:  lp.LastPlayedUnix,
+				}
+			}
 		}
 	}
 
@@ -867,10 +969,17 @@ func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error
 	_, _ = a.settings.Update(cfg)
 
 	if fetchErr != nil {
-		summary.Message = fmt.Sprintf(
-			"Sincronização parcial (Steam privada para horas/lista completa): %d adicionado(s), %d atualizado(s), %d com conquistas.",
-			summary.Added, summary.Updated, summary.AchievementsSynced,
-		)
+		if len(localPlaytimes) > 0 {
+			summary.Message = fmt.Sprintf(
+				"Sincronização concluída (biblioteca e horas locais da Steam): %d adicionado(s), %d atualizado(s), %d jogo(s) com conquistas.",
+				summary.Added, summary.Updated, summary.AchievementsSynced,
+			)
+		} else {
+			summary.Message = fmt.Sprintf(
+				"Sincronização parcial (Steam privada para horas/lista completa): %d adicionado(s), %d atualizado(s), %d com conquistas.",
+				summary.Added, summary.Updated, summary.AchievementsSynced,
+			)
+		}
 	} else {
 		summary.Message = fmt.Sprintf(
 			"Sincronização concluída: %d adicionado(s), %d atualizado(s), %d jogo(s) com conquistas.",

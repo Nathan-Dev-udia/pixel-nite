@@ -141,3 +141,109 @@ func TestParseAchievementsXML(t *testing.T) {
 		t.Fatalf("unexpected second achievement: %+v", achs[1])
 	}
 }
+
+func TestSteamID64ToAccountID(t *testing.T) {
+	id, ok := SteamID64ToAccountID("76561198273114422")
+	if !ok || id != 312848694 {
+		t.Fatalf("expected 312848694, got %d (ok=%v)", id, ok)
+	}
+	if _, ok := SteamID64ToAccountID("invalid"); ok {
+		t.Fatal("expected invalid steamID to fail")
+	}
+	if _, ok := SteamID64ToAccountID("12345"); ok {
+		t.Fatal("expected small steamID to fail")
+	}
+}
+
+func TestParseLocalConfigPlaytimes(t *testing.T) {
+	sample := `"UserLocalConfigStore"
+{
+	"AppTickets"
+	{
+		"275850"		"deadbeef"
+		"Playtime"		"999999"
+	}
+	"Software"
+	{
+		"Valve"
+		{
+			"Steam"
+			{
+				"apps"
+				{
+					"3405690"
+					{
+						"3405690_eula_0"		"1"
+						"LastPlayed"		"1793585222"
+						"BadgeData"		"020000000809"
+						"Playtime"		"11544"
+					}
+					"275850"
+					{
+						"275850_eula_0"		"0"
+						"LastPlayed"		"1789944369"
+						"cloud"
+						{
+							"last_sync_state"		"synchronized"
+							"Playtime"		"77777"
+						}
+						"autocloud"
+						{
+							"lastlaunch"		"1789940512"
+							"lastexit"		"1789944367"
+						}
+						"BadgeData"		"020000000809"
+						"Playtime"		"2606"
+					}
+					"1298140"
+					{
+						"LastPlayed"		"1774917168"
+						"cloud"
+						{
+							"last_sync_state"		"synchronized"
+						}
+						"autocloud"
+						{
+							"lastlaunch"		"1774910822"
+							"lastexit"		"1774917168"
+						}
+						"Playtime"		"108"
+					}
+					"2208920"
+					{
+						"LastPlayed"		"1797112238"
+						"Playtime2wks"		"999"
+						"Playtime"		"192"
+						"perfreporting"
+						{
+							"weekstart"		"1797094116"
+							"secondssubmitted"		"10860"
+						}
+					}
+				}
+			}
+		}
+	}
+}`
+
+	got := ParseLocalConfigPlaytimes(sample)
+	checks := []struct {
+		appID int
+		mins  int
+		last  int64
+	}{
+		{3405690, 11544, 1793585222},
+		{275850, 2606, 1789944369},
+		{1298140, 108, 1774917168},
+		{2208920, 192, 1797112238},
+	}
+	for _, tc := range checks {
+		lp, ok := got[tc.appID]
+		if !ok {
+			t.Fatalf("missing appID %d in parsed playtimes", tc.appID)
+		}
+		if lp.PlaytimeMinutes != tc.mins || lp.LastPlayedUnix != tc.last {
+			t.Fatalf("appID %d: got %+v, want mins=%d last=%d", tc.appID, lp, tc.mins, tc.last)
+		}
+	}
+}

@@ -36,6 +36,13 @@ type OwnedGame struct {
 	LogoURL         string `json:"logoUrl"`
 }
 
+// LocalPlaytime holds playtime (minutes) and last-played timestamp read from Steam's localconfig.vdf.
+type LocalPlaytime struct {
+	AppID           int
+	PlaytimeMinutes int
+	LastPlayedUnix  int64
+}
+
 // SyncOptions controls how Steam library sync behaves.
 type SyncOptions struct {
 	Mode             string `json:"mode"` // "installed" | "all" | "update-only"

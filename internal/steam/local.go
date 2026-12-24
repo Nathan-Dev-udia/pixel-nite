@@ -12,8 +12,11 @@ import (
 	"pixelnite/internal/winproc"
 )
 
+const steamID64Base uint64 = 76561197960265728
+
 var (
 	vdfPairRe      = regexp.MustCompile(`"([^"]+)"\s+"([^"]*)"`)
+	vdfSingleKeyRe = regexp.MustCompile(`^"([^"]+)"$`)
 	steamIDKeyRe   = regexp.MustCompile(`^\s*"(\d{17})"\s*$`)
 	regPathLineRe  = regexp.MustCompile(`(?i)SteamPath\s+REG_\w+\s+(.+)`)
 	nonGameNameRe  = regexp.MustCompile(`(?i)(steamworks common redistributables|proton\s|steam linux runtime)`)
@@ -251,4 +254,125 @@ func ParseAppManifest(content string, libraryDir string) (InstalledApp, bool) {
 		return InstalledApp{}, false
 	}
 	return app, true
+}
+
+// SteamID64ToAccountID converts a 17-digit SteamID64 string to Steam's 32-bit account ID used in userdata/.
+func SteamID64ToAccountID(steamID64 string) (uint64, bool) {
+	id, err := strconv.ParseUint(strings.TrimSpace(steamID64), 10, 64)
+	if err != nil || id <= steamID64Base {
+		return 0, false
+	}
+	return id - steamID64Base, true
+}
+
+// ReadLocalPlaytimes reads cached per-game Playtime (minutes) and LastPlayed timestamps from Steam's localconfig.vdf.
+func ReadLocalPlaytimes(steamPath string, steamID64 string) map[int]LocalPlaytime {
+	merged := make(map[int]LocalPlaytime)
+	if strings.TrimSpace(steamPath) == "" {
+		return merged
+	}
+
+	mergeFrom := func(filePath string) {
+		raw, err := os.ReadFile(filePath)
+		if err != nil {
+			return
+		}
+		for appID, lp := range ParseLocalConfigPlaytimes(string(raw)) {
+			existing := merged[appID]
+			existing.AppID = appID
+			if lp.PlaytimeMinutes > existing.PlaytimeMinutes {
+				existing.PlaytimeMinutes = lp.PlaytimeMinutes
+			}
+			if lp.LastPlayedUnix > existing.LastPlayedUnix {
+				existing.LastPlayedUnix = lp.LastPlayedUnix
+			}
+			merged[appID] = existing
+		}
+	}
+
+	if accID, ok := SteamID64ToAccountID(steamID64); ok {
+		preferred := filepath.Join(steamPath, "userdata", strconv.FormatUint(accID, 10), "config", "localconfig.vdf")
+		mergeFrom(preferred)
+		if len(merged) > 0 {
+			return merged
+		}
+	}
+
+	userdataDir := filepath.Join(steamPath, "userdata")
+	entries, err := os.ReadDir(userdataDir)
+	if err != nil {
+		return merged
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		mergeFrom(filepath.Join(userdataDir, entry.Name(), "config", "localconfig.vdf"))
+	}
+	return merged
+}
+
+// ParseLocalConfigPlaytimes extracts Playtime (minutes) and LastPlayed timestamps from Steam's localconfig.vdf.
+// Only entries directly under Software > Valve > Steam > apps > <appID> are parsed.
+func ParseLocalConfigPlaytimes(content string) map[int]LocalPlaytime {
+	out := make(map[int]LocalPlaytime)
+	stack := make([]string, 0, 12)
+	pendingKey := ""
+
+	for _, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		if line == "{" {
+			stack = append(stack, pendingKey)
+			pendingKey = ""
+			continue
+		}
+		if line == "}" {
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+			pendingKey = ""
+			continue
+		}
+		if m := vdfPairRe.FindStringSubmatch(line); len(m) >= 3 {
+			pendingKey = ""
+			if len(stack) >= 3 &&
+				strings.EqualFold(stack[len(stack)-3], "steam") &&
+				strings.EqualFold(stack[len(stack)-2], "apps") {
+				appID, err := strconv.Atoi(strings.TrimSpace(stack[len(stack)-1]))
+				if err != nil || appID <= 0 {
+					continue
+				}
+				key := strings.ToLower(strings.TrimSpace(m[1]))
+				val := strings.TrimSpace(m[2])
+				switch key {
+				case "playtime", "playtimeforever":
+					if mins, pErr := strconv.Atoi(val); pErr == nil && mins > 0 {
+						lp := out[appID]
+						lp.AppID = appID
+						if mins > lp.PlaytimeMinutes {
+							lp.PlaytimeMinutes = mins
+						}
+						out[appID] = lp
+					}
+				case "lastplayed":
+					if ts, pErr := strconv.ParseInt(val, 10, 64); pErr == nil && ts > 0 {
+						lp := out[appID]
+						lp.AppID = appID
+						if ts > lp.LastPlayedUnix {
+							lp.LastPlayedUnix = ts
+						}
+						out[appID] = lp
+					}
+				}
+			}
+			continue
+		}
+		if m := vdfSingleKeyRe.FindStringSubmatch(line); len(m) >= 2 {
+			pendingKey = m[1]
+		}
+	}
+	return out
 }
