@@ -10638,3 +10638,59 @@ kbd,
   border-color: #4ade80;
   box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.35);
 }
+
+/* Settings checkbox control (all layouts) */
+.settings-checkbox {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.settings-checkbox.is-checked {
+  background: linear-gradient(135deg, #06b6d4, #6366f1);
+  border-color: #67e8f9;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.app-shell[data-theme='ps5'] .settings-checkbox.is-checked {
+  background: #f8fafc;
+  border-color: #ffffff;
+  color: #090d16;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+}
+
+.app-shell[data-theme='ps4'] .settings-checkbox {
+  border-radius: 2px;
+  border-color: rgba(255, 255, 255, 0.72);
+}
+
+.app-shell[data-theme='ps4'] .settings-checkbox.is-checked {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #003894;
+  box-shadow: none;
+}
+
+.app-shell[data-theme='xbox'] .settings-checkbox {
+  border-radius: 4px;
+}
+
+.app-shell[data-theme='xbox'] .settings-checkbox.is-checked {
+  background: #107c10;
+  border-color: #4ade80;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.35);
+}
+
+.settings-checkbox-icon {
+  width: 14px;
+  height: 14px;
+}

@@ -147,3 +147,31 @@ func TestControllerSettingsNormalization(t *testing.T) {
 		t.Errorf("expected explicit 0 deadzones preserved, got %+v", savedZero.Controller)
 	}
 }
+
+func TestStartFullscreenSetting(t *testing.T) {
+	s := newTestStore(t)
+	if s.Get().StartFullscreen {
+		t.Fatal("expected StartFullscreen default to be false")
+	}
+
+	cfg := s.Get()
+	cfg.StartFullscreen = true
+	saved, err := s.Update(cfg)
+	if err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	if !saved.StartFullscreen {
+		t.Fatal("expected StartFullscreen to be saved as true")
+	}
+
+	reloaded := &Store{
+		filePath: s.filePath,
+		data:     defaultSettings(),
+	}
+	if err := reloaded.load(); err != nil {
+		t.Fatalf("reload failed: %v", err)
+	}
+	if !reloaded.Get().StartFullscreen {
+		t.Fatal("expected StartFullscreen to persist across reload")
+	}
+}

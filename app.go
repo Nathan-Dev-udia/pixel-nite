@@ -156,8 +156,16 @@ func toBridgeControllerConfig(c settings.ControllerSettings) inputbridge.Control
 	}
 }
 
+// ShouldStartFullscreen returns whether the user configured Pixelnite to always open in fullscreen.
+func (a *App) ShouldStartFullscreen() bool {
+	return a.settings != nil && a.settings.Get().StartFullscreen
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if a.ShouldStartFullscreen() {
+		runtime.WindowFullscreen(ctx)
+	}
 	if a.bridge != nil {
 		a.bridge.StartBackgroundMonitor()
 	}

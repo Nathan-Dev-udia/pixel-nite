@@ -170,6 +170,10 @@ export function SearchMetadata(arg1) {
   return window['go']['main']['App']['SearchMetadata'](arg1);
 }
 
+export function ShouldStartFullscreen() {
+  return window['go']['main']['App']['ShouldStartFullscreen']();
+}
+
 export function StartSteamLogin() {
   return window['go']['main']['App']['StartSteamLogin']();
 }

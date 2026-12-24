@@ -94,6 +94,8 @@ export function ScanStoreGames(arg1:string):Promise<Array<stores.StoreGame>>;
 
 export function SearchMetadata(arg1:string):Promise<Array<metadata.SearchResult>>;
 
+export function ShouldStartFullscreen():Promise<boolean>;
+
 export function StartSteamLogin():Promise<steam.Profile>;
 
 export function StopGame(arg1:string):Promise<void>;

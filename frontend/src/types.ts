@@ -194,6 +194,7 @@ export interface AppSettings {
   introVideoByTheme: Partial<Record<UITheme, string>>;
   introVideoFit: IntroVideoFit;
   playIntroOnFullscreen: boolean;
+  startFullscreen: boolean;
   theme: UITheme;
   scanFolders: string[];
   controller: ControllerSettings;

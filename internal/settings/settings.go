@@ -36,6 +36,7 @@ type Settings struct {
 	IntroVideoByTheme     map[string]string  `json:"introVideoByTheme"`
 	IntroVideoFit         string             `json:"introVideoFit"` // "ambient" | "cover" | "contain"
 	PlayIntroOnFullscreen bool               `json:"playIntroOnFullscreen"`
+	StartFullscreen       bool               `json:"startFullscreen"`
 	Theme                 string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
@@ -76,6 +77,7 @@ func defaultSettings() Settings {
 		IntroVideoByTheme:     map[string]string{},
 		IntroVideoFit:         "ambient",
 		PlayIntroOnFullscreen: true,
+		StartFullscreen:       false,
 		Theme:                 "pixelnite",
 		ScanFolders:           []string{},
 		Controller:            defaultControllerSettings(),

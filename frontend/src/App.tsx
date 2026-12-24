@@ -111,6 +111,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   introVideoByTheme: {},
   introVideoFit: 'ambient',
   playIntroOnFullscreen: true,
+  startFullscreen: false,
   theme: 'pixelnite',
   scanFolders: [],
   controller: DEFAULT_CONTROLLER_SETTINGS,
@@ -325,13 +326,14 @@ export default function App() {
     setStartedAtMap((sessions as Record<string, number>) || {});
     setBridge(bridgeStatus as BridgeStatus);
     setTelemetry((ctrls as ControllerTelemetry[]) || []);
-    setIsFullscreen(Boolean(fs));
+    setIsFullscreen(Boolean(fs) || Boolean(loadedSettings?.startFullscreen));
     if (loadedSettings) {
       setSettings({
         introVideoPath: '',
         introVideoByTheme: (loadedSettings.introVideoByTheme as Partial<Record<UITheme, string>>) || {},
         introVideoFit: (loadedSettings.introVideoFit as IntroVideoFit) || 'ambient',
         playIntroOnFullscreen: loadedSettings.playIntroOnFullscreen ?? true,
+        startFullscreen: Boolean(loadedSettings.startFullscreen),
         theme: (loadedSettings.theme as UITheme) || 'pixelnite',
         scanFolders: Array.isArray(loadedSettings.scanFolders) ? loadedSettings.scanFolders : [],
         controller: {
@@ -802,6 +804,7 @@ export default function App() {
       introVideoByTheme: (saved.introVideoByTheme as Partial<Record<UITheme, string>>) || {},
       introVideoFit: (saved.introVideoFit as IntroVideoFit) || 'ambient',
       playIntroOnFullscreen: saved.playIntroOnFullscreen ?? true,
+      startFullscreen: Boolean(saved.startFullscreen),
       theme: (saved.theme as UITheme) || 'pixelnite',
       scanFolders: Array.isArray(saved.scanFolders) ? saved.scanFolders : [],
       controller: {
@@ -833,6 +836,23 @@ export default function App() {
     },
     [persistSettings, settings, showToast]
   );
+
+  const handleToggleStartFullscreen = useCallback(async () => {
+    try {
+      const nextVal = !settings.startFullscreen;
+      await persistSettings({
+        ...settings,
+        startFullscreen: nextVal,
+      });
+      showToast(
+        nextVal
+          ? 'Sempre abrir em tela cheia ativado!'
+          : 'Sempre abrir em tela cheia desativado.'
+      );
+    } catch (err) {
+      showToast(String(err));
+    }
+  }, [persistSettings, settings, showToast]);
 
   const handleToggleFullscreen = useCallback(async () => {
     try {
@@ -5960,6 +5980,7 @@ export default function App() {
         navHandlerRef={homeMenuNavRef}
         onClose={() => setHomeMenuOpen(false)}
         onToggleFullscreen={handleToggleFullscreen}
+        onToggleStartFullscreen={handleToggleStartFullscreen}
         onStopActiveGame={() => {
           if (activeGame) {
             handleLaunchOrStop(activeGame);

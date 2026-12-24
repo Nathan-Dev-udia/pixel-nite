@@ -350,6 +350,7 @@ export namespace settings {
 	    introVideoByTheme: Record<string, string>;
 	    introVideoFit: string;
 	    playIntroOnFullscreen: boolean;
+	    startFullscreen: boolean;
 	    theme: string;
 	    scanFolders: string[];
 	    controller: ControllerSettings;
@@ -365,6 +366,7 @@ export namespace settings {
 	        this.introVideoByTheme = source["introVideoByTheme"];
 	        this.introVideoFit = source["introVideoFit"];
 	        this.playIntroOnFullscreen = source["playIntroOnFullscreen"];
+	        this.startFullscreen = source["startFullscreen"];
 	        this.theme = source["theme"];
 	        this.scanFolders = source["scanFolders"];
 	        this.controller = this.convertValues(source["controller"], ControllerSettings);

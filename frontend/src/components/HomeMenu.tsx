@@ -61,6 +61,7 @@ interface SettingsOptionItem {
   label: string;
   sublabel?: string;
   badge?: string;
+  checked?: boolean;
   icon: SettingsIconName;
   active?: boolean;
   danger?: boolean;
@@ -92,6 +93,7 @@ export interface HomeMenuProps {
   navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
   onClose: () => void;
   onToggleFullscreen: () => void;
+  onToggleStartFullscreen: () => void;
   onStopActiveGame: () => void;
   onSelectTheme: (theme: UITheme) => void;
   onAddGame: () => void;
@@ -403,6 +405,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   navHandlerRef,
   onClose,
   onToggleFullscreen,
+  onToggleStartFullscreen,
   onStopActiveGame,
   onSelectTheme,
   onAddGame,
@@ -649,6 +652,16 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             onSelect: onToggleFullscreen,
           },
           {
+            id: 'start-fullscreen',
+            label: 'Sempre abrir em tela cheia',
+            sublabel: 'Inicia o Pixelnite diretamente em tela cheia ao abrir o app',
+            checked: Boolean(settings.startFullscreen),
+            badge: settings.startFullscreen ? 'Ativado' : 'Desativado',
+            active: Boolean(settings.startFullscreen),
+            icon: 'monitor',
+            onSelect: onToggleStartFullscreen,
+          },
+          {
             id: 'pick-intro',
             label: `Vídeo de abertura (${currentTheme.label})`,
             sublabel: introName
@@ -816,6 +829,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     onSelectTheme,
     onStopActiveGame,
     onToggleFullscreen,
+    onToggleStartFullscreen,
     settings,
     storesOverview,
     updateInfo,
@@ -1353,6 +1367,14 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                               }}
                             />
                           )}
+                          {typeof item.checked === 'boolean' && (
+                            <span
+                              className={`settings-checkbox ${item.checked ? 'is-checked' : ''}`}
+                              aria-hidden="true"
+                            >
+                              {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
+                            </span>
+                          )}
                           {item.badge && (
                             <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
                               {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
@@ -1514,6 +1536,14 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                                     : `0 0 8px ${item.ledColor}`,
                               }}
                             />
+                          )}
+                          {typeof item.checked === 'boolean' && (
+                            <span
+                              className={`settings-checkbox ${item.checked ? 'is-checked' : ''}`}
+                              aria-hidden="true"
+                            >
+                              {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
+                            </span>
                           )}
                           {item.badge && (
                             <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
@@ -1677,6 +1707,14 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                                   : `0 0 8px ${item.ledColor}`,
                             }}
                           />
+                        )}
+                        {typeof item.checked === 'boolean' && (
+                          <span
+                            className={`settings-checkbox ${item.checked ? 'is-checked' : ''}`}
+                            aria-hidden="true"
+                          >
+                            {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
+                          </span>
                         )}
                         {item.badge && (
                           <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>

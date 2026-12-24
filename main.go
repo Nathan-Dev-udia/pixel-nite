@@ -22,11 +22,12 @@ func main() {
 
 	// Create application with options
 	err := wails.Run(&options.App{
-		Title:  "Pixelnite",
-		Width:  1240,
-		Height: 800,
-		MinWidth: 920,
-		MinHeight: 600,
+		Title:      "Pixelnite",
+		Width:      1240,
+		Height:     800,
+		MinWidth:   920,
+		MinHeight:  600,
+		Fullscreen: app.ShouldStartFullscreen(),
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 			Middleware: func(next http.Handler) http.Handler {
