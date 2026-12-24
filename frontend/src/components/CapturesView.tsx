@@ -4,6 +4,8 @@ import { Capture } from '../types';
 interface CapturesViewProps {
   captures: Capture[];
   capturing?: boolean;
+  variant?: 'default' | 'ps4';
+  onBack?: () => void;
   onCaptureNow: () => void;
   onImportImage: () => void;
   onDeleteCapture: (id: string) => void;
@@ -29,12 +31,16 @@ function captureUrl(fileName: string): string {
 export const CapturesView: React.FC<CapturesViewProps> = ({
   captures,
   capturing = false,
+  variant = 'default',
+  onBack,
   onCaptureNow,
   onImportImage,
   onDeleteCapture,
   onOpenFolder,
 }) => {
   const [gameFilter, setGameFilter] = useState<string>('all');
+  const [ps4Folder, setPs4Folder] = useState<string | null>(null);
+  const [ps4FocusIdx, setPs4FocusIdx] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const gameOptions = useMemo(() => {
@@ -47,9 +53,32 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
   }, [captures]);
 
   const visibleCaptures = useMemo(() => {
+    if (variant === 'ps4') {
+      if (!ps4Folder || ps4Folder === '__all__') return captures;
+      return captures.filter((c) => (c.gameTitle || 'Captura de Tela') === ps4Folder);
+    }
     if (gameFilter === 'all') return captures;
     return captures.filter((c) => (c.gameTitle || 'Captura de Tela') === gameFilter);
-  }, [captures, gameFilter]);
+  }, [captures, gameFilter, ps4Folder, variant]);
+
+  const ps4Folders = useMemo(() => {
+    const map = new Map<string, { title: string; count: number; latestFile: string }>();
+    for (const c of captures) {
+      const title = c.gameTitle || 'Captura de Tela';
+      const existing = map.get(title);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(title, { title, count: 1, latestFile: c.fileName });
+      }
+    }
+    return [
+      { id: '__all__', title: 'Todos', count: captures.length, latestFile: '' },
+      ...[...map.values()]
+        .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
+        .map((item) => ({ id: item.title, ...item })),
+    ];
+  }, [captures]);
 
   useEffect(() => {
     if (gameFilter !== 'all' && !gameOptions.includes(gameFilter)) {
@@ -90,8 +119,262 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [lightboxIndex, visibleCaptures.length]);
 
+  useEffect(() => {
+    if (variant !== 'ps4' || ps4Folder === null || lightboxIndex !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPs4Folder(null);
+        setPs4FocusIdx(0);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [variant, ps4Folder, lightboxIndex]);
+
   const activeCapture =
     lightboxIndex !== null ? visibleCaptures[lightboxIndex] || null : null;
+
+  const lightboxMarkup =
+    activeCapture && lightboxIndex !== null ? (
+      <div
+        className="capture-lightbox"
+        onClick={() => setLightboxIndex(null)}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Visualização de captura: ${activeCapture.gameTitle}`}
+      >
+        <div
+          className="capture-lightbox-inner"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="capture-lightbox-top">
+            <div>
+              <strong>{activeCapture.gameTitle}</strong>
+              <span>
+                {formatCaptureDate(activeCapture.createdAt)}
+                {activeCapture.width > 0 && activeCapture.height > 0
+                  ? ` · ${activeCapture.width}×${activeCapture.height}`
+                  : ''}
+              </span>
+            </div>
+            <div className="capture-lightbox-actions">
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  const idToDelete = activeCapture.id;
+                  if (visibleCaptures.length <= 1) {
+                    setLightboxIndex(null);
+                  }
+                  onDeleteCapture(idToDelete);
+                }}
+              >
+                Excluir
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setLightboxIndex(null)}
+              >
+                Fechar (Esc)
+              </button>
+            </div>
+          </div>
+
+          <div className="capture-lightbox-stage">
+            {visibleCaptures.length > 1 && (
+              <button
+                type="button"
+                className="capture-nav-btn prev"
+                onClick={() =>
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + visibleCaptures.length) % visibleCaptures.length
+                  )
+                }
+                aria-label="Captura anterior"
+              >
+                ‹
+              </button>
+            )}
+
+            <img
+              src={captureUrl(activeCapture.fileName)}
+              alt={activeCapture.gameTitle}
+            />
+
+            {visibleCaptures.length > 1 && (
+              <button
+                type="button"
+                className="capture-nav-btn next"
+                onClick={() =>
+                  setLightboxIndex((lightboxIndex + 1) % visibleCaptures.length)
+                }
+                aria-label="Próxima captura"
+              >
+                ›
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    ) : null;
+
+  if (variant === 'ps4') {
+    const folderTitle =
+      ps4Folder === '__all__' ? 'Todos' : ps4Folder || '';
+
+    return (
+      <section className="ps4-captures-view" aria-label="Galeria de Capturas PlayStation 4">
+        <header className="ps4-page-header">
+          <div className="ps4-page-breadcrumb">
+            {ps4Folder !== null ? (
+              <>
+                <button
+                  type="button"
+                  className="ps4-cfg-back-btn"
+                  onClick={() => {
+                    setPs4Folder(null);
+                    setPs4FocusIdx(0);
+                  }}
+                >
+                  <svg className="settings-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M19 12H5M11 6l-6 6 6 6" />
+                  </svg>
+                  <span>Galeria de Capturas</span>
+                </button>
+                <span className="ps4-cfg-sep" aria-hidden="true">›</span>
+                <h1>{folderTitle}</h1>
+              </>
+            ) : (
+              <>
+                {onBack && (
+                  <>
+                    <button
+                      type="button"
+                      className="ps4-cfg-back-btn"
+                      onClick={onBack}
+                    >
+                      <svg
+                        className="settings-svg-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M19 12H5M11 6l-6 6 6 6" />
+                      </svg>
+                      <span>Início</span>
+                    </button>
+                    <span className="ps4-cfg-sep" aria-hidden="true">›</span>
+                  </>
+                )}
+                <h1>Galeria de Capturas</h1>
+              </>
+            )}
+          </div>
+          <div className="ps4-page-header-actions">
+            <button
+              type="button"
+              className="ps4-outline-btn"
+              onClick={onCaptureNow}
+              disabled={capturing}
+            >
+              {capturing ? 'Capturando...' : 'Capturar agora'}
+            </button>
+            <button
+              type="button"
+              className="ps4-outline-btn"
+              onClick={onImportImage}
+            >
+              Importar imagem
+            </button>
+            <button
+              type="button"
+              className="ps4-outline-btn"
+              onClick={onOpenFolder}
+            >
+              Abrir pasta
+            </button>
+          </div>
+        </header>
+
+        <div className="ps4-captures-body">
+          {ps4Folder === null ? (
+            <div className="ps4-cap-wrap">
+              <div className="ps4-cap-grid">
+                {ps4Folders.map((folder, idx) => {
+                  const isAll = folder.id === '__all__';
+                  return (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      className={`ps4-cap-card ${ps4FocusIdx === idx ? 'selected' : ''}`}
+                      onMouseEnter={() => setPs4FocusIdx(idx)}
+                      onClick={() => {
+                        setPs4FocusIdx(idx);
+                        setPs4Folder(folder.id);
+                      }}
+                    >
+                      <div className={`ps4-cap-media ${isAll ? 'is-all' : ''}`}>
+                        {isAll ? (
+                          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M3 6a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z" />
+                          </svg>
+                        ) : (
+                          <img
+                            src={captureUrl(folder.latestFile)}
+                            alt={folder.title}
+                            loading="lazy"
+                          />
+                        )}
+                      </div>
+                      <div className={`ps4-cap-info ${isAll ? 'is-all' : ''}`}>
+                        <strong>{folder.title}</strong>
+                        <span>
+                          {folder.count} {folder.count === 1 ? 'captura' : 'capturas'}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="ps4-list-rail" aria-hidden="true">
+                <div className="ps4-list-rail-thumb" style={{ height: '38%', top: '0%' }} />
+              </div>
+            </div>
+          ) : visibleCaptures.length === 0 ? (
+            <div className="trophies-empty ps4-empty">
+              <h3>Nenhuma captura nesta pasta</h3>
+              <p>Pressione F12 durante um jogo ou clique em &ldquo;Capturar agora&rdquo;.</p>
+            </div>
+          ) : (
+            <div className="ps4-cap-grid ps4-cap-shots-grid">
+              {visibleCaptures.map((cap, idx) => (
+                <button
+                  key={cap.id}
+                  type="button"
+                  className="ps4-cap-shot"
+                  onClick={() => setLightboxIndex(idx)}
+                >
+                  <img src={captureUrl(cap.fileName)} alt={cap.gameTitle} loading="lazy" />
+                  <div className="ps4-cap-shot-meta">
+                    <strong title={cap.gameTitle}>{cap.gameTitle}</strong>
+                    <span>{formatCaptureDate(cap.createdAt)}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {lightboxMarkup}
+      </section>
+    );
+  }
 
   return (
     <section className="captures-view" aria-label="Galeria de capturas de tela">
@@ -218,89 +501,7 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
         </div>
       )}
 
-      {activeCapture && lightboxIndex !== null && (
-        <div
-          className="capture-lightbox"
-          onClick={() => setLightboxIndex(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Visualização de captura: ${activeCapture.gameTitle}`}
-        >
-          <div
-            className="capture-lightbox-inner"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="capture-lightbox-top">
-              <div>
-                <strong>{activeCapture.gameTitle}</strong>
-                <span>
-                  {formatCaptureDate(activeCapture.createdAt)}
-                  {activeCapture.width > 0 && activeCapture.height > 0
-                    ? ` · ${activeCapture.width}×${activeCapture.height}`
-                    : ''}
-                </span>
-              </div>
-              <div className="capture-lightbox-actions">
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  onClick={() => {
-                    const idToDelete = activeCapture.id;
-                    if (visibleCaptures.length <= 1) {
-                      setLightboxIndex(null);
-                    }
-                    onDeleteCapture(idToDelete);
-                  }}
-                >
-                  Excluir
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setLightboxIndex(null)}
-                >
-                  Fechar (Esc)
-                </button>
-              </div>
-            </div>
-
-            <div className="capture-lightbox-stage">
-              {visibleCaptures.length > 1 && (
-                <button
-                  type="button"
-                  className="capture-nav-btn prev"
-                  onClick={() =>
-                    setLightboxIndex(
-                      (lightboxIndex - 1 + visibleCaptures.length) % visibleCaptures.length
-                    )
-                  }
-                  aria-label="Captura anterior"
-                >
-                  ‹
-                </button>
-              )}
-
-              <img
-                src={captureUrl(activeCapture.fileName)}
-                alt={activeCapture.gameTitle}
-              />
-
-              {visibleCaptures.length > 1 && (
-                <button
-                  type="button"
-                  className="capture-nav-btn next"
-                  onClick={() =>
-                    setLightboxIndex((lightboxIndex + 1) % visibleCaptures.length)
-                  }
-                  aria-label="Próxima captura"
-                >
-                  ›
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {lightboxMarkup}
     </section>
   );
 };

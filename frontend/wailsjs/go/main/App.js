@@ -14,8 +14,20 @@ export function AutoFetchMetadata(arg1) {
   return window['go']['main']['App']['AutoFetchMetadata'](arg1);
 }
 
+export function CancelSteamLogin() {
+  return window['go']['main']['App']['CancelSteamLogin']();
+}
+
 export function CaptureScreen(arg1) {
   return window['go']['main']['App']['CaptureScreen'](arg1);
+}
+
+export function CheckForUpdates() {
+  return window['go']['main']['App']['CheckForUpdates']();
+}
+
+export function ConnectSteamAccount(arg1, arg2) {
+  return window['go']['main']['App']['ConnectSteamAccount'](arg1, arg2);
 }
 
 export function DeleteCapture(arg1) {
@@ -26,8 +38,28 @@ export function DeleteGame(arg1) {
   return window['go']['main']['App']['DeleteGame'](arg1);
 }
 
+export function DetectLocalSteamAccounts() {
+  return window['go']['main']['App']['DetectLocalSteamAccounts']();
+}
+
+export function DisconnectSteamAccount() {
+  return window['go']['main']['App']['DisconnectSteamAccount']();
+}
+
+export function DownloadUpdate(arg1) {
+  return window['go']['main']['App']['DownloadUpdate'](arg1);
+}
+
 export function FetchAllMetadata() {
   return window['go']['main']['App']['FetchAllMetadata']();
+}
+
+export function FocusActiveGame() {
+  return window['go']['main']['App']['FocusActiveGame']();
+}
+
+export function GetAppVersion() {
+  return window['go']['main']['App']['GetAppVersion']();
 }
 
 export function GetBridgeStatus() {
@@ -58,12 +90,24 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function GetStoresOverview() {
+  return window['go']['main']['App']['GetStoresOverview']();
+}
+
+export function HasReturnableGame() {
+  return window['go']['main']['App']['HasReturnableGame']();
+}
+
 export function ImportCapture(arg1) {
   return window['go']['main']['App']['ImportCapture'](arg1);
 }
 
 export function ImportScannedGames(arg1) {
   return window['go']['main']['App']['ImportScannedGames'](arg1);
+}
+
+export function ImportStoreGames(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ImportStoreGames'](arg1, arg2, arg3);
 }
 
 export function InstallViGEmBus() {
@@ -80,6 +124,10 @@ export function LaunchGame(arg1) {
 
 export function OpenCapturesFolder() {
   return window['go']['main']['App']['OpenCapturesFolder']();
+}
+
+export function OpenUpdateURL(arg1) {
+  return window['go']['main']['App']['OpenUpdateURL'](arg1);
 }
 
 export function PickCoverImage() {
@@ -114,12 +162,24 @@ export function ScanFolder(arg1) {
   return window['go']['main']['App']['ScanFolder'](arg1);
 }
 
+export function ScanStoreGames(arg1) {
+  return window['go']['main']['App']['ScanStoreGames'](arg1);
+}
+
 export function SearchMetadata(arg1) {
   return window['go']['main']['App']['SearchMetadata'](arg1);
 }
 
+export function StartSteamLogin() {
+  return window['go']['main']['App']['StartSteamLogin']();
+}
+
 export function StopGame(arg1) {
   return window['go']['main']['App']['StopGame'](arg1);
+}
+
+export function SyncSteamLibrary(arg1) {
+  return window['go']['main']['App']['SyncSteamLibrary'](arg1);
 }
 
 export function ToggleFullscreen() {

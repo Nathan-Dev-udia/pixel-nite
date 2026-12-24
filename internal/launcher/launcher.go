@@ -50,8 +50,29 @@ func (m *Manager) Launch(gameID string) error {
 		return err
 	}
 
-	if _, err := os.Stat(game.ExecutablePath); err != nil {
-		return errors.New("executável não encontrado: " + game.ExecutablePath)
+	execPath := strings.TrimSpace(game.ExecutablePath)
+	lowerExec := strings.ToLower(execPath)
+	if strings.HasPrefix(lowerExec, "shell:") {
+		if err := exec.Command("explorer.exe", execPath).Start(); err != nil {
+			return err
+		}
+		_ = m.store.RecordSession(game.ID, 0)
+		return nil
+	}
+	if strings.HasPrefix(lowerExec, "steam://") ||
+		strings.HasPrefix(lowerExec, "com.epicgames.launcher://") ||
+		strings.HasPrefix(lowerExec, "uplay://") ||
+		strings.HasPrefix(lowerExec, "origin2://") ||
+		strings.HasPrefix(lowerExec, "goggalaxy://") {
+		if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", execPath).Start(); err != nil {
+			return err
+		}
+		_ = m.store.RecordSession(game.ID, 0)
+		return nil
+	}
+
+	if _, err := os.Stat(execPath); err != nil {
+		return errors.New("executável não encontrado: " + execPath)
 	}
 
 	m.mu.Lock()
@@ -154,6 +175,18 @@ func (m *Manager) RunningSessions() map[string]int64 {
 		out[id] = ts.UnixMilli()
 	}
 	return out
+}
+
+// ActiveGamePID returns the OS process ID of a currently running launched game, or 0 if none.
+func (m *Manager) ActiveGamePID() uint32 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, cmd := range m.running {
+		if cmd != nil && cmd.Process != nil && cmd.Process.Pid > 0 {
+			return uint32(cmd.Process.Pid)
+		}
+	}
+	return 0
 }
 
 func splitArgs(raw string) []string {

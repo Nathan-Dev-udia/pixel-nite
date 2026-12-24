@@ -190,6 +190,19 @@ public sealed class XInputMonitor
         };
     }
 
+    public bool IsGuideButtonDown()
+    {
+        for (uint i = 0; i < 4; i++)
+        {
+            if (TryGetState(i, out var state) &&
+                (state.Gamepad.wButtons & XINPUT_GAMEPAD_GUIDE) != 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public bool PollGuideButtonPressed()
     {
         bool risingEdge = false;

@@ -115,6 +115,7 @@ export namespace library {
 	    lastPlayedAt: string;
 	    createdAt: string;
 	    steamAppId?: number;
+	    source?: string;
 	    synopsis?: string;
 	    developer?: string;
 	    releaseDate?: string;
@@ -143,6 +144,7 @@ export namespace library {
 	        this.lastPlayedAt = source["lastPlayedAt"];
 	        this.createdAt = source["createdAt"];
 	        this.steamAppId = source["steamAppId"];
+	        this.source = source["source"];
 	        this.synopsis = source["synopsis"];
 	        this.developer = source["developer"];
 	        this.releaseDate = source["releaseDate"];
@@ -323,6 +325,26 @@ export namespace settings {
 	        this.swapFaceButtons = source["swapFaceButtons"];
 	    }
 	}
+	export class SteamSettings {
+	    steamId: string;
+	    personaName: string;
+	    avatarUrl: string;
+	    apiKey: string;
+	    lastSyncAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SteamSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.personaName = source["personaName"];
+	        this.avatarUrl = source["avatarUrl"];
+	        this.apiKey = source["apiKey"];
+	        this.lastSyncAt = source["lastSyncAt"];
+	    }
+	}
 	export class Settings {
 	    introVideoPath: string;
 	    introVideoByTheme: Record<string, string>;
@@ -331,6 +353,7 @@ export namespace settings {
 	    theme: string;
 	    scanFolders: string[];
 	    controller: ControllerSettings;
+	    steam: SteamSettings;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -345,6 +368,7 @@ export namespace settings {
 	        this.theme = source["theme"];
 	        this.scanFolders = source["scanFolders"];
 	        this.controller = this.convertValues(source["controller"], ControllerSettings);
+	        this.steam = this.convertValues(source["steam"], SteamSettings);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -364,6 +388,187 @@ export namespace settings {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace steam {
+	
+	export class LocalAccount {
+	    steamId: string;
+	    accountName: string;
+	    personaName: string;
+	    mostRecent: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalAccount(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.accountName = source["accountName"];
+	        this.personaName = source["personaName"];
+	        this.mostRecent = source["mostRecent"];
+	    }
+	}
+	export class Profile {
+	    steamId: string;
+	    personaName: string;
+	    avatarUrl: string;
+	    profileUrl: string;
+	    privacyState: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Profile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.personaName = source["personaName"];
+	        this.avatarUrl = source["avatarUrl"];
+	        this.profileUrl = source["profileUrl"];
+	        this.privacyState = source["privacyState"];
+	    }
+	}
+	export class SyncOptions {
+	    mode: string;
+	    syncAchievements: boolean;
+	    apiKey: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mode = source["mode"];
+	        this.syncAchievements = source["syncAchievements"];
+	        this.apiKey = source["apiKey"];
+	    }
+	}
+	export class SyncSummary {
+	    added: number;
+	    updated: number;
+	    achievementsSynced: number;
+	    totalSteamGames: number;
+	    installedCount: number;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.added = source["added"];
+	        this.updated = source["updated"];
+	        this.achievementsSynced = source["achievementsSynced"];
+	        this.totalSteamGames = source["totalSteamGames"];
+	        this.installedCount = source["installedCount"];
+	        this.message = source["message"];
+	    }
+	}
+
+}
+
+export namespace stores {
+	
+	export class ImportResult {
+	    store: string;
+	    added: number;
+	    updated: number;
+	    metadataFetched: number;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.store = source["store"];
+	        this.added = source["added"];
+	        this.updated = source["updated"];
+	        this.metadataFetched = source["metadataFetched"];
+	        this.message = source["message"];
+	    }
+	}
+	export class StoreGame {
+	    store: string;
+	    storeAppId: string;
+	    title: string;
+	    launchUri: string;
+	    executablePath: string;
+	    workingDir: string;
+	    installDir: string;
+	    alreadyAdded: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreGame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.store = source["store"];
+	        this.storeAppId = source["storeAppId"];
+	        this.title = source["title"];
+	        this.launchUri = source["launchUri"];
+	        this.executablePath = source["executablePath"];
+	        this.workingDir = source["workingDir"];
+	        this.installDir = source["installDir"];
+	        this.alreadyAdded = source["alreadyAdded"];
+	    }
+	}
+	export class StoreInfo {
+	    id: string;
+	    name: string;
+	    installed: boolean;
+	    detectedCount: number;
+	    description: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.installed = source["installed"];
+	        this.detectedCount = source["detectedCount"];
+	        this.description = source["description"];
+	    }
+	}
+
+}
+
+export namespace updater {
+	
+	export class UpdateInfo {
+	    currentVersion: string;
+	    latestVersion: string;
+	    hasUpdate: boolean;
+	    releaseUrl: string;
+	    downloadUrl: string;
+	    releaseNotes: string;
+	    publishedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.currentVersion = source["currentVersion"];
+	        this.latestVersion = source["latestVersion"];
+	        this.hasUpdate = source["hasUpdate"];
+	        this.releaseUrl = source["releaseUrl"];
+	        this.downloadUrl = source["downloadUrl"];
+	        this.releaseNotes = source["releaseNotes"];
+	        this.publishedAt = source["publishedAt"];
+	    }
 	}
 
 }

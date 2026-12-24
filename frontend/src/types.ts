@@ -26,6 +26,7 @@ export interface Game {
   lastPlayedAt: string;
   createdAt: string;
   steamAppId?: number;
+  source?: string;
   synopsis?: string;
   developer?: string;
   releaseDate?: string;
@@ -82,6 +83,13 @@ export interface NavEventPayload {
   source?: string;
 }
 
+export interface HomeEventPayload {
+  kind: 'tap' | 'hold';
+  source?: string;
+  wasInGame?: boolean;
+  hasReturnableGame?: boolean;
+}
+
 export type LightbarMode = 'static' | 'battery' | 'off';
 
 export interface ControllerSettings {
@@ -95,6 +103,92 @@ export interface ControllerSettings {
   swapFaceButtons: boolean;
 }
 
+export interface SteamSettings {
+  steamId: string;
+  personaName: string;
+  avatarUrl: string;
+  apiKey: string;
+  lastSyncAt: string;
+}
+
+export interface SteamProfile {
+  steamId: string;
+  personaName: string;
+  avatarUrl: string;
+  profileUrl: string;
+  privacyState: string;
+}
+
+export interface SteamLocalAccount {
+  steamId: string;
+  accountName: string;
+  personaName: string;
+  mostRecent: boolean;
+}
+
+export type SteamSyncMode = 'installed' | 'all' | 'update-only';
+
+export interface SteamSyncOptions {
+  mode: SteamSyncMode;
+  syncAchievements: boolean;
+  apiKey: string;
+}
+
+export interface SteamSyncProgress {
+  stage: string;
+  current: number;
+  total: number;
+  message: string;
+}
+
+export interface SteamSyncSummary {
+  added: number;
+  updated: number;
+  achievementsSynced: number;
+  totalSteamGames: number;
+  installedCount: number;
+  message: string;
+}
+
+export type StoreID = 'epic' | 'gog' | 'xbox' | 'ubisoft' | 'ea';
+
+export interface StoreInfo {
+  id: StoreID;
+  name: string;
+  installed: boolean;
+  detectedCount: number;
+  description: string;
+}
+
+export interface StoreGame {
+  store: StoreID | string;
+  storeAppId: string;
+  title: string;
+  launchUri: string;
+  executablePath: string;
+  workingDir: string;
+  installDir: string;
+  alreadyAdded: boolean;
+}
+
+export interface StoreImportResult {
+  store: string;
+  added: number;
+  updated: number;
+  metadataFetched: number;
+  message: string;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string;
+  releaseNotes: string;
+  publishedAt: string;
+}
+
 export interface AppSettings {
   introVideoPath: string;
   introVideoByTheme: Partial<Record<UITheme, string>>;
@@ -103,6 +197,7 @@ export interface AppSettings {
   theme: UITheme;
   scanFolders: string[];
   controller: ControllerSettings;
+  steam?: SteamSettings;
 }
 
 export interface ScanCandidate {

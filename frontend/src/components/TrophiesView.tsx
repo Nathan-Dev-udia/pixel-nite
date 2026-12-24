@@ -15,10 +15,11 @@ interface TrophiesViewProps {
   selectedIndex: number;
   fetchingMetaId: string;
   fetchingAll: boolean;
-  variant?: 'default' | 'ps5';
+  variant?: 'default' | 'ps5' | 'ps4';
   detailGameId?: string | null;
   detailCardIndex?: number;
   onSelectIndex: (index: number) => void;
+  onBack?: () => void;
   onOpenDetail?: (gameId: string) => void;
   onCloseDetail?: () => void;
   onSelectDetailCard?: (index: number) => void;
@@ -62,6 +63,7 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
   detailGameId: controlledDetailGameId,
   detailCardIndex: controlledDetailCardIndex,
   onSelectIndex,
+  onBack,
   onOpenDetail,
   onCloseDetail,
   onSelectDetailCard,
@@ -227,7 +229,10 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
     }
 
     return (
-      <section className="ps5-trophy-detail" aria-label={`Troféus de ${detailGame.title}`}>
+      <section
+        className={`ps5-trophy-detail ${variant === 'ps4' ? 'ps4-variant' : ''}`}
+        aria-label={`Troféus de ${detailGame.title}`}
+      >
         <div className="ps5-td-topbar">
           <button type="button" className="ps5-td-back" onClick={closeDetail}>
             ← Voltar
@@ -475,6 +480,7 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
                     cardRefs.current[idx] = el;
                   }}
                   className={`ps5-trophy-row ${isSelected ? 'selected' : ''}`}
+                  onMouseEnter={() => onSelectIndex(idx)}
                   onClick={() => {
                     onSelectIndex(idx);
                     openDetail(game.id);
@@ -523,6 +529,150 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
             })}
           </div>
         )}
+      </section>
+    );
+  }
+
+  if (variant === 'ps4') {
+    const thumbHeightPct = Math.max(18, 100 / Math.max(1, sortedGames.length));
+    const thumbTopPct =
+      sortedGames.length > 1
+        ? (Math.min(selectedIndex, sortedGames.length - 1) / (sortedGames.length - 1)) *
+          (100 - thumbHeightPct)
+        : 0;
+
+    return (
+      <section className="ps4-trophies-view" aria-label="Troféus PlayStation 4">
+        <header className="ps4-page-header">
+          <div className="ps4-page-breadcrumb">
+            {onBack && (
+              <>
+                <button
+                  type="button"
+                  className="ps4-cfg-back-btn"
+                  onClick={onBack}
+                >
+                  <svg
+                    className="settings-svg-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M19 12H5M11 6l-6 6 6 6" />
+                  </svg>
+                  <span>Início</span>
+                </button>
+                <span className="ps4-cfg-sep" aria-hidden="true">›</span>
+              </>
+            )}
+            <h1>Troféus</h1>
+          </div>
+          <div className="ps4-page-header-actions">
+            <button
+              type="button"
+              className="ps4-outline-btn"
+              disabled={fetchingAll}
+              onClick={onFetchAllMetadata}
+            >
+              {fetchingAll ? 'Atualizando...' : '↻ Atualizar Troféus'}
+            </button>
+          </div>
+        </header>
+
+        <div className="ps4-trophies-body">
+          {sortedGames.length === 0 ? (
+            <div className="trophies-empty ps4-empty">
+              <TrophyTierIcon tier="platinum" size={44} />
+              <h3>Nenhum jogo na biblioteca</h3>
+              <p>Adicione jogos para acompanhar seus troféus aqui.</p>
+            </div>
+          ) : (
+            <div className="ps4-trophies-wrap">
+              <div className="ps4-trophies-list">
+                {sortedGames.map((game, idx) => {
+                  const cover = getGameCover(game);
+                  const total = game.achievementsTotal || 0;
+                  const unlocked = game.achievementsUnlocked || 0;
+                  const pct = total > 0 ? Math.min(100, Math.round((unlocked / total) * 100)) : 0;
+                  const isCompleted = total > 0 && unlocked >= total;
+                  const isSelected = idx === selectedIndex;
+                  const tiers = computeTrophyTiers(unlocked, total);
+
+                  return (
+                    <button
+                      key={game.id}
+                      type="button"
+                      ref={(el) => {
+                        cardRefs.current[idx] = el;
+                      }}
+                      className={`ps4-trophy-row ${isSelected ? 'selected' : ''}`}
+                      onMouseEnter={() => onSelectIndex(idx)}
+                      onClick={() => {
+                        onSelectIndex(idx);
+                        openDetail(game.id);
+                      }}
+                    >
+                      <div className="ps4-tr-thumb">
+                        {cover ? (
+                          <img src={cover} alt={game.title} />
+                        ) : (
+                          <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                        )}
+                      </div>
+
+                      <div className="ps4-tr-info">
+                        <strong>{game.title}</strong>
+                        <span className="ps4-pc-badge">PC</span>
+                      </div>
+
+                      <div className="ps4-tr-progress">
+                        <div className="ps4-tr-pct-row">
+                          {isCompleted && (
+                            <TrophyTierIcon tier="platinum" size={18} />
+                          )}
+                          <span>{total > 0 ? `${pct}%` : '0%'}</span>
+                        </div>
+                        <div className="ps4-tr-bar">
+                          <div style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+
+                      <div className="ps4-tr-tiers">
+                        <span className="ps4-tr-tier" title="Platina">
+                          <TrophyTierIcon tier="platinum" size={18} />
+                          <strong>{tiers.platinum}</strong>
+                        </span>
+                        <span className="ps4-tr-tier" title="Ouro">
+                          <TrophyTierIcon tier="gold" size={18} />
+                          <strong>{tiers.gold}</strong>
+                        </span>
+                        <span className="ps4-tr-tier" title="Prata">
+                          <TrophyTierIcon tier="silver" size={18} />
+                          <strong>{tiers.silver}</strong>
+                        </span>
+                        <span className="ps4-tr-tier" title="Bronze">
+                          <TrophyTierIcon tier="bronze" size={18} />
+                          <strong>{tiers.bronze}</strong>
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="ps4-list-rail" aria-hidden="true">
+                <div
+                  className="ps4-list-rail-thumb"
+                  style={{ height: `${thumbHeightPct}%`, top: `${thumbTopPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </section>
     );
   }

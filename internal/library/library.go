@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -39,6 +40,7 @@ type Game struct {
 	LastPlayedAt         string        `json:"lastPlayedAt"`
 	CreatedAt            string        `json:"createdAt"`
 	SteamAppID           int           `json:"steamAppId,omitempty"`
+	Source               string        `json:"source,omitempty"`
 	Synopsis             string        `json:"synopsis,omitempty"`
 	Developer            string        `json:"developer,omitempty"`
 	ReleaseDate          string        `json:"releaseDate,omitempty"`
@@ -341,6 +343,224 @@ func (s *Store) UpdateUnlockedAchievements(id string, unlocked int, unlockedIDs 
 		}
 	}
 	return Game{}, errors.New("jogo não encontrado")
+}
+
+// SteamUpsertInput carries data synced from a connected Steam account.
+type SteamUpsertInput struct {
+	SteamAppID           int
+	Title                string
+	PlayTimeSeconds      int64
+	LastPlayedAt         string
+	CoverURL             string
+	HeroURL              string
+	AchievementsTotal    int
+	AchievementsUnlocked int
+	Achievements         []Achievement
+	CreateIfMissing      bool
+}
+
+func mergeAchievements(existing []Achievement, incoming []Achievement) ([]Achievement, int) {
+	if len(incoming) == 0 {
+		unlocked := 0
+		for _, a := range existing {
+			if a.Unlocked {
+				unlocked++
+			}
+		}
+		return existing, unlocked
+	}
+	prevUnlocked := make(map[string]bool, len(existing))
+	for _, a := range existing {
+		if !a.Unlocked {
+			continue
+		}
+		if k := strings.ToLower(strings.TrimSpace(a.APIName)); k != "" {
+			prevUnlocked[k] = true
+		} else if k := "name:" + strings.ToLower(strings.TrimSpace(a.Name)); a.Name != "" {
+			prevUnlocked[k] = true
+		}
+	}
+	merged := make([]Achievement, 0, len(incoming))
+	unlocked := 0
+	for _, a := range incoming {
+		key := strings.ToLower(strings.TrimSpace(a.APIName))
+		if key == "" && a.Name != "" {
+			key = "name:" + strings.ToLower(strings.TrimSpace(a.Name))
+		}
+		if prevUnlocked[key] {
+			a.Unlocked = true
+		}
+		if a.Unlocked {
+			unlocked++
+		}
+		merged = append(merged, a)
+	}
+	return merged, unlocked
+}
+
+func normalizeMatchTitle(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// UpsertSteamGame updates an existing library entry matching SteamAppID or title,
+// or creates a new Steam entry when CreateIfMissing is true.
+// Returns (game, created, error).
+func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
+	if in.SteamAppID <= 0 {
+		return Game{}, false, errors.New("AppID Steam inválido")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	matchIdx := -1
+	normInTitle := normalizeMatchTitle(in.Title)
+	for i := range s.games {
+		if s.games[i].SteamAppID == in.SteamAppID {
+			matchIdx = i
+			break
+		}
+	}
+	if matchIdx < 0 && normInTitle != "" {
+		for i := range s.games {
+			if normalizeMatchTitle(s.games[i].Title) == normInTitle {
+				matchIdx = i
+				break
+			}
+		}
+	}
+
+	if matchIdx >= 0 {
+		g := &s.games[matchIdx]
+		g.SteamAppID = in.SteamAppID
+		if strings.TrimSpace(g.ExecutablePath) == "" {
+			g.ExecutablePath = fmt.Sprintf("steam://rungameid/%d", in.SteamAppID)
+			if g.Source == "" {
+				g.Source = "steam"
+			}
+		}
+		if in.PlayTimeSeconds > g.PlayTimeSeconds {
+			g.PlayTimeSeconds = in.PlayTimeSeconds
+		}
+		if in.LastPlayedAt != "" && in.LastPlayedAt > g.LastPlayedAt {
+			g.LastPlayedAt = in.LastPlayedAt
+		}
+		if strings.TrimSpace(g.CoverURL) == "" && strings.TrimSpace(in.CoverURL) != "" {
+			g.CoverURL = strings.TrimSpace(in.CoverURL)
+		}
+		if strings.TrimSpace(g.HeroURL) == "" && strings.TrimSpace(in.HeroURL) != "" {
+			g.HeroURL = strings.TrimSpace(in.HeroURL)
+		}
+		if len(in.Achievements) > 0 {
+			merged, unlocked := mergeAchievements(g.Achievements, in.Achievements)
+			g.Achievements = merged
+			g.AchievementsTotal = len(merged)
+			if in.AchievementsTotal > g.AchievementsTotal {
+				g.AchievementsTotal = in.AchievementsTotal
+			}
+			if in.AchievementsUnlocked > unlocked {
+				unlocked = in.AchievementsUnlocked
+			}
+			g.AchievementsUnlocked = unlocked
+		} else if in.AchievementsTotal > 0 {
+			if in.AchievementsTotal > g.AchievementsTotal {
+				g.AchievementsTotal = in.AchievementsTotal
+			}
+			if in.AchievementsUnlocked > g.AchievementsUnlocked {
+				g.AchievementsUnlocked = in.AchievementsUnlocked
+			}
+		}
+		if err := s.saveLocked(); err != nil {
+			return Game{}, false, err
+		}
+		return *g, false, nil
+	}
+
+	if !in.CreateIfMissing {
+		return Game{}, false, nil
+	}
+
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		title = fmt.Sprintf("Steam App %d", in.SteamAppID)
+	}
+	g := Game{
+		ID:                   newID(),
+		Title:                title,
+		ExecutablePath:       fmt.Sprintf("steam://rungameid/%d", in.SteamAppID),
+		Source:               "steam",
+		SteamAppID:           in.SteamAppID,
+		PlayTimeSeconds:      in.PlayTimeSeconds,
+		LastPlayedAt:         in.LastPlayedAt,
+		CreatedAt:            time.Now().UTC().Format(time.RFC3339),
+		CoverURL:             strings.TrimSpace(in.CoverURL),
+		HeroURL:              strings.TrimSpace(in.HeroURL),
+		AchievementsTotal:    in.AchievementsTotal,
+		AchievementsUnlocked: in.AchievementsUnlocked,
+		Achievements:         in.Achievements,
+	}
+	if len(g.Achievements) > g.AchievementsTotal {
+		g.AchievementsTotal = len(g.Achievements)
+	}
+	s.games = append(s.games, g)
+	if err := s.saveLocked(); err != nil {
+		return Game{}, false, err
+	}
+	return g, true, nil
+}
+
+// UpsertStoreGame inserts a game detected from a storefront launcher or links an existing match.
+// Returns (game, created, error).
+func (s *Store) UpsertStoreGame(source, title, execPath, workDir string) (Game, bool, error) {
+	title = strings.TrimSpace(title)
+	execPath = strings.TrimSpace(execPath)
+	if execPath == "" {
+		return Game{}, false, errors.New("caminho/URI de execução vazio")
+	}
+	if title == "" {
+		title = filepath.Base(execPath)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	normTitle := normalizeMatchTitle(title)
+	lowerExec := strings.ToLower(execPath)
+	for i := range s.games {
+		if strings.ToLower(strings.TrimSpace(s.games[i].ExecutablePath)) == lowerExec ||
+			(normTitle != "" && normalizeMatchTitle(s.games[i].Title) == normTitle) {
+			if s.games[i].Source == "" {
+				s.games[i].Source = source
+			}
+			if strings.TrimSpace(s.games[i].WorkingDir) == "" && strings.TrimSpace(workDir) != "" {
+				s.games[i].WorkingDir = strings.TrimSpace(workDir)
+			}
+			if err := s.saveLocked(); err != nil {
+				return Game{}, false, err
+			}
+			return s.games[i], false, nil
+		}
+	}
+
+	g := Game{
+		ID:             newID(),
+		Title:          title,
+		ExecutablePath: execPath,
+		WorkingDir:     strings.TrimSpace(workDir),
+		Source:         source,
+		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
+	}
+	s.games = append(s.games, g)
+	if err := s.saveLocked(); err != nil {
+		return Game{}, false, err
+	}
+	return g, true, nil
 }
 
 // Delete removes a game from the library.

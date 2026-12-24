@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"pixelnite/internal/captures"
 	"pixelnite/internal/inputbridge"
@@ -17,19 +20,26 @@ import (
 	"pixelnite/internal/metadata"
 	"pixelnite/internal/scanner"
 	"pixelnite/internal/settings"
+	"pixelnite/internal/steam"
+	"pixelnite/internal/stores"
+	"pixelnite/internal/updater"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App struct exposes backend methods to the React frontend via Wails bindings.
 type App struct {
-	ctx        context.Context
-	store      *library.Store
-	settings   *settings.Store
-	captures   *captures.Store
-	bridge     *inputbridge.Manager
-	launcher   *launcher.Manager
-	stopHotkey func()
+	ctx             context.Context
+	store           *library.Store
+	settings        *settings.Store
+	captures        *captures.Store
+	bridge          *inputbridge.Manager
+	launcher        *launcher.Manager
+	stopHotkey       func()
+	steamAuthMu      sync.Mutex
+	steamAuthCancel  context.CancelFunc
+	windowMu         sync.Mutex
+	lastExternalHwnd uintptr
 }
 
 // NewApp creates a new App instance.
@@ -59,10 +69,28 @@ func NewApp() *App {
 				runtime.EventsEmit(app.ctx, "controller:telemetry", controllers)
 			}
 		},
-		func(source string) {
-			if app.ctx != nil {
-				runtime.EventsEmit(app.ctx, "controller:home", source)
+		func(evt inputbridge.HomeEvent) {
+			if app.ctx == nil {
+				return
 			}
+			selfFocused := launcher.IsSelfForeground()
+			if !selfFocused {
+				if fg := launcher.GetForegroundWindowHandle(); fg != 0 {
+					app.windowMu.Lock()
+					app.lastExternalHwnd = fg
+					app.windowMu.Unlock()
+				}
+				runtime.WindowUnminimise(app.ctx)
+				runtime.WindowShow(app.ctx)
+				launcher.BringSelfToForeground()
+			}
+			hasReturn := app.HasReturnableGame()
+			runtime.EventsEmit(app.ctx, "controller:home", map[string]any{
+				"kind":              evt.Kind,
+				"source":            evt.Source,
+				"wasInGame":         !selfFocused,
+				"hasReturnableGame": hasReturn,
+			})
 		},
 		func(navEvt inputbridge.NavEvent) {
 			if app.ctx != nil {
@@ -115,6 +143,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.CancelSteamLogin()
 	if a.stopHotkey != nil {
 		a.stopHotkey()
 		a.stopHotkey = nil
@@ -152,6 +181,37 @@ func (a *App) GetRunningGameIDs() []string {
 	return a.launcher.RunningIDs()
 }
 
+// HasReturnableGame reports whether there is a running game or remembered foreground game window.
+func (a *App) HasReturnableGame() bool {
+	if a.launcher != nil && a.launcher.ActiveGamePID() > 0 {
+		return true
+	}
+	a.windowMu.Lock()
+	hwnd := a.lastExternalHwnd
+	a.windowMu.Unlock()
+	return hwnd != 0 && launcher.IsValidVisibleWindow(hwnd)
+}
+
+// FocusActiveGame restores and focuses the currently running game window (or the last external window).
+func (a *App) FocusActiveGame() bool {
+	if a.launcher != nil {
+		if pid := a.launcher.ActiveGamePID(); pid > 0 {
+			if hwnd := launcher.FindMainWindowByPID(pid); hwnd != 0 {
+				if launcher.BringWindowToForeground(hwnd) {
+					return true
+				}
+			}
+		}
+	}
+	a.windowMu.Lock()
+	hwnd := a.lastExternalHwnd
+	a.windowMu.Unlock()
+	if hwnd != 0 && launcher.IsValidVisibleWindow(hwnd) {
+		return launcher.BringWindowToForeground(hwnd)
+	}
+	return false
+}
+
 func (a *App) GetRunningSessions() map[string]int64 {
 	return a.launcher.RunningSessions()
 }
@@ -165,17 +225,56 @@ func (a *App) AutoFetchMetadata(gameID string) (library.Game, error) {
 	if err != nil {
 		return library.Game{}, err
 	}
+	var updated library.Game
 	if g.SteamAppID > 0 {
-		meta, err := metadata.FetchSteamDetailsPTBR(g.SteamAppID)
-		if err == nil {
-			return a.store.ApplyMetadata(gameID, meta)
+		meta, mErr := metadata.FetchSteamDetailsPTBR(g.SteamAppID)
+		if mErr == nil {
+			updated, err = a.store.ApplyMetadata(gameID, meta)
+		} else {
+			meta, mErr := metadata.AutoFetchPTBR(g.Title)
+			if mErr != nil {
+				return library.Game{}, mErr
+			}
+			updated, err = a.store.ApplyMetadata(gameID, meta)
 		}
+	} else {
+		meta, mErr := metadata.AutoFetchPTBR(g.Title)
+		if mErr != nil {
+			return library.Game{}, mErr
+		}
+		updated, err = a.store.ApplyMetadata(gameID, meta)
 	}
-	meta, err := metadata.AutoFetchPTBR(g.Title)
 	if err != nil {
 		return library.Game{}, err
 	}
-	return a.store.ApplyMetadata(gameID, meta)
+
+	steamCfg := a.settings.Get().Steam
+	if steamCfg.SteamID != "" && updated.SteamAppID > 0 {
+		if achs, unlocked, aErr := steam.FetchPlayerAchievements(steamCfg.SteamID, updated.SteamAppID, steamCfg.APIKey); aErr == nil && len(achs) > 0 {
+			libAchs := make([]library.Achievement, 0, len(achs))
+			for _, ach := range achs {
+				libAchs = append(libAchs, library.Achievement{
+					APIName:     ach.APIName,
+					Name:        ach.Name,
+					Description: ach.Description,
+					IconURL:     ach.IconURL,
+					Hidden:      ach.Hidden,
+					Unlocked:    ach.Unlocked,
+				})
+			}
+			if merged, _, uErr := a.store.UpsertSteamGame(library.SteamUpsertInput{
+				SteamAppID:           updated.SteamAppID,
+				Title:                updated.Title,
+				AchievementsTotal:    len(libAchs),
+				AchievementsUnlocked: unlocked,
+				Achievements:         libAchs,
+				CreateIfMissing:      false,
+			}); uErr == nil {
+				updated = merged
+			}
+		}
+	}
+	return updated, nil
 }
 
 func (a *App) ApplyMetadataByAppID(gameID string, appID int) (library.Game, error) {
@@ -451,4 +550,429 @@ func (a *App) serveCapture(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	http.ServeFile(w, r, fullPath)
+}
+
+// DetectLocalSteamAccounts returns remembered Steam accounts found in loginusers.vdf.
+func (a *App) DetectLocalSteamAccounts() []steam.LocalAccount {
+	steamPath := steam.FindSteamPath()
+	return steam.DetectLocalAccounts(steamPath)
+}
+
+// CancelSteamLogin cancels any in-progress Steam OpenID browser login.
+func (a *App) CancelSteamLogin() {
+	a.steamAuthMu.Lock()
+	cancel := a.steamAuthCancel
+	a.steamAuthCancel = nil
+	a.steamAuthMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// StartSteamLogin opens the user's browser for Steam OpenID 2.0 authentication.
+func (a *App) StartSteamLogin() (steam.Profile, error) {
+	a.CancelSteamLogin()
+	ctx, cancel := context.WithCancel(context.Background())
+	a.steamAuthMu.Lock()
+	a.steamAuthCancel = cancel
+	a.steamAuthMu.Unlock()
+
+	defer func() {
+		cancel()
+		a.steamAuthMu.Lock()
+		a.steamAuthCancel = nil
+		a.steamAuthMu.Unlock()
+	}()
+
+	profile, err := steam.StartOpenIDLogin(ctx, func(url string) {
+		if a.ctx != nil {
+			runtime.BrowserOpenURL(a.ctx, url)
+		}
+	})
+	if err != nil {
+		return steam.Profile{}, err
+	}
+
+	cfg := a.settings.Get()
+	cfg.Steam.SteamID = profile.SteamID
+	cfg.Steam.PersonaName = profile.PersonaName
+	cfg.Steam.AvatarURL = profile.AvatarURL
+	if _, sErr := a.settings.Update(cfg); sErr != nil {
+		return steam.Profile{}, sErr
+	}
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "steam:auth", profile)
+	}
+	return profile, nil
+}
+
+// ConnectSteamAccount connects a Steam account using a SteamID64, profile URL, or vanity name.
+func (a *App) ConnectSteamAccount(identifier string, apiKey string) (steam.Profile, error) {
+	key := strings.TrimSpace(apiKey)
+	if key == "" {
+		key = a.settings.Get().Steam.APIKey
+	}
+	steamID, err := steam.ResolveSteamID(identifier, key)
+	if err != nil {
+		return steam.Profile{}, err
+	}
+	profile, err := steam.FetchProfile(steamID, key)
+	if err != nil {
+		profile = steam.Profile{
+			SteamID:     steamID,
+			PersonaName: steamID,
+			ProfileURL:  fmt.Sprintf("https://steamcommunity.com/profiles/%s", steamID),
+		}
+	}
+
+	cfg := a.settings.Get()
+	cfg.Steam.SteamID = profile.SteamID
+	cfg.Steam.PersonaName = profile.PersonaName
+	cfg.Steam.AvatarURL = profile.AvatarURL
+	if strings.TrimSpace(apiKey) != "" {
+		cfg.Steam.APIKey = strings.TrimSpace(apiKey)
+	}
+	if _, sErr := a.settings.Update(cfg); sErr != nil {
+		return steam.Profile{}, sErr
+	}
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "steam:auth", profile)
+	}
+	return profile, nil
+}
+
+// DisconnectSteamAccount clears the connected Steam account from settings.
+func (a *App) DisconnectSteamAccount() (settings.Settings, error) {
+	cfg := a.settings.Get()
+	cfg.Steam = settings.SteamSettings{}
+	return a.settings.Update(cfg)
+}
+
+func (a *App) emitSteamProgress(p steam.SyncProgress) {
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "steam:sync-progress", p)
+	}
+}
+
+// SyncSteamLibrary imports games, playtime hours, and achievements from the connected Steam account.
+func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error) {
+	cfg := a.settings.Get()
+	steamID := strings.TrimSpace(cfg.Steam.SteamID)
+	if steamID == "" {
+		return steam.SyncSummary{}, errors.New("nenhuma conta Steam conectada")
+	}
+
+	apiKey := strings.TrimSpace(opts.APIKey)
+	if apiKey == "" {
+		apiKey = strings.TrimSpace(cfg.Steam.APIKey)
+	} else if apiKey != cfg.Steam.APIKey {
+		cfg.Steam.APIKey = apiKey
+		_, _ = a.settings.Update(cfg)
+	}
+
+	mode := strings.TrimSpace(opts.Mode)
+	if mode == "" {
+		mode = "installed"
+	}
+
+	a.emitSteamProgress(steam.SyncProgress{
+		Stage:   "scan",
+		Current: 0,
+		Total:   0,
+		Message: "Detectando jogos Steam instalados no PC...",
+	})
+
+	steamPath := steam.FindSteamPath()
+	installedMap := steam.ScanInstalledApps(steamPath)
+
+	a.emitSteamProgress(steam.SyncProgress{
+		Stage:   "games",
+		Current: 0,
+		Total:   0,
+		Message: "Consultando biblioteca, horas jogadas e histórico na Steam...",
+	})
+
+	ownedGames, fetchErr := steam.FetchOwnedGames(steamID, apiKey)
+	if fetchErr != nil && len(installedMap) == 0 {
+		return steam.SyncSummary{}, fetchErr
+	}
+
+	// Merge installed apps with owned games so local installs are always known.
+	byAppID := make(map[int]steam.OwnedGame, len(ownedGames)+len(installedMap))
+	for _, g := range ownedGames {
+		_, inst := installedMap[g.AppID]
+		g.Installed = inst
+		if instApp, ok := installedMap[g.AppID]; ok && instApp.LastPlayedUnix > g.LastPlayedUnix {
+			g.LastPlayedUnix = instApp.LastPlayedUnix
+		}
+		byAppID[g.AppID] = g
+	}
+	for appID, instApp := range installedMap {
+		if _, exists := byAppID[appID]; !exists {
+			byAppID[appID] = steam.OwnedGame{
+				AppID:          appID,
+				Name:           instApp.Name,
+				LastPlayedUnix: instApp.LastPlayedUnix,
+				Installed:      true,
+			}
+		}
+	}
+
+	existingGames := a.store.List()
+	existingAppIDs := make(map[int]bool, len(existingGames))
+	for _, eg := range existingGames {
+		if eg.SteamAppID > 0 {
+			existingAppIDs[eg.SteamAppID] = true
+		}
+	}
+
+	candidates := make([]steam.OwnedGame, 0, len(byAppID))
+	for _, g := range byAppID {
+		switch mode {
+		case "all":
+			candidates = append(candidates, g)
+		case "update-only":
+			if existingAppIDs[g.AppID] {
+				candidates = append(candidates, g)
+			}
+		default: // "installed"
+			if g.Installed || existingAppIDs[g.AppID] {
+				candidates = append(candidates, g)
+			}
+		}
+	}
+
+	summary := steam.SyncSummary{
+		TotalSteamGames: len(byAppID),
+		InstalledCount:  len(installedMap),
+	}
+
+	// Upsert games & playtime.
+	achTargets := make([]steam.OwnedGame, 0)
+	for idx, g := range candidates {
+		a.emitSteamProgress(steam.SyncProgress{
+			Stage:   "upsert",
+			Current: idx + 1,
+			Total:   len(candidates),
+			Message: fmt.Sprintf("Sincronizando %s...", g.Name),
+		})
+
+		lastPlayedISO := ""
+		if g.LastPlayedUnix > 0 {
+			lastPlayedISO = time.Unix(g.LastPlayedUnix, 0).UTC().Format(time.RFC3339)
+		}
+
+		coverURL, heroURL := "", ""
+		if !existingAppIDs[g.AppID] || mode == "installed" || mode == "all" {
+			coverURL, heroURL = steam.FastArtworkURLs(g.AppID)
+		}
+
+		_, created, uErr := a.store.UpsertSteamGame(library.SteamUpsertInput{
+			SteamAppID:      g.AppID,
+			Title:           g.Name,
+			PlayTimeSeconds: int64(g.PlaytimeMinutes) * 60,
+			LastPlayedAt:    lastPlayedISO,
+			CoverURL:        coverURL,
+			HeroURL:         heroURL,
+			CreateIfMissing: mode != "update-only",
+		})
+		if uErr != nil {
+			continue
+		}
+		if created {
+			summary.Added++
+		} else {
+			summary.Updated++
+		}
+
+		if opts.SyncAchievements && (g.PlaytimeMinutes > 0 || g.Installed || existingAppIDs[g.AppID]) {
+			achTargets = append(achTargets, g)
+		}
+	}
+
+	// Fetch achievements concurrently (up to 6 workers).
+	if opts.SyncAchievements && len(achTargets) > 0 {
+		type achResult struct {
+			game     steam.OwnedGame
+			achs     []library.Achievement
+			unlocked int
+		}
+		jobs := make(chan steam.OwnedGame, len(achTargets))
+		results := make(chan achResult, len(achTargets))
+		workers := 6
+		if len(achTargets) < workers {
+			workers = len(achTargets)
+		}
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for g := range jobs {
+					rawAchs, unlocked, err := steam.FetchPlayerAchievements(steamID, g.AppID, apiKey)
+					if err != nil || len(rawAchs) == 0 {
+						results <- achResult{game: g}
+						continue
+					}
+					libAchs := make([]library.Achievement, 0, len(rawAchs))
+					for _, aItem := range rawAchs {
+						libAchs = append(libAchs, library.Achievement{
+							APIName:     aItem.APIName,
+							Name:        aItem.Name,
+							Description: aItem.Description,
+							IconURL:     aItem.IconURL,
+							Hidden:      aItem.Hidden,
+							Unlocked:    aItem.Unlocked,
+						})
+					}
+					results <- achResult{game: g, achs: libAchs, unlocked: unlocked}
+				}
+			}()
+		}
+		for _, g := range achTargets {
+			jobs <- g
+		}
+		close(jobs)
+		go func() {
+			wg.Wait()
+			close(results)
+		}()
+
+		done := 0
+		for res := range results {
+			done++
+			a.emitSteamProgress(steam.SyncProgress{
+				Stage:   "achievements",
+				Current: done,
+				Total:   len(achTargets),
+				Message: fmt.Sprintf("Conquistas: %s (%d/%d)", res.game.Name, done, len(achTargets)),
+			})
+			if len(res.achs) > 0 {
+				if _, _, uErr := a.store.UpsertSteamGame(library.SteamUpsertInput{
+					SteamAppID:           res.game.AppID,
+					Title:                res.game.Name,
+					AchievementsTotal:    len(res.achs),
+					AchievementsUnlocked: res.unlocked,
+					Achievements:         res.achs,
+					CreateIfMissing:      false,
+				}); uErr == nil {
+					summary.AchievementsSynced++
+				}
+			}
+		}
+	}
+
+	cfg = a.settings.Get()
+	cfg.Steam.LastSyncAt = time.Now().UTC().Format(time.RFC3339)
+	_, _ = a.settings.Update(cfg)
+
+	if fetchErr != nil {
+		summary.Message = fmt.Sprintf(
+			"Sincronização parcial (Steam privada para horas/lista completa): %d adicionado(s), %d atualizado(s), %d com conquistas.",
+			summary.Added, summary.Updated, summary.AchievementsSynced,
+		)
+	} else {
+		summary.Message = fmt.Sprintf(
+			"Sincronização concluída: %d adicionado(s), %d atualizado(s), %d jogo(s) com conquistas.",
+			summary.Added, summary.Updated, summary.AchievementsSynced,
+		)
+	}
+
+	a.emitSteamProgress(steam.SyncProgress{
+		Stage:   "done",
+		Current: 1,
+		Total:   1,
+		Message: summary.Message,
+	})
+	return summary, nil
+}
+
+func (a *App) buildExistingLibrarySets() (map[string]bool, map[string]bool) {
+	games := a.store.List()
+	titles := make(map[string]bool, len(games))
+	execs := make(map[string]bool, len(games))
+	for _, g := range games {
+		if norm := stores.NormalizeTitle(g.Title); norm != "" {
+			titles[norm] = true
+		}
+		if e := strings.ToLower(strings.TrimSpace(g.ExecutablePath)); e != "" {
+			execs[e] = true
+		}
+	}
+	return titles, execs
+}
+
+// GetStoresOverview returns status and detected game counts for Epic, GOG, Xbox, Ubisoft and EA.
+func (a *App) GetStoresOverview() []stores.StoreInfo {
+	titles, execs := a.buildExistingLibrarySets()
+	return stores.ListStores(titles, execs)
+}
+
+// ScanStoreGames scans a single storefront launcher for installed games.
+func (a *App) ScanStoreGames(storeID string) ([]stores.StoreGame, error) {
+	titles, execs := a.buildExistingLibrarySets()
+	return stores.ScanStore(storeID, titles, execs)
+}
+
+// ImportStoreGames imports selected games from a storefront and optionally fetches PT-BR metadata.
+func (a *App) ImportStoreGames(storeID string, games []stores.StoreGame, fetchMetadata bool) (stores.ImportResult, error) {
+	res := stores.ImportResult{Store: storeID}
+	for _, sg := range games {
+		execTarget := strings.TrimSpace(sg.LaunchURI)
+		if sg.Store == "gog" || sg.Store == "ea" {
+			if strings.TrimSpace(sg.ExecutablePath) != "" {
+				execTarget = strings.TrimSpace(sg.ExecutablePath)
+			}
+		}
+		if execTarget == "" {
+			execTarget = strings.TrimSpace(sg.ExecutablePath)
+		}
+		if execTarget == "" {
+			continue
+		}
+
+		game, created, err := a.store.UpsertStoreGame(sg.Store, sg.Title, execTarget, sg.WorkingDir)
+		if err != nil {
+			continue
+		}
+		if created {
+			res.Added++
+		} else {
+			res.Updated++
+		}
+
+		if fetchMetadata && (created || game.CoverURL == "") {
+			if _, mErr := a.AutoFetchMetadata(game.ID); mErr == nil {
+				res.MetadataFetched++
+			}
+		}
+	}
+
+	res.Message = fmt.Sprintf(
+		"Importação concluída: %d adicionado(s), %d atualizado(s).",
+		res.Added, res.Updated,
+	)
+	return res, nil
+}
+
+// GetAppVersion returns the current build version of Pixelnite.
+func (a *App) GetAppVersion() string {
+	return AppVersion
+}
+
+// CheckForUpdates queries GitHub Releases for a newer version.
+func (a *App) CheckForUpdates() (updater.UpdateInfo, error) {
+	return updater.CheckLatest(AppVersion)
+}
+
+// OpenUpdateURL opens a GitHub release page in the default browser.
+func (a *App) OpenUpdateURL(target string) {
+	if a.ctx != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(target)), "https://") {
+		runtime.BrowserOpenURL(a.ctx, target)
+	}
+}
+
+// DownloadUpdate downloads the Windows release asset and highlights it in Explorer.
+func (a *App) DownloadUpdate(downloadURL string) (string, error) {
+	return updater.DownloadReleaseAsset(downloadURL)
 }

@@ -21,6 +21,15 @@ type ControllerSettings struct {
 	SwapFaceButtons    bool   `json:"swapFaceButtons"`
 }
 
+// SteamSettings stores the connected Steam account and sync metadata.
+type SteamSettings struct {
+	SteamID     string `json:"steamId"`
+	PersonaName string `json:"personaName"`
+	AvatarURL   string `json:"avatarUrl"`
+	APIKey      string `json:"apiKey"`
+	LastSyncAt  string `json:"lastSyncAt"`
+}
+
 // Settings stores persistent Pixelnite preferences.
 type Settings struct {
 	IntroVideoPath        string             `json:"introVideoPath"`
@@ -30,6 +39,7 @@ type Settings struct {
 	Theme                 string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
+	Steam                 SteamSettings      `json:"steam"`
 }
 
 // IntroVideoForTheme returns the configured intro video path for the given theme.
@@ -160,6 +170,11 @@ func (s *Store) normalizeLocked() {
 	}
 	s.data.ScanFolders = cleaned
 	s.normalizeControllerLocked()
+	s.data.Steam.SteamID = strings.TrimSpace(s.data.Steam.SteamID)
+	s.data.Steam.PersonaName = strings.TrimSpace(s.data.Steam.PersonaName)
+	s.data.Steam.AvatarURL = strings.TrimSpace(s.data.Steam.AvatarURL)
+	s.data.Steam.APIKey = strings.TrimSpace(s.data.Steam.APIKey)
+	s.data.Steam.LastSyncAt = strings.TrimSpace(s.data.Steam.LastSyncAt)
 }
 
 func (s *Store) normalizeControllerLocked() {

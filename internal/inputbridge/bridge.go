@@ -27,6 +27,12 @@ type ControllerTelemetry struct {
 	IsWired        bool   `json:"isWired"`
 }
 
+// HomeEvent carries a Home/PS/Guide button event ("tap" | "hold") and its source ("ds4" | "xinput").
+type HomeEvent struct {
+	Kind   string `json:"kind"`
+	Source string `json:"source"`
+}
+
 // NavEvent carries a UI navigation action and the input source ("ds4" | "xinput").
 type NavEvent struct {
 	Action string `json:"action"`
@@ -84,12 +90,12 @@ type Manager struct {
 	hasControllerConfig bool
 	onStatusFunc        func(Status)
 	onTelemetryFunc     func([]ControllerTelemetry)
-	onHomeFunc          func(string)
+	onHomeFunc          func(HomeEvent)
 	onNavFunc           func(NavEvent)
 }
 
 // NewManager creates a bridge manager and probes the local system.
-func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(string), onNav func(NavEvent)) *Manager {
+func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), onHome func(HomeEvent), onNav func(NavEvent)) *Manager {
 	m := &Manager{
 		controllers:     []ControllerTelemetry{},
 		onStatusFunc:    onStatus,
@@ -336,12 +342,16 @@ func (m *Manager) readSidecarOutput(stdout io.ReadCloser) {
 			continue
 		}
 
-		if evt.Type == "home_pressed" {
+		if evt.Type == "home_tap" || evt.Type == "home_pressed" || evt.Type == "home_hold" {
+			kind := "tap"
+			if evt.Type == "home_hold" {
+				kind = "hold"
+			}
 			m.mu.Lock()
 			cb := m.onHomeFunc
 			m.mu.Unlock()
 			if cb != nil {
-				cb(evt.Source)
+				cb(HomeEvent{Kind: kind, Source: evt.Source})
 			}
 			continue
 		}

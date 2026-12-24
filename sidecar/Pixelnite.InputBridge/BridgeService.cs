@@ -31,6 +31,8 @@ public sealed class BridgeService : IDisposable
     private readonly XInputMonitor _xinput = new();
     private readonly NavTracker _ds4Nav = new();
     private readonly NavTracker _xinputNav = new();
+    private readonly HomeButtonTracker _ds4Home = new();
+    private readonly HomeButtonTracker _xinputHome = new();
     private readonly object _gate = new();
     private readonly object _ds4StateGate = new();
 
@@ -223,6 +225,11 @@ public sealed class BridgeService : IDisposable
                 if (!_emulationActive)
                 {
                     var nav = _xinput.PollNavState();
+                    _xinputHome.Update(nav.Home, type => _emit(new
+                    {
+                        type,
+                        source = "xinput"
+                    }));
                     _xinputNav.Update(
                         nav.Direction,
                         nav.Confirm,
@@ -240,13 +247,13 @@ public sealed class BridgeService : IDisposable
                         })
                     );
                 }
-                else if (_xinput.PollGuideButtonPressed())
+                else
                 {
-                    _emit(new
+                    _xinputHome.Update(_xinput.IsGuideButtonDown(), type => _emit(new
                     {
-                        type = "home_pressed",
+                        type,
                         source = "xinput"
-                    });
+                    }));
                 }
 
                 long now = Environment.TickCount64;
@@ -388,6 +395,7 @@ public sealed class BridgeService : IDisposable
             {
                 UpdateDs4Telemetry(null);
                 _prevDs4PsPressed = false;
+                _ds4Home.Reset();
                 _ds4Nav.Reset();
                 try
                 {
@@ -480,6 +488,7 @@ public sealed class BridgeService : IDisposable
                 // Device disconnected or busy; wait and retry
                 UpdateDs4Telemetry(null);
                 _prevDs4PsPressed = false;
+                _ds4Home.Reset();
                 _ds4Nav.Reset();
                 try
                 {
@@ -634,14 +643,11 @@ public sealed class BridgeService : IDisposable
 
     private void HandleDs4StateTelemetryAndHome(string name, Ds4State state)
     {
-        if (state.Ps && !_prevDs4PsPressed)
+        _ds4Home.Update(state.Ps, type => _emit(new
         {
-            _emit(new
-            {
-                type = "home_pressed",
-                source = "ds4"
-            });
-        }
+            type,
+            source = "ds4"
+        }));
         _prevDs4PsPressed = state.Ps;
 
         string label = state.BatteryPercent >= 0
@@ -660,6 +666,11 @@ public sealed class BridgeService : IDisposable
 
     private void HandleDs4StateTelemetryOnly(string name, Ds4State state)
     {
+        _ds4Home.Update(state.Ps, type => _emit(new
+        {
+            type,
+            source = "ds4"
+        }));
         _prevDs4PsPressed = state.Ps;
 
         string label = state.BatteryPercent >= 0

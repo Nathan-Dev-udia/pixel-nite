@@ -46,7 +46,6 @@ public sealed class NavTracker
         if (back && !_prevBack) onAction("back");
         if (edit && !_prevEdit) onAction("edit");
         if (metadata && !_prevMetadata) onAction("metadata");
-        if (home && !_prevHome) onAction("home");
         if (prevTab && !_prevLeftShoulder) onAction("prev_tab");
         if (nextTab && !_prevRightShoulder) onAction("next_tab");
 
