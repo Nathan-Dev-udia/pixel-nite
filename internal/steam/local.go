@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"pixelnite/internal/winproc"
 )
 
 var (
@@ -19,7 +21,9 @@ var (
 
 // FindSteamPath locates the local Steam installation directory on Windows.
 func FindSteamPath() string {
-	out, err := exec.Command("reg", "query", `HKCU\Software\Valve\Steam`, "/v", "SteamPath").Output()
+	regCmd := exec.Command("reg", "query", `HKCU\Software\Valve\Steam`, "/v", "SteamPath")
+	winproc.HideWindow(regCmd)
+	out, err := regCmd.Output()
 	if err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			if m := regPathLineRe.FindStringSubmatch(strings.TrimSpace(line)); len(m) >= 2 {

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"pixelnite/internal/winproc"
 )
 
 const vigemInstallerName = "ViGEmBus_1.22.0_x64_x86_arm64.exe"
@@ -275,6 +277,7 @@ func (m *Manager) ensureSidecarLocked() error {
 		return nil
 	}
 	cmd := exec.Command(m.status.SidecarPath)
+	winproc.HideWindow(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -421,7 +424,9 @@ func (m *Manager) InstallViGEmBus() error {
 	}
 
 	psCmd := fmt.Sprintf("Start-Process -FilePath '%s' -Verb RunAs -Wait", strings.ReplaceAll(installerPath, "'", "''"))
-	if err := exec.Command("powershell", "-NoProfile", "-Command", psCmd).Run(); err != nil {
+	psProc := exec.Command("powershell", "-NoProfile", "-Command", psCmd)
+	winproc.HideWindow(psProc)
+	if err := psProc.Run(); err != nil {
 		return fmt.Errorf("falha ao executar instalador do ViGEmBus: %w", err)
 	}
 
@@ -476,7 +481,9 @@ func downloadFile(url, dest string) error {
 }
 
 func isWindowsServicePresent(serviceName string) bool {
-	return exec.Command("sc.exe", "query", serviceName).Run() == nil
+	cmd := exec.Command("sc.exe", "query", serviceName)
+	winproc.HideWindow(cmd)
+	return cmd.Run() == nil
 }
 
 func findSidecarPath() string {

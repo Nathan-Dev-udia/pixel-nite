@@ -4,17 +4,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"pixelnite/internal/winproc"
 )
 
 // ScanUbisoftGames discovers installed Ubisoft Connect games via Windows Registry.
 func ScanUbisoftGames() ([]StoreGame, bool) {
-	installsRaw, err := exec.Command("reg", "query", `HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs`, "/s").Output()
+	installsCmd := exec.Command("reg", "query", `HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs`, "/s")
+	winproc.HideWindow(installsCmd)
+	installsRaw, err := installsCmd.Output()
 	if err != nil {
 		return []StoreGame{}, false
 	}
 
 	displayNames := make(map[string]string)
-	uninstallRaw, uErr := exec.Command("reg", "query", `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`, "/s").Output()
+	uninstallCmd := exec.Command("reg", "query", `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`, "/s")
+	winproc.HideWindow(uninstallCmd)
+	uninstallRaw, uErr := uninstallCmd.Output()
 	if uErr == nil {
 		displayNames = parseUplayUninstallNames(string(uninstallRaw))
 	}

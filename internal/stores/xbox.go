@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"pixelnite/internal/winproc"
 )
 
 type appxPkg struct {
@@ -63,12 +65,14 @@ func ScanXboxGames() ([]StoreGame, bool) {
 
 func loadAppxFamilyNames() map[string]string {
 	out := make(map[string]string)
-	raw, err := exec.Command(
+	cmd := exec.Command(
 		"powershell",
 		"-NoProfile",
 		"-Command",
 		"Get-AppxPackage | Select-Object Name,PackageFamilyName | ConvertTo-Json -Compress",
-	).Output()
+	)
+	winproc.HideWindow(cmd)
+	raw, err := cmd.Output()
 	if err != nil {
 		return out
 	}

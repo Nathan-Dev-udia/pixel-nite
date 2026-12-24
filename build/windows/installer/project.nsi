@@ -21,6 +21,8 @@ ManifestDPIAware true
 # Ícone do app no instalador e no desinstalador
 !define MUI_ICON "..\icon.ico"
 !define MUI_UNICON "..\icon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "sidebar.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "sidebar.bmp"
 
 # Exibe descrição abaixo da lista para não cortar os nomes dos componentes
 !define MUI_COMPONENTSPAGE_SMALLDESC
@@ -64,9 +66,9 @@ Section "Pixelnite (obrigatório)" SecCore
     !insertmacro wails.webview2runtime
 
     # Fecha instâncias abertas sem /T (não mata o próprio instalador)
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"'
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"'
     Pop $0
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "Pixelnite.InputBridge.exe"'
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "Pixelnite.InputBridge.exe"'
     Pop $0
     Sleep 400
 
@@ -103,9 +105,9 @@ LangString DESC_SecDesktop ${LANG_PORTUGUESEBR} "Cria um atalho opcional do Pixe
 Section "uninstall"
     !insertmacro wails.setShellContext
 
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"'
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}"'
     Pop $0
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM "Pixelnite.InputBridge.exe"'
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "Pixelnite.InputBridge.exe"'
     Pop $0
     Sleep 400
 

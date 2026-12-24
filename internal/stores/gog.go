@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"pixelnite/internal/winproc"
 )
 
 var regValRe = regexp.MustCompile(`^\s*([^\s]+)\s+REG_\w+\s+(.*)$`)
@@ -20,7 +22,9 @@ func ScanGOGGames() ([]StoreGame, bool) {
 	out := []StoreGame{}
 
 	for _, key := range keys {
-		raw, err := exec.Command("reg", "query", key, "/s").Output()
+		cmd := exec.Command("reg", "query", key, "/s")
+		winproc.HideWindow(cmd)
+		raw, err := cmd.Output()
 		if err != nil {
 			continue
 		}

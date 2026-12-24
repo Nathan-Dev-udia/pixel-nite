@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pixelnite/internal/winproc"
 )
 
 const (
@@ -204,7 +206,9 @@ func DownloadReleaseAsset(downloadURL string) (string, error) {
 	}
 
 	if isInstallerPath(dest) {
-		_ = exec.Command("cmd.exe", "/C", "start", "", dest).Start()
+		cmd := exec.Command("cmd.exe", "/C", "start", "", dest)
+		winproc.HideWindow(cmd)
+		_ = cmd.Start()
 	} else {
 		_ = exec.Command("explorer.exe", "/select,", dest).Start()
 	}

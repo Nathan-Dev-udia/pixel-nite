@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"pixelnite/internal/winproc"
 )
 
 // ScanEAGames discovers Electronic Arts / EA App installed games from Windows Uninstall registry keys.
@@ -18,7 +20,9 @@ func ScanEAGames() ([]StoreGame, bool) {
 	out := []StoreGame{}
 
 	for _, key := range keys {
-		raw, err := exec.Command("reg", "query", key, "/s").Output()
+		cmd := exec.Command("reg", "query", key, "/s")
+		winproc.HideWindow(cmd)
+		raw, err := cmd.Output()
 		if err != nil {
 			continue
 		}
