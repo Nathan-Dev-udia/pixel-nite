@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import appIcon from './assets/images/app-icon.png';
 import {
   AddGame,
   ApplyMetadataByAppID,
@@ -4427,7 +4428,9 @@ export default function App() {
         <>
           <header className="topbar">
             <div className="brand">
-              <div className="brand-logo">🎮</div>
+              <div className="brand-logo">
+                <img src={appIcon} alt="Pixelnite" className="brand-logo-img" />
+              </div>
               <div>
                 <h1>Pixelnite</h1>
                 <span className="subtitle">Biblioteca console em PT-BR</span>
