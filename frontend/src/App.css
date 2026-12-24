@@ -9843,3 +9843,798 @@ kbd,
   gap: 6px;
   flex-shrink: 0;
 }
+
+/* =========================================================================
+   Notification Bell, Front-Screen Update Banner & Theme-Aware Update Modal
+   ========================================================================= */
+
+.notif-bell-btn {
+  position: relative;
+}
+
+.notif-bell-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.ps5-top-icon.notif-bell-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.ps4-top-glyph-btn.notif-bell-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.notif-bell-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.notif-bell-btn.has-update svg {
+  color: #38bdf8;
+}
+
+.app-shell[data-theme='xbox'] .notif-bell-btn.has-update svg {
+  color: #4ade80;
+}
+
+.app-shell[data-theme='ps4'] .notif-bell-btn.has-update svg {
+  color: #ffffff;
+}
+
+.notif-bell-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(10, 14, 24, 0.9), 0 0 10px rgba(56, 189, 248, 0.9);
+  animation: notif-pulse 1.8s ease-in-out infinite;
+}
+
+.app-shell[data-theme='xbox'] .notif-bell-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(12, 18, 12, 0.9), 0 0 10px rgba(34, 197, 94, 0.9);
+}
+
+.app-shell[data-theme='ps5'] .notif-bell-dot {
+  background: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(10, 12, 18, 0.85), 0 0 10px rgba(96, 165, 250, 0.95);
+}
+
+.app-shell[data-theme='ps4'] .notif-bell-dot {
+  background: #facc15;
+  box-shadow: 0 0 0 2px rgba(0, 74, 173, 0.95), 0 0 10px rgba(250, 204, 21, 0.85);
+}
+
+.ps4-func-bell-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ps4-func-bell-wrap .notif-bell-dot {
+  top: -2px;
+  right: -4px;
+  width: 11px;
+  height: 11px;
+}
+
+@keyframes notif-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.78;
+  }
+}
+
+/* Front-screen update notification banner */
+.update-front-banner {
+  position: fixed;
+  top: 78px;
+  right: 28px;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 16px;
+  min-width: 300px;
+  max-width: min(440px, calc(100vw - 48px));
+  color: #f8fafc;
+  animation: update-banner-in 0.28s ease-out;
+}
+
+@keyframes update-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateX(0);
+  }
+}
+
+.update-banner-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.update-banner-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.update-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.update-banner-text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.update-banner-text span {
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.update-banner-cta {
+  border: none;
+  cursor: pointer;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.update-banner-cta:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.update-banner-close {
+  border: none;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.65);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.update-banner-close:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Banner Theme: Pixelnite */
+.update-banner--pixelnite {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 14px;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(139, 92, 246, 0.25);
+}
+
+.update-banner--pixelnite .update-banner-icon {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.28), rgba(139, 92, 246, 0.35));
+  color: #67e8f9;
+}
+
+.update-banner--pixelnite .update-banner-cta {
+  border-radius: 999px;
+  background: linear-gradient(135deg, #06b6d4, #6366f1);
+  color: #ffffff;
+}
+
+/* Banner Theme: PS5 */
+.update-banner--ps5 {
+  top: 86px;
+  background: rgba(20, 24, 34, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  backdrop-filter: blur(24px);
+  padding: 10px 14px 10px 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.update-banner--ps5 .update-banner-icon {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.update-banner--ps5 .update-banner-cta {
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #0b0f19;
+}
+
+/* Banner Theme: PS4 */
+.update-banner--ps4 {
+  top: 64px;
+  right: 24px;
+  background: linear-gradient(90deg, rgba(0, 56, 148, 0.96), rgba(14, 98, 214, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 2px;
+  box-shadow: 0 14px 36px rgba(0, 24, 80, 0.55);
+}
+
+.update-banner--ps4 .update-banner-icon {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-radius: 2px;
+}
+
+.update-banner--ps4 .update-banner-cta {
+  border-radius: 2px;
+  background: #ffffff;
+  color: #003894;
+}
+
+/* Banner Theme: Xbox */
+.update-banner--xbox {
+  background: rgba(20, 24, 21, 0.96);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  border-left: 4px solid #22c55e;
+  border-radius: 6px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6);
+}
+
+.update-banner--xbox .update-banner-icon {
+  background: rgba(16, 124, 16, 0.35);
+  color: #4ade80;
+  border-radius: 6px;
+}
+
+.update-banner--xbox .update-banner-cta {
+  border-radius: 4px;
+  background: #107c10;
+  color: #ffffff;
+}
+
+/* =========================================================================
+   Update Announcement Modal / Fullscreen View (Theme-Aware)
+   ========================================================================= */
+
+.update-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: rgba(4, 8, 18, 0.74);
+  backdrop-filter: blur(14px);
+}
+
+.update-overlay--ps4,
+.update-overlay--ps5 {
+  padding: 0;
+}
+
+.update-modal {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: min(86vh, 720px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: #f8fafc;
+}
+
+.update-modal-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 32px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.update-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.update-modal-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.update-modal-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  opacity: 0.72;
+  margin-bottom: 4px;
+}
+
+.update-modal-title {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.update-version-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.uvp-old {
+  opacity: 0.72;
+}
+
+.uvp-arrow {
+  opacity: 0.55;
+}
+
+.uvp-new {
+  color: #67e8f9;
+  font-weight: 800;
+}
+
+.update-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.update-modal-lead {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgba(241, 245, 249, 0.86);
+}
+
+.update-notes-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  max-height: 290px;
+  overflow: hidden;
+}
+
+.update-notes-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.update-notes-content {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: rgba(248, 250, 252, 0.9);
+  white-space: pre-wrap;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.update-uptodate-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 24px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.update-uptodate-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+  flex-shrink: 0;
+}
+
+.update-uptodate-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.update-uptodate-card strong {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+
+.update-uptodate-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(241, 245, 249, 0.8);
+}
+
+.update-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.update-status-banner.is-loading {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+.update-status-banner.is-success {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.38);
+  color: #bbf7d0;
+}
+
+.update-status-banner.is-error {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  color: #fecaca;
+}
+
+.update-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #38bdf8;
+  animation: update-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.update-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+}
+
+.update-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.update-action-btn {
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 11px 22px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.update-action-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.update-modal-hints {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Skin 1: Pixelnite */
+.update-modal--pixelnite {
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 13, 24, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(139, 92, 246, 0.25);
+}
+
+.update-pn-logo {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 18px rgba(99, 102, 241, 0.45));
+}
+
+.update-modal--pixelnite .update-action-btn {
+  border-radius: 999px;
+}
+
+.update-modal--pixelnite .update-action-btn.is-primary {
+  background: linear-gradient(135deg, #06b6d4, #6366f1);
+  color: #ffffff;
+}
+
+.update-modal--pixelnite .update-action-btn.is-focused {
+  border-color: #67e8f9;
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+}
+
+/* Skin 2: PS5 (Full-screen System Software Update aesthetic) */
+.update-modal--ps5 {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  background: radial-gradient(circle at 80% 18%, rgba(56, 120, 220, 0.28), transparent 46%),
+    linear-gradient(145deg, #0a0f1c 0%, #05070d 55%, #0e1424 100%);
+}
+
+.update-modal--ps5 .update-modal-inner {
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+  padding: clamp(40px, 6vh, 72px) clamp(32px, 5vw, 64px);
+  justify-content: center;
+}
+
+.update-ps5-badge {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.update-ps5-badge svg {
+  width: 28px;
+  height: 28px;
+}
+
+.update-modal--ps5 .update-notes-card {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+}
+
+.update-modal--ps5 .uvp-new {
+  color: #ffffff;
+}
+
+.update-modal--ps5 .update-action-btn {
+  border-radius: 999px;
+  padding: 13px 28px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid transparent;
+}
+
+.update-modal--ps5 .update-action-btn.is-primary {
+  background: #f8fafc;
+  color: #090d16;
+}
+
+.update-modal--ps5 .update-action-btn.is-focused {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25), 0 12px 30px rgba(0, 0, 0, 0.45);
+  transform: scale(1.03);
+}
+
+/* Skin 3: PS4 (Full-screen Electric Blue Flow Wave Update Screen) */
+.update-modal--ps4 {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  background: linear-gradient(155deg, #003b9a 0%, #0058c4 48%, #002c78 100%);
+}
+
+.update-ps4-waves {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.update-ps4-wave {
+  position: absolute;
+  left: -20%;
+  width: 140%;
+  height: 60%;
+  border-radius: 48%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(125, 211, 252, 0.14), rgba(255, 255, 255, 0.04));
+  filter: blur(18px);
+}
+
+.update-ps4-wave.w1 {
+  top: -18%;
+  transform: rotate(-4deg);
+}
+
+.update-ps4-wave.w2 {
+  bottom: -24%;
+  transform: rotate(3deg);
+  opacity: 0.7;
+}
+
+.update-modal--ps4 .update-modal-inner {
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+  padding: clamp(44px, 6vh, 72px) clamp(32px, 5vw, 64px);
+  justify-content: center;
+}
+
+.update-modal--ps4 .update-modal-header {
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.update-ps4-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 2px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: #ffffff;
+}
+
+.update-ps4-badge svg {
+  width: 28px;
+  height: 28px;
+}
+
+.update-modal--ps4 .update-version-pill {
+  border-radius: 2px;
+  background: rgba(0, 32, 92, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.update-modal--ps4 .uvp-new {
+  color: #fde047;
+}
+
+.update-modal--ps4 .update-notes-card,
+.update-modal--ps4 .update-uptodate-card {
+  border-radius: 0;
+  background: rgba(0, 28, 78, 0.36);
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.32);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.32);
+}
+
+.update-modal--ps4 .update-modal-footer {
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.update-modal--ps4 .update-action-btn {
+  border-radius: 0;
+  padding: 12px 26px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(255, 255, 255, 0.38);
+}
+
+.update-modal--ps4 .update-action-btn.is-primary {
+  background: rgba(14, 116, 234, 0.85);
+}
+
+.update-modal--ps4 .update-action-btn.is-focused {
+  background: #ffffff;
+  color: #003894;
+  border-color: #ffffff;
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.45);
+}
+
+/* Skin 4: Xbox */
+.update-modal--xbox {
+  border-radius: 8px;
+  background: #171a18;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72);
+}
+
+.update-xbox-topbar {
+  height: 5px;
+  width: 100%;
+  background: linear-gradient(90deg, #107c10, #22c55e, #107c10);
+}
+
+.update-xbox-badge {
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: #107c10;
+  color: #ffffff;
+}
+
+.update-xbox-badge svg {
+  width: 28px;
+  height: 28px;
+}
+
+.update-modal--xbox .uvp-new {
+  color: #4ade80;
+}
+
+.update-modal--xbox .update-notes-card,
+.update-modal--xbox .update-uptodate-card {
+  border-radius: 4px;
+  background: #202521;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.update-modal--xbox .update-action-btn {
+  border-radius: 4px;
+  background: #2a302b;
+  border: 2px solid transparent;
+}
+
+.update-modal--xbox .update-action-btn.is-primary {
+  background: #107c10;
+  color: #ffffff;
+}
+
+.update-modal--xbox .update-action-btn.is-focused {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.35);
+}

@@ -60,6 +60,7 @@ import { QuickMenu } from './components/QuickMenu';
 import { ScanModal } from './components/ScanModal';
 import { SteamModal } from './components/SteamModal';
 import { StoreSyncModal } from './components/StoreSyncModal';
+import { UpdateModal } from './components/UpdateModal';
 import { CapturesView } from './components/CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './components/TrophiesView';
 import { computeTrophyTiers, TrophyTierIcon } from './components/TrophyTierIcon';
@@ -238,6 +239,17 @@ export default function App() {
   const [appVersion, setAppVersion] = useState('1.0.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [downloadedUpdatePath, setDownloadedUpdatePath] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [dismissedUpdateBannerVersion, setDismissedUpdateBannerVersion] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem('pixelnite_dismissed_update_banner');
+    } catch {
+      return null;
+    }
+  });
   const [controllerModalOpen, setControllerModalOpen] = useState(false);
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
@@ -255,6 +267,7 @@ export default function App() {
   const controllerModalNavRef = useRef<((action: string) => void) | null>(null);
   const homeMenuNavRef = useRef<((action: string) => void) | null>(null);
   const quickMenuNavRef = useRef<((action: string) => void) | null>(null);
+  const updateModalNavRef = useRef<((action: string) => void) | null>(null);
   const gameModalNavRef = useRef<((action: string) => void) | null>(null);
   const ps5SearchInputRef = useRef<HTMLInputElement | null>(null);
   const runningCountRef = useRef(0);
@@ -1068,30 +1081,109 @@ export default function App() {
     [showToast]
   );
 
-  const handleCheckUpdates = useCallback(async () => {
-    if (checkingUpdates) return;
-    setCheckingUpdates(true);
-    try {
-      const info = (await CheckForUpdates()) as UpdateInfo;
-      setUpdateInfo(info);
-      if (info.hasUpdate) {
-        if (info.downloadUrl) {
-          showToast(`Nova versão ${info.latestVersion} encontrada! Baixando...`);
-          const path = await DownloadUpdate(info.downloadUrl);
-          showToast(`Atualização baixada: ${path}`);
-        } else if (info.releaseUrl) {
-          OpenUpdateURL(info.releaseUrl);
-          showToast(`Nova versão ${info.latestVersion} disponível no GitHub!`);
+  const runUpdateCheck = useCallback(
+    async (opts?: { silent?: boolean; openModalOnUpdate?: boolean }) => {
+      if (checkingUpdates) return null;
+      setCheckingUpdates(true);
+      setUpdateError(null);
+      try {
+        const info = (await CheckForUpdates()) as UpdateInfo;
+        setUpdateInfo(info);
+        if (info.hasUpdate) {
+          if (opts?.openModalOnUpdate) {
+            setHomeMenuOpen(false);
+            setUpdateModalOpen(true);
+          }
+        } else if (!opts?.silent) {
+          showToast(`Pixelnite está atualizado (v${info.currentVersion.replace(/^v/i, '')}).`);
         }
-      } else {
-        showToast(`Pixelnite está atualizado (v${info.currentVersion.replace(/^v/i, '')}).`);
+        return info;
+      } catch (err) {
+        const msg = `Erro ao verificar atualizações: ${String(err)}`;
+        setUpdateError(msg);
+        if (!opts?.silent) {
+          showToast(msg);
+        }
+        return null;
+      } finally {
+        setCheckingUpdates(false);
       }
-    } catch (err) {
-      showToast(`Erro ao verificar atualizações: ${String(err)}`);
-    } finally {
-      setCheckingUpdates(false);
+    },
+    [checkingUpdates, showToast]
+  );
+
+  const handleCheckUpdates = useCallback(async () => {
+    if (updateInfo?.hasUpdate) {
+      setHomeMenuOpen(false);
+      setUpdateModalOpen(true);
+      return;
     }
-  }, [checkingUpdates, showToast]);
+    await runUpdateCheck({ silent: false, openModalOnUpdate: true });
+  }, [runUpdateCheck, updateInfo?.hasUpdate]);
+
+  const handleManualRecheckUpdates = useCallback(async () => {
+    await runUpdateCheck({ silent: false, openModalOnUpdate: false });
+  }, [runUpdateCheck]);
+
+  const handleDownloadUpdate = useCallback(async () => {
+    if (!updateInfo?.downloadUrl || downloadingUpdate) return;
+    setDownloadingUpdate(true);
+    setUpdateError(null);
+    setDownloadedUpdatePath(null);
+    try {
+      showToast(`Baixando Pixelnite ${updateInfo.latestVersion}...`);
+      const path = await DownloadUpdate(updateInfo.downloadUrl);
+      setDownloadedUpdatePath(path);
+      showToast(`Atualização baixada: ${path}`);
+    } catch (err) {
+      const msg = `Erro ao baixar atualização: ${String(err)}`;
+      setUpdateError(msg);
+      showToast(msg);
+    } finally {
+      setDownloadingUpdate(false);
+    }
+  }, [downloadingUpdate, showToast, updateInfo]);
+
+  const handleOpenUpdateReleaseUrl = useCallback(() => {
+    const url =
+      updateInfo?.releaseUrl || 'https://github.com/Nathan-Dev-udia/pixel-nite/releases';
+    OpenUpdateURL(url);
+  }, [updateInfo?.releaseUrl]);
+
+  const handleOpenUpdateModal = useCallback(() => {
+    setPs5ProfileMenuOpen(false);
+    setPs5MoreMenuOpen(false);
+    setPs4OptionsOpen(false);
+    setHomeMenuOpen(false);
+    setQuickMenuOpen(false);
+    setUpdateModalOpen(true);
+  }, []);
+
+  const handleDismissUpdateBanner = useCallback(() => {
+    const ver = updateInfo?.latestVersion;
+    if (!ver) return;
+    setDismissedUpdateBannerVersion(ver);
+    try {
+      window.localStorage.setItem('pixelnite_dismissed_update_banner', ver);
+    } catch {
+      // ignore storage failure
+    }
+  }, [updateInfo?.latestVersion]);
+
+  useEffect(() => {
+    const initialTimer = window.setTimeout(() => {
+      runUpdateCheck({ silent: true, openModalOnUpdate: false });
+    }, 2500);
+    const intervalId = window.setInterval(() => {
+      runUpdateCheck({ silent: true, openModalOnUpdate: false });
+    }, 15 * 60 * 1000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
+    // Run only once on mount and poll every 15 minutes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleStartSteamLogin = useCallback(async () => {
     const profile = (await StartSteamLogin()) as SteamProfile;
@@ -1251,6 +1343,11 @@ export default function App() {
         },
       },
       {
+        id: 'notifications',
+        label: 'Notificações',
+        action: () => handleOpenUpdateModal(),
+      },
+      {
         id: 'settings',
         label: 'Configurações',
         action: () => toggleHomeMenu(),
@@ -1264,6 +1361,7 @@ export default function App() {
     [
       handleOpenControllerSettings,
       handleOpenScanner,
+      handleOpenUpdateModal,
       handleToggleFullscreen,
       isFullscreen,
       toggleHomeMenu,
@@ -1373,6 +1471,7 @@ export default function App() {
   const handleGoHome = useCallback(() => {
     setQuickMenuOpen(false);
     setHomeMenuOpen(false);
+    setUpdateModalOpen(false);
     setPs5MoreMenuOpen(false);
     setPs5ProfileMenuOpen(false);
     setPs4OptionsOpen(false);
@@ -1440,6 +1539,10 @@ export default function App() {
         setQuickMenuOpen(false);
         return;
       }
+      if (updateModalOpen) {
+        setUpdateModalOpen(false);
+        return;
+      }
       if (homeMenuOpen) {
         setHomeMenuOpen(false);
         return;
@@ -1459,6 +1562,7 @@ export default function App() {
       introPlaying,
       quickMenuOpen,
       toggleHomeMenu,
+      updateModalOpen,
     ]
   );
 
@@ -1468,7 +1572,7 @@ export default function App() {
 
   const navigateGrid = useCallback(
     (dir: GamepadDirection) => {
-      if (introPlaying || homeMenuOpen || quickMenuOpen) return;
+      if (introPlaying || homeMenuOpen || quickMenuOpen || updateModalOpen) return;
       if (modalOpen || scanModalOpen || controllerModalOpen || steamModalOpen || storeModalId !== null) return;
       if (ps4OptionsOpen && ps4OptionsActions.length > 0) {
         if (dir === 'down') {
@@ -1623,6 +1727,7 @@ export default function App() {
       trophyDetailGame,
       trophyDetailGameId,
       trophyGames.length,
+      updateModalOpen,
       viewMode,
     ]
   );
@@ -1706,6 +1811,19 @@ export default function App() {
           action === 'back'
         ) {
           quickMenuNavRef.current(action);
+        }
+        return;
+      }
+      if (updateModalOpen && updateModalNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back'
+        ) {
+          updateModalNavRef.current(action);
         }
         return;
       }
@@ -1967,6 +2085,7 @@ export default function App() {
       trophyDetailGameId,
       trophyGames,
       trophySelectedIndex,
+      updateModalOpen,
       handleAutoFetchMetadata,
       handleLaunchOrStop,
       handleSwitchTab,
@@ -2119,6 +2238,32 @@ export default function App() {
           setQuickMenuOpen((prev) => !prev);
         } else {
           toggleHomeMenu();
+        }
+        return;
+      }
+      if (updateModalOpen) {
+        if (updateModalNavRef.current) {
+          if (e.key === 'Escape' || e.key === 'Backspace') {
+            e.preventDefault();
+            updateModalNavRef.current('back');
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            updateModalNavRef.current('down');
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            updateModalNavRef.current('up');
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            updateModalNavRef.current('left');
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            updateModalNavRef.current('right');
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            updateModalNavRef.current('confirm');
+          }
+        } else if (e.key === 'Escape') {
+          setUpdateModalOpen(false);
         }
         return;
       }
@@ -2277,6 +2422,7 @@ export default function App() {
     ps5SearchOpen,
     ps5View,
     quickMenuOpen,
+    updateModalOpen,
     scanModalOpen,
     steamModalOpen,
     storeModalId,
@@ -2482,6 +2628,28 @@ export default function App() {
                 }}
               >
                 <span aria-hidden="true">+</span> Adicionar
+              </button>
+
+              <button
+                type="button"
+                className={`nx-icon-btn notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                onClick={handleOpenUpdateModal}
+                title={
+                  updateInfo?.hasUpdate
+                    ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                    : 'Notificações e atualizações'
+                }
+                aria-label={
+                  updateInfo?.hasUpdate
+                    ? `Notificações — nova atualização ${updateInfo.latestVersion}`
+                    : 'Notificações'
+                }
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
               </button>
 
               <button
@@ -3469,6 +3637,26 @@ export default function App() {
                       {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className={`ps4-top-glyph-btn notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenUpdateModal();
+                    }}
+                    title={
+                      updateInfo?.hasUpdate
+                        ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                        : 'Notificações e atualizações'
+                    }
+                    aria-label="Notificações"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                  </button>
                   <span className="ps4-top-clock">{clockText}</span>
                 </div>
               </header>
@@ -3537,6 +3725,10 @@ export default function App() {
                         <span>
                           {ps4FunctionItems[ps4FuncIndex]?.id === 'profile'
                             ? `${games.length} jogo(s) na biblioteca · ${formatPlayTime(totalPlayTimeSeconds)} jogados`
+                            : ps4FunctionItems[ps4FuncIndex]?.id === 'notifications'
+                            ? updateInfo?.hasUpdate
+                              ? `Nova atualização disponível: ${updateInfo.latestVersion} — pressione Enter / ✕ para ver`
+                              : `Nenhuma notificação pendente · Pixelnite v${appVersion.replace(/^v/i, '')}`
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'captures'
                             ? `${captures.length} captura(s) salva(s) na Galeria`
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'settings'
@@ -3598,6 +3790,15 @@ export default function App() {
                               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 <path d="M6 3h12v2h3v3a4 4 0 0 1-4 4h-.5A5.5 5.5 0 0 1 13 15.9V18h4v2H7v-2h4v-2.1A5.5 5.5 0 0 1 7.5 12H7a4 4 0 0 1-4-4V5h3V3zm-1 4v1a2 2 0 0 0 2 2V7H5zm12 3a2 2 0 0 0 2-2V7h-2v3z" />
                               </svg>
+                            )}
+                            {item.id === 'notifications' && (
+                              <span className="ps4-func-bell-wrap">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                </svg>
+                                {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                              </span>
                             )}
                             {item.id === 'settings' && (
                               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -4244,6 +4445,24 @@ export default function App() {
 
                   <button
                     type="button"
+                    className={`ps5-top-icon notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                    onClick={handleOpenUpdateModal}
+                    title={
+                      updateInfo?.hasUpdate
+                        ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                        : 'Notificações e atualizações'
+                    }
+                    aria-label="Notificações"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                  </button>
+
+                  <button
+                    type="button"
                     className="ps5-top-icon"
                     onClick={toggleHomeMenu}
                     title="Configurações (Home / PS)"
@@ -4404,6 +4623,23 @@ export default function App() {
 
                   <button
                     type="button"
+                    className={`ps5-icon-btn notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                    onClick={handleOpenUpdateModal}
+                    title={
+                      updateInfo?.hasUpdate
+                        ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                        : 'Notificações e atualizações'
+                    }
+                    aria-label="Notificações"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                  </button>
+                  <button
+                    type="button"
                     className="ps5-icon-btn"
                     onClick={toggleHomeMenu}
                     title="Configurações (Home / PS)"
@@ -4452,6 +4688,22 @@ export default function App() {
                 title="Alternar tela cheia (F11)"
               >
                 {isFullscreen ? 'Janela' : 'Tela cheia'}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-secondary notif-bell-btn notif-bell-text ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                onClick={handleOpenUpdateModal}
+                title={
+                  updateInfo?.hasUpdate
+                    ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                    : 'Notificações e atualizações'
+                }
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
               </button>
               <button
                 type="button"
@@ -5601,6 +5853,57 @@ export default function App() {
       )}
 
       {toast && <div className="toast">{toast}</div>}
+
+      {updateInfo?.hasUpdate &&
+        !updateModalOpen &&
+        !introPlaying &&
+        dismissedUpdateBannerVersion !== updateInfo.latestVersion && (
+          <aside className={`update-front-banner update-banner--${effectiveTheme}`} role="status">
+            <div className="update-banner-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            </div>
+            <div className="update-banner-text">
+              <strong>Atualização disponível</strong>
+              <span>Pixelnite {updateInfo.latestVersion} pronto para baixar</span>
+            </div>
+            <button
+              type="button"
+              className="update-banner-cta"
+              onClick={handleOpenUpdateModal}
+            >
+              Ver
+            </button>
+            <button
+              type="button"
+              className="update-banner-close"
+              onClick={handleDismissUpdateBanner}
+              aria-label="Dispensar aviso"
+              title="Dispensar aviso"
+            >
+              ×
+            </button>
+          </aside>
+        )}
+
+      <UpdateModal
+        isOpen={updateModalOpen}
+        theme={effectiveTheme}
+        inputMode={inputMode}
+        appVersion={appVersion}
+        updateInfo={updateInfo}
+        checking={checkingUpdates}
+        downloading={downloadingUpdate}
+        downloadedPath={downloadedUpdatePath}
+        errorMessage={updateError}
+        navHandlerRef={updateModalNavRef}
+        onClose={() => setUpdateModalOpen(false)}
+        onDownload={handleDownloadUpdate}
+        onOpenReleaseUrl={handleOpenUpdateReleaseUrl}
+        onCheckUpdates={handleManualRecheckUpdates}
+      />
 
       <QuickMenu
         isOpen={quickMenuOpen}
