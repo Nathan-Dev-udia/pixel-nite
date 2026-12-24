@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // NormalizeTitle strips punctuation and spaces for duplicate matching across stores.
@@ -37,11 +38,18 @@ func markAlreadyAdded(games []StoreGame, existingTitles map[string]bool, existin
 
 // ListStores returns overview metadata and installed game counts for all supported non-Steam stores.
 func ListStores(existingTitles map[string]bool, existingExecs map[string]bool) []StoreInfo {
-	epicGames, epicInst := ScanEpicGames()
-	gogGames, gogInst := ScanGOGGames()
-	xboxGames, xboxInst := ScanXboxGames()
-	ubiGames, ubiInst := ScanUbisoftGames()
-	eaGames, eaInst := ScanEAGames()
+	var (
+		epicGames, gogGames, xboxGames, ubiGames, eaGames []StoreGame
+		epicInst, gogInst, xboxInst, ubiInst, eaInst      bool
+		wg                                                sync.WaitGroup
+	)
+	wg.Add(5)
+	go func() { defer wg.Done(); epicGames, epicInst = ScanEpicGames() }()
+	go func() { defer wg.Done(); gogGames, gogInst = ScanGOGGames() }()
+	go func() { defer wg.Done(); xboxGames, xboxInst = ScanXboxGames() }()
+	go func() { defer wg.Done(); ubiGames, ubiInst = ScanUbisoftGames() }()
+	go func() { defer wg.Done(); eaGames, eaInst = ScanEAGames() }()
+	wg.Wait()
 
 	return []StoreInfo{
 		{

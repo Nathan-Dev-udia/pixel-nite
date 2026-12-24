@@ -7510,41 +7510,129 @@ kbd,
     linear-gradient(160deg, #0046ff 0%, #0032dc 44%, #0020b0 100%);
 }
 
+.ps4-flow-bg::before,
+.ps4-flow-bg::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.ps4-flow-bg::before {
+  background: radial-gradient(ellipse 46% 32% at 28% 36%, rgba(125, 211, 252, 0.22), transparent 70%);
+  animation: ps4AmbientDriftA 22s ease-in-out infinite alternate;
+}
+
+.ps4-flow-bg::after {
+  background: radial-gradient(ellipse 42% 28% at 74% 64%, rgba(56, 189, 248, 0.18), transparent 72%);
+  animation: ps4AmbientDriftB 26s ease-in-out infinite alternate;
+}
+
+@keyframes ps4AmbientDriftA {
+  0% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(5%, 4%, 0) scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes ps4AmbientDriftB {
+  0% {
+    transform: translate3d(4%, 3%, 0) scale(1.06);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-5%, -4%, 0) scale(0.96);
+    opacity: 0.95;
+  }
+}
+
+@keyframes ps4WaveFlow1 {
+  0% {
+    transform: translate3d(-2%, 2%, 0) rotate(-16deg) scaleX(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(3%, -3%, 0) rotate(-11deg) scaleX(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(1%, 4%, 0) rotate(-14deg) scaleX(0.98);
+    opacity: 0.85;
+  }
+}
+
+@keyframes ps4WaveFlow2 {
+  0% {
+    transform: translate3d(3%, -2%, 0) rotate(24deg) scaleY(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(-3%, 4%, 0) rotate(18deg) scaleY(1.08);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(2%, 1%, 0) rotate(22deg) scaleY(0.96);
+    opacity: 0.8;
+  }
+}
+
+@keyframes ps4WaveFlow3 {
+  0% {
+    transform: translate3d(-3%, -2%, 0) rotate(-10deg) scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) rotate(-5deg) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-1%, 5%, 0) rotate(-8deg) scale(1.02);
+    opacity: 0.78;
+  }
+}
+
 .ps4-flow-wave {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  filter: blur(2px);
+  filter: blur(4px);
+  will-change: transform, opacity;
 }
 
 .ps4-flow-wave-1 {
-  width: 130vw;
-  height: 70vh;
-  left: -24vw;
+  width: 138vw;
+  height: 74vh;
+  left: -26vw;
   bottom: -44vh;
-  border-top: 18px solid rgba(116, 198, 255, 0.22);
-  box-shadow: 0 -28px 65px rgba(56, 189, 248, 0.24);
-  transform: rotate(-14deg);
+  border-top: 20px solid rgba(140, 212, 255, 0.28);
+  box-shadow: 0 -30px 75px rgba(56, 189, 248, 0.28);
+  animation: ps4WaveFlow1 18s ease-in-out infinite alternate;
 }
 
 .ps4-flow-wave-2 {
-  width: 120vw;
-  height: 110vh;
-  right: -52vw;
-  top: -12vh;
-  border-left: 26px solid rgba(140, 212, 255, 0.16);
-  box-shadow: -34px 0 80px rgba(72, 178, 255, 0.18);
-  transform: rotate(22deg);
+  width: 128vw;
+  height: 116vh;
+  right: -54vw;
+  top: -14vh;
+  border-left: 28px solid rgba(140, 212, 255, 0.22);
+  box-shadow: -36px 0 88px rgba(72, 178, 255, 0.24);
+  animation: ps4WaveFlow2 24s ease-in-out infinite alternate;
 }
 
 .ps4-flow-wave-3 {
-  width: 85vw;
-  height: 45vh;
-  left: -18vw;
-  top: 42vh;
-  border-top: 4px solid rgba(255, 255, 255, 0.18);
-  background: linear-gradient(180deg, rgba(125, 211, 252, 0.1) 0%, transparent 100%);
-  transform: rotate(-8deg);
+  width: 96vw;
+  height: 50vh;
+  left: -20vw;
+  top: 40vh;
+  border-top: 4px solid rgba(255, 255, 255, 0.26);
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0.14) 0%, transparent 100%);
+  filter: blur(3px);
+  animation: ps4WaveFlow3 15s ease-in-out infinite alternate;
 }
 
 /* Main PS4 Shell */
@@ -7684,12 +7772,12 @@ kbd,
 /* Top Function Area Overlay (arqu/ps4/opcoessuperior.png) */
 .ps4-function-stage {
   position: absolute;
-  inset: 0 0 112px 0;
+  inset: 0 0 158px 0;
   z-index: 6;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 28px 52px 26px;
+  padding: 32px 56px 14px;
   animation: settingsFadeIn 0.16s ease;
 }
 
@@ -7727,7 +7815,7 @@ kbd,
 }
 
 .ps4-fts-pct {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 300;
   color: #ffffff;
 }
@@ -7758,7 +7846,7 @@ kbd,
 }
 
 .ps4-fts-total strong {
-  font-size: 46px;
+  font-size: 52px;
   font-weight: 300;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
@@ -7774,7 +7862,7 @@ kbd,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 300;
 }
 
@@ -7802,8 +7890,8 @@ kbd,
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 44px;
-  padding: 16px 0 8px;
+  gap: 46px;
+  padding: 12px 0 42px;
 }
 
 .ps4-func-item {
@@ -7866,11 +7954,12 @@ kbd,
 
 .ps4-func-label {
   position: absolute;
-  top: 62px;
+  top: 58px;
   white-space: nowrap;
   font-size: 16px;
   font-weight: 400;
   color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 20, 90, 0.45);
 }
 
 /* Content Area Ribbon (arqu/ps4/menu.png & arqu/ps4/iconebiblioteca.png) */
@@ -7885,8 +7974,8 @@ kbd,
 }
 
 .ps4-ribbon-stage.is-peeking {
-  transform: translateY(calc(100vh - 260px));
-  opacity: 0.9;
+  transform: translateY(calc(100vh - 262px));
+  opacity: 1;
   cursor: pointer;
 }
 
@@ -7932,6 +8021,7 @@ kbd,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
 }
 
@@ -8298,6 +8388,7 @@ kbd,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
 }
 
 .ps4-lib-card-info {
@@ -8654,6 +8745,13 @@ kbd,
   font-size: 15px;
   font-weight: 300;
   color: #ffffff;
+  transition: opacity 0.18s ease, transform 0.2s ease;
+}
+
+.ps4-footer-bar.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(100%);
 }
 
 .ps4-footer-prompts {
@@ -10497,19 +10595,20 @@ kbd,
   width: 140%;
   height: 60%;
   border-radius: 48%;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(125, 211, 252, 0.14), rgba(255, 255, 255, 0.04));
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(125, 211, 252, 0.18), rgba(255, 255, 255, 0.04));
   filter: blur(18px);
+  will-change: transform, opacity;
 }
 
 .update-ps4-wave.w1 {
   top: -18%;
-  transform: rotate(-4deg);
+  animation: ps4WaveFlow1 18s ease-in-out infinite alternate;
 }
 
 .update-ps4-wave.w2 {
   bottom: -24%;
-  transform: rotate(3deg);
-  opacity: 0.7;
+  opacity: 0.72;
+  animation: ps4WaveFlow2 24s ease-in-out infinite alternate;
 }
 
 .update-modal--ps4 .update-modal-inner {

@@ -270,6 +270,9 @@ export default function App() {
   const [toast, setToast] = useState<string>('');
 
   const lastHomeToggleRef = useRef(0);
+  const togglingFullscreenRef = useRef(false);
+  const startupIntroTriggeredRef = useRef(false);
+  const storesLoadedRef = useRef(false);
   const navHandlerRef = useRef<(action: string) => void>(() => {});
   const homeHandlerRef = useRef<(payload: HomeEventPayload | string) => void>(() => {});
   const controllerModalNavRef = useRef<((action: string) => void) | null>(null);
@@ -328,22 +331,23 @@ export default function App() {
     setGames((list as Game[]) || []);
     setCaptures((capList as Capture[]) || []);
     setAppVersion(ver || '1.0.0');
-    GetStoresOverview()
-      .then((s) => setStoresOverview((s as StoreInfo[]) || []))
-      .catch(() => {});
     setRunningIds(new Set(running || []));
     setStartedAtMap((sessions as Record<string, number>) || {});
     setBridge(bridgeStatus as BridgeStatus);
     setTelemetry((ctrls as ControllerTelemetry[]) || []);
-    setIsFullscreen(Boolean(fs) || Boolean(loadedSettings?.startFullscreen));
+    const startedInFullscreen = Boolean(fs) || Boolean(loadedSettings?.startFullscreen);
+    setIsFullscreen(startedInFullscreen);
     if (loadedSettings) {
+      const resolvedTheme = (loadedSettings.theme as UITheme) || 'pixelnite';
+      const byTheme = (loadedSettings.introVideoByTheme as Partial<Record<UITheme, string>>) || {};
+      const playOnFs = loadedSettings.playIntroOnFullscreen ?? true;
       setSettings({
         introVideoPath: '',
-        introVideoByTheme: (loadedSettings.introVideoByTheme as Partial<Record<UITheme, string>>) || {},
+        introVideoByTheme: byTheme,
         introVideoFit: (loadedSettings.introVideoFit as IntroVideoFit) || 'ambient',
-        playIntroOnFullscreen: loadedSettings.playIntroOnFullscreen ?? true,
+        playIntroOnFullscreen: playOnFs,
         startFullscreen: Boolean(loadedSettings.startFullscreen),
-        theme: (loadedSettings.theme as UITheme) || 'pixelnite',
+        theme: resolvedTheme,
         scanFolders: Array.isArray(loadedSettings.scanFolders) ? loadedSettings.scanFolders : [],
         controller: {
           ...DEFAULT_CONTROLLER_SETTINGS,
@@ -357,8 +361,21 @@ export default function App() {
           ...(loadedSettings.steam || {}),
         },
       });
+      if (!startupIntroTriggeredRef.current && startedInFullscreen && byTheme[resolvedTheme] && playOnFs) {
+        startupIntroTriggeredRef.current = true;
+        startIntroVideo();
+      }
     }
-  }, []);
+  }, [startIntroVideo]);
+
+  useEffect(() => {
+    if (homeMenuOpen && !storesLoadedRef.current) {
+      storesLoadedRef.current = true;
+      GetStoresOverview()
+        .then((s) => setStoresOverview((s as StoreInfo[]) || []))
+        .catch(() => {});
+    }
+  }, [homeMenuOpen]);
 
   useEffect(() => {
     loadInitialData();
@@ -409,6 +426,10 @@ export default function App() {
       if (p) setUpdateProgress(p);
     });
 
+    EventsOn('library:updated', () => {
+      GetGames().then((list) => setGames((list as Game[]) || []));
+    });
+
     EventsOn('controller:nav', (payload: NavEventPayload | string) => {
       if (runningCountRef.current > 0 && !document.hasFocus()) return;
       if (typeof payload === 'string') {
@@ -449,6 +470,7 @@ export default function App() {
       EventsOff('steam:auth');
       EventsOff('steam:sync-progress');
       EventsOff('updater:progress');
+      EventsOff('library:updated');
       if (launchSplashTimerRef.current !== null) {
         window.clearTimeout(launchSplashTimerRef.current);
       }
@@ -876,6 +898,8 @@ export default function App() {
   }, [persistSettings, settings, showToast]);
 
   const handleToggleFullscreen = useCallback(async () => {
+    if (togglingFullscreenRef.current) return;
+    togglingFullscreenRef.current = true;
     try {
       const fs = await ToggleFullscreen();
       setIsFullscreen(Boolean(fs));
@@ -886,6 +910,10 @@ export default function App() {
       }
     } catch (err) {
       showToast(String(err));
+    } finally {
+      window.setTimeout(() => {
+        togglingFullscreenRef.current = false;
+      }, 220);
     }
   }, [activeIntroVideoPath, settings.playIntroOnFullscreen, showToast, startIntroVideo]);
 
@@ -2420,7 +2448,9 @@ export default function App() {
       if (introPlaying) return;
       if (e.key === 'F11') {
         e.preventDefault();
-        handleToggleFullscreen();
+        if (!e.repeat) {
+          handleToggleFullscreen();
+        }
         return;
       }
       if (e.key === 'Escape') {
@@ -4493,7 +4523,11 @@ export default function App() {
             />
           )}
 
-          <footer className="ps4-footer-bar">
+          <footer
+            className={`ps4-footer-bar ${
+              ps4View === 'home' && ps4Area === 'function' ? 'is-hidden' : ''
+            }`}
+          >
             <div className="ps4-footer-prompts">
               {ps4View === 'home' && ps4Area === 'content' ? (
                 <>

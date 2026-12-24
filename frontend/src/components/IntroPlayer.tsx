@@ -55,6 +55,19 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
       }
     };
     window.addEventListener('keydown', onKeyDown);
+
+    const fg = fgRef.current;
+    if (fg) {
+      fg.muted = false;
+      fg.play().catch(() => {
+        // Fallback when WebView2 blocks unmuted autoplay before a user gesture
+        if (fgRef.current) {
+          fgRef.current.muted = true;
+          fgRef.current.play().catch(() => {});
+        }
+      });
+    }
+
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, nonce, triggerClose]);
 

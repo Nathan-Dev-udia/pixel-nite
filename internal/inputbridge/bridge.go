@@ -94,6 +94,7 @@ type Manager struct {
 	onTelemetryFunc     func([]ControllerTelemetry)
 	onHomeFunc          func(HomeEvent)
 	onNavFunc           func(NavEvent)
+	navCh               chan NavEvent
 }
 
 // NewManager creates a bridge manager and probes the local system.
@@ -104,7 +105,18 @@ func NewManager(onStatus func(Status), onTelemetry func([]ControllerTelemetry), 
 		onTelemetryFunc: onTelemetry,
 		onHomeFunc:      onHome,
 		onNavFunc:       onNav,
+		navCh:           make(chan NavEvent, 1),
 	}
+	go func() {
+		for evt := range m.navCh {
+			m.mu.Lock()
+			cb := m.onNavFunc
+			m.mu.Unlock()
+			if cb != nil {
+				cb(evt)
+			}
+		}
+	}()
 	m.Refresh()
 	return m
 }
@@ -360,11 +372,9 @@ func (m *Manager) readSidecarOutput(stdout io.ReadCloser) {
 		}
 
 		if evt.Type == "nav" && evt.Action != "" {
-			m.mu.Lock()
-			cb := m.onNavFunc
-			m.mu.Unlock()
-			if cb != nil {
-				cb(NavEvent{Action: evt.Action, Source: evt.Source})
+			select {
+			case m.navCh <- NavEvent{Action: evt.Action, Source: evt.Source}:
+			default:
 			}
 			continue
 		}

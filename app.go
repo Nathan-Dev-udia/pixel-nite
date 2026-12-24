@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pixelnite/internal/captures"
@@ -40,6 +41,7 @@ type App struct {
 	steamAuthCancel  context.CancelFunc
 	windowMu         sync.Mutex
 	lastExternalHwnd uintptr
+	isDomReady       atomic.Bool
 }
 
 // NewApp creates a new App instance.
@@ -93,7 +95,7 @@ func NewApp() *App {
 			})
 		},
 		func(navEvt inputbridge.NavEvent) {
-			if app.ctx != nil {
+			if app.ctx != nil && app.isDomReady.Load() {
 				runtime.EventsEmit(app.ctx, "controller:nav", navEvt)
 			}
 		},
@@ -105,19 +107,19 @@ func NewApp() *App {
 	})
 	app.bridge.ApplyControllerConfig(toBridgeControllerConfig(settingsStore.Get().Controller))
 	app.bridge.StartBackgroundMonitor()
-	app.syncLocalSteamPlaytimes()
 	return app
 }
 
-func (a *App) syncLocalSteamPlaytimes() {
+func (a *App) syncLocalSteamPlaytimes() bool {
 	steamPath := steam.FindSteamPath()
 	if steamPath == "" {
-		return
+		return false
 	}
 	localPlaytimes := steam.ReadLocalPlaytimes(steamPath, a.settings.Get().Steam.SteamID)
 	if len(localPlaytimes) == 0 {
-		return
+		return false
 	}
+	updatedAny := false
 	for _, g := range a.store.List() {
 		if g.SteamAppID <= 0 {
 			continue
@@ -132,15 +134,18 @@ func (a *App) syncLocalSteamPlaytimes() {
 			lastPlayedISO = time.Unix(lp.LastPlayedUnix, 0).UTC().Format(time.RFC3339)
 		}
 		if playSec > g.PlayTimeSeconds || (lastPlayedISO != "" && lastPlayedISO > g.LastPlayedAt) {
-			_, _, _ = a.store.UpsertSteamGame(library.SteamUpsertInput{
+			if _, _, err := a.store.UpsertSteamGame(library.SteamUpsertInput{
 				SteamAppID:      g.SteamAppID,
 				Title:           g.Title,
 				PlayTimeSeconds: playSec,
 				LastPlayedAt:    lastPlayedISO,
 				CreateIfMissing: false,
-			})
+			}); err == nil {
+				updatedAny = true
+			}
 		}
 	}
+	return updatedAny
 }
 
 func toBridgeControllerConfig(c settings.ControllerSettings) inputbridge.ControllerConfig {
@@ -163,9 +168,11 @@ func (a *App) ShouldStartFullscreen() bool {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	if a.ShouldStartFullscreen() {
-		runtime.WindowFullscreen(ctx)
-	}
+	go func() {
+		if a.syncLocalSteamPlaytimes() && a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "library:updated", nil)
+		}
+	}()
 	if a.bridge != nil {
 		a.bridge.StartBackgroundMonitor()
 	}
@@ -183,6 +190,10 @@ func (a *App) startup(ctx context.Context) {
 			}
 		})
 	}
+}
+
+func (a *App) domReady(ctx context.Context) {
+	a.isDomReady.Store(true)
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -413,6 +424,9 @@ func (a *App) ToggleFullscreen() bool {
 	}
 	if runtime.WindowIsFullscreen(a.ctx) {
 		runtime.WindowUnfullscreen(a.ctx)
+		runtime.WindowUnmaximise(a.ctx)
+		runtime.WindowSetSize(a.ctx, 1240, 800)
+		runtime.WindowCenter(a.ctx)
 		return false
 	}
 	runtime.WindowFullscreen(a.ctx)
