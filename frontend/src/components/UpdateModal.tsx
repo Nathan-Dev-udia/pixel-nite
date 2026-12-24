@@ -332,7 +332,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             {downloadedPath && !downloading && (
               <div className="update-status-banner is-success">
                 <span>
-                  Download concluído e aberto no Explorer:{' '}
+                  {downloadedPath.toLowerCase().endsWith('.exe')
+                    ? 'Instalador baixado e iniciado: '
+                    : 'Download concluído e aberto no Explorer: '}
                   <strong>{downloadedPath}</strong>
                 </span>
               </div>

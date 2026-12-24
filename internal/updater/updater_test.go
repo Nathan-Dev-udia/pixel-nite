@@ -21,3 +21,29 @@ func TestIsNewerVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectDownloadAsset(t *testing.T) {
+	assets := []releaseAsset{
+		{Name: "pixelnite.exe", BrowserDownloadURL: "https://example.com/pixelnite.exe"},
+		{Name: "pixelnite-windows-amd64.zip", BrowserDownloadURL: "https://example.com/pixelnite-windows-amd64.zip"},
+		{Name: "Pixelnite-Setup-windows-amd64.exe", BrowserDownloadURL: "https://example.com/Pixelnite-Setup-windows-amd64.exe"},
+	}
+	if got := selectDownloadAsset(assets); got != "https://example.com/Pixelnite-Setup-windows-amd64.exe" {
+		t.Fatalf("expected setup exe, got %q", got)
+	}
+
+	zipAndExe := assets[:2]
+	if got := selectDownloadAsset(zipAndExe); got != "https://example.com/pixelnite-windows-amd64.zip" {
+		t.Fatalf("expected windows zip fallback, got %q", got)
+	}
+
+	if !isInstallerPath("Pixelnite-Setup-windows-amd64.exe") {
+		t.Fatalf("expected Setup exe to be detected as installer")
+	}
+	if !isInstallerPath("pixelnite-amd64-installer.exe") {
+		t.Fatalf("expected installer exe to be detected as installer")
+	}
+	if isInstallerPath("pixelnite.exe") {
+		t.Fatalf("did not expect plain exe to be detected as installer")
+	}
+}

@@ -30,15 +30,43 @@ type UpdateInfo struct {
 	PublishedAt    string `json:"publishedAt"`
 }
 
+type releaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+}
+
 type githubRelease struct {
-	TagName     string `json:"tag_name"`
-	HTMLURL     string `json:"html_url"`
-	Body        string `json:"body"`
-	PublishedAt string `json:"published_at"`
-	Assets      []struct {
-		Name               string `json:"name"`
-		BrowserDownloadURL string `json:"browser_download_url"`
-	} `json:"assets"`
+	TagName     string         `json:"tag_name"`
+	HTMLURL     string         `json:"html_url"`
+	Body        string         `json:"body"`
+	PublishedAt string         `json:"published_at"`
+	Assets      []releaseAsset `json:"assets"`
+}
+
+func isInstallerPath(name string) bool {
+	lc := strings.ToLower(strings.TrimSpace(name))
+	return strings.HasSuffix(lc, ".exe") && (strings.Contains(lc, "installer") || strings.Contains(lc, "setup"))
+}
+
+func selectDownloadAsset(assets []releaseAsset) string {
+	for _, asset := range assets {
+		if isInstallerPath(asset.Name) {
+			return asset.BrowserDownloadURL
+		}
+	}
+	for _, asset := range assets {
+		lc := strings.ToLower(asset.Name)
+		if strings.HasSuffix(lc, ".zip") && strings.Contains(lc, "windows") {
+			return asset.BrowserDownloadURL
+		}
+	}
+	for _, asset := range assets {
+		lc := strings.ToLower(asset.Name)
+		if strings.HasSuffix(lc, ".exe") || strings.HasSuffix(lc, ".zip") {
+			return asset.BrowserDownloadURL
+		}
+	}
+	return ""
 }
 
 // IsNewerVersion returns true if latest semver is strictly newer than current.
@@ -108,23 +136,7 @@ func CheckLatest(currentVersion string) (UpdateInfo, error) {
 		return UpdateInfo{}, err
 	}
 
-	downloadURL := ""
-	for _, asset := range rel.Assets {
-		lc := strings.ToLower(asset.Name)
-		if strings.HasSuffix(lc, ".zip") && strings.Contains(lc, "windows") {
-			downloadURL = asset.BrowserDownloadURL
-			break
-		}
-	}
-	if downloadURL == "" {
-		for _, asset := range rel.Assets {
-			lc := strings.ToLower(asset.Name)
-			if strings.HasSuffix(lc, ".exe") || strings.HasSuffix(lc, ".zip") {
-				downloadURL = asset.BrowserDownloadURL
-				break
-			}
-		}
-	}
+	downloadURL := selectDownloadAsset(rel.Assets)
 
 	latest := strings.TrimSpace(rel.TagName)
 	return UpdateInfo{
@@ -191,6 +203,10 @@ func DownloadReleaseAsset(downloadURL string) (string, error) {
 		return "", err
 	}
 
-	_ = exec.Command("explorer.exe", "/select,", dest).Start()
+	if isInstallerPath(dest) {
+		_ = exec.Command("cmd.exe", "/C", "start", "", dest).Start()
+	} else {
+		_ = exec.Command("explorer.exe", "/select,", dest).Start()
+	}
 	return dest, nil
 }
