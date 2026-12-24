@@ -27,6 +27,93 @@ export namespace captures {
 
 }
 
+export namespace deals {
+	
+	export class StoreOffer {
+	    storeId: string;
+	    storeName: string;
+	    priceBrl: number;
+	    originalPriceBrl: number;
+	    discountPercent: number;
+	    isPromo: boolean;
+	    priceLabel: string;
+	    originalLabel: string;
+	    isEstimatedBrl: boolean;
+	    url: string;
+	    currency: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreOffer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.storeId = source["storeId"];
+	        this.storeName = source["storeName"];
+	        this.priceBrl = source["priceBrl"];
+	        this.originalPriceBrl = source["originalPriceBrl"];
+	        this.discountPercent = source["discountPercent"];
+	        this.isPromo = source["isPromo"];
+	        this.priceLabel = source["priceLabel"];
+	        this.originalLabel = source["originalLabel"];
+	        this.isEstimatedBrl = source["isEstimatedBrl"];
+	        this.url = source["url"];
+	        this.currency = source["currency"];
+	    }
+	}
+	export class GameDealGroup {
+	    id: string;
+	    title: string;
+	    coverUrl: string;
+	    heroUrl: string;
+	    steamAppId: number;
+	    bestPriceBrl: number;
+	    bestPriceLabel: string;
+	    bestStoreName: string;
+	    maxDiscountPercent: number;
+	    hasDiscount: boolean;
+	    offers: StoreOffer[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GameDealGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.coverUrl = source["coverUrl"];
+	        this.heroUrl = source["heroUrl"];
+	        this.steamAppId = source["steamAppId"];
+	        this.bestPriceBrl = source["bestPriceBrl"];
+	        this.bestPriceLabel = source["bestPriceLabel"];
+	        this.bestStoreName = source["bestStoreName"];
+	        this.maxDiscountPercent = source["maxDiscountPercent"];
+	        this.hasDiscount = source["hasDiscount"];
+	        this.offers = this.convertValues(source["offers"], StoreOffer);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace inputbridge {
 	
 	export class ControllerTelemetry {
@@ -572,6 +659,192 @@ export namespace updater {
 	        this.packageUrl = source["packageUrl"];
 	        this.releaseNotes = source["releaseNotes"];
 	        this.publishedAt = source["publishedAt"];
+	    }
+	}
+
+}
+
+export namespace wishlist {
+	
+	export class PromoNotification {
+	    id: string;
+	    wishlistId: string;
+	    title: string;
+	    coverUrl: string;
+	    storeName: string;
+	    priceLabel: string;
+	    originalLabel: string;
+	    discountPercent: number;
+	    offerUrl: string;
+	    steamAppId: number;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PromoNotification(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.wishlistId = source["wishlistId"];
+	        this.title = source["title"];
+	        this.coverUrl = source["coverUrl"];
+	        this.storeName = source["storeName"];
+	        this.priceLabel = source["priceLabel"];
+	        this.originalLabel = source["originalLabel"];
+	        this.discountPercent = source["discountPercent"];
+	        this.offerUrl = source["offerUrl"];
+	        this.steamAppId = source["steamAppId"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+	export class WishlistItem {
+	    id: string;
+	    title: string;
+	    coverUrl: string;
+	    heroUrl: string;
+	    steamAppId: number;
+	    addedAt: string;
+	    priceBrl: number;
+	    originalPriceBrl: number;
+	    discountPercent: number;
+	    isPromo: boolean;
+	    priceLabel: string;
+	    originalLabel: string;
+	    storeName: string;
+	    offerUrl: string;
+	    lastCheckedAt: string;
+	    acknowledgedDiscount: number;
+	    acknowledgedPriceBrl: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WishlistItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.coverUrl = source["coverUrl"];
+	        this.heroUrl = source["heroUrl"];
+	        this.steamAppId = source["steamAppId"];
+	        this.addedAt = source["addedAt"];
+	        this.priceBrl = source["priceBrl"];
+	        this.originalPriceBrl = source["originalPriceBrl"];
+	        this.discountPercent = source["discountPercent"];
+	        this.isPromo = source["isPromo"];
+	        this.priceLabel = source["priceLabel"];
+	        this.originalLabel = source["originalLabel"];
+	        this.storeName = source["storeName"];
+	        this.offerUrl = source["offerUrl"];
+	        this.lastCheckedAt = source["lastCheckedAt"];
+	        this.acknowledgedDiscount = source["acknowledgedDiscount"];
+	        this.acknowledgedPriceBrl = source["acknowledgedPriceBrl"];
+	    }
+	}
+	export class PromoCheckResult {
+	    items: WishlistItem[];
+	    notifications: PromoNotification[];
+	    newNotifications: PromoNotification[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PromoCheckResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], WishlistItem);
+	        this.notifications = this.convertValues(source["notifications"], PromoNotification);
+	        this.newNotifications = this.convertValues(source["newNotifications"], PromoNotification);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ToggleResult {
+	    added: boolean;
+	    item: WishlistItem;
+	    items: WishlistItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ToggleResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.added = source["added"];
+	        this.item = this.convertValues(source["item"], WishlistItem);
+	        this.items = this.convertValues(source["items"], WishlistItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WishlistInput {
+	    id: string;
+	    title: string;
+	    coverUrl: string;
+	    heroUrl: string;
+	    steamAppId: number;
+	    priceBrl: number;
+	    originalPriceBrl: number;
+	    discountPercent: number;
+	    isPromo: boolean;
+	    priceLabel: string;
+	    originalLabel: string;
+	    storeName: string;
+	    offerUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WishlistInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.coverUrl = source["coverUrl"];
+	        this.heroUrl = source["heroUrl"];
+	        this.steamAppId = source["steamAppId"];
+	        this.priceBrl = source["priceBrl"];
+	        this.originalPriceBrl = source["originalPriceBrl"];
+	        this.discountPercent = source["discountPercent"];
+	        this.isPromo = source["isPromo"];
+	        this.priceLabel = source["priceLabel"];
+	        this.originalLabel = source["originalLabel"];
+	        this.storeName = source["storeName"];
+	        this.offerUrl = source["offerUrl"];
 	    }
 	}
 

@@ -22,12 +22,15 @@ export interface ConnectedController {
 const AXIS_THRESHOLD = 0.55;
 const REPEAT_DELAY_MS = 220;
 
-export function useGamepad(callbacks: GamepadCallbacks): ConnectedController[] {
+export function useGamepad(callbacks: GamepadCallbacks, enabled = true): ConnectedController[] {
   const [controllers, setControllers] = useState<ConnectedController[]>([]);
   const cbRef = useRef(callbacks);
   cbRef.current = callbacks;
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     const syncControllers = () => {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       const active: ConnectedController[] = [];
@@ -95,7 +98,7 @@ export function useGamepad(callbacks: GamepadCallbacks): ConnectedController[] {
       window.removeEventListener('gamepadconnected', syncControllers);
       window.removeEventListener('gamepaddisconnected', syncControllers);
     };
-  }, []);
+  }, [enabled]);
 
   return controllers;
 }

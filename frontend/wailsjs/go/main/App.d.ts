@@ -3,9 +3,11 @@
 import {library} from '../models';
 import {captures} from '../models';
 import {updater} from '../models';
+import {wishlist} from '../models';
 import {steam} from '../models';
 import {settings} from '../models';
 import {inputbridge} from '../models';
+import {deals} from '../models';
 import {stores} from '../models';
 import {scanner} from '../models';
 import {metadata} from '../models';
@@ -23,6 +25,10 @@ export function CancelSteamLogin():Promise<void>;
 export function CaptureScreen(arg1:string):Promise<captures.Capture>;
 
 export function CheckForUpdates():Promise<updater.UpdateInfo>;
+
+export function CheckWishlistPromos():Promise<wishlist.PromoCheckResult>;
+
+export function ClearNotifications():Promise<void>;
 
 export function ConnectSteamAccount(arg1:string,arg2:string):Promise<steam.Profile>;
 
@@ -48,7 +54,11 @@ export function GetCaptures():Promise<Array<captures.Capture>>;
 
 export function GetControllers():Promise<Array<inputbridge.ControllerTelemetry>>;
 
+export function GetFeaturedStoreDeals():Promise<Array<deals.GameDealGroup>>;
+
 export function GetGames():Promise<Array<library.Game>>;
+
+export function GetPromoNotifications():Promise<Array<wishlist.PromoNotification>>;
 
 export function GetRunningGameIDs():Promise<Array<string>>;
 
@@ -57,6 +67,8 @@ export function GetRunningSessions():Promise<Record<string, number>>;
 export function GetSettings():Promise<settings.Settings>;
 
 export function GetStoresOverview():Promise<Array<stores.StoreInfo>>;
+
+export function GetWishlist():Promise<Array<wishlist.WishlistItem>>;
 
 export function HasReturnableGame():Promise<boolean>;
 
@@ -88,6 +100,8 @@ export function PreviewControllerConfig(arg1:settings.ControllerSettings):Promis
 
 export function RefreshBridgeStatus():Promise<inputbridge.Status>;
 
+export function RemoveFromWishlist(arg1:string):Promise<Array<wishlist.WishlistItem>>;
+
 export function ScanConfiguredFolders():Promise<Array<scanner.ScanResult>>;
 
 export function ScanFolder(arg1:string):Promise<scanner.ScanResult>;
@@ -95,6 +109,8 @@ export function ScanFolder(arg1:string):Promise<scanner.ScanResult>;
 export function ScanStoreGames(arg1:string):Promise<Array<stores.StoreGame>>;
 
 export function SearchMetadata(arg1:string):Promise<Array<metadata.SearchResult>>;
+
+export function SearchStoreDeals(arg1:string):Promise<Array<deals.GameDealGroup>>;
 
 export function ShouldStartFullscreen():Promise<boolean>;
 
@@ -105,6 +121,8 @@ export function StopGame(arg1:string):Promise<void>;
 export function SyncSteamLibrary(arg1:steam.SyncOptions):Promise<steam.SyncSummary>;
 
 export function ToggleFullscreen():Promise<boolean>;
+
+export function ToggleWishlist(arg1:wishlist.WishlistInput):Promise<wishlist.ToggleResult>;
 
 export function UpdateGame(arg1:string,arg2:library.GameInput):Promise<library.Game>;
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import appIcon from '../assets/images/app-icon.png';
 import { PromptItem } from './ButtonPrompt';
-import { InputMode, UITheme, UpdateInfo, UpdateProgress } from '../types';
+import { InputMode, PromoNotification, UITheme, UpdateInfo, UpdateProgress } from '../types';
 
 interface UpdateAction {
   id: string;
@@ -17,6 +17,7 @@ interface UpdateModalProps {
   inputMode: InputMode;
   appVersion: string;
   updateInfo: UpdateInfo | null;
+  promoNotifications?: PromoNotification[];
   checking: boolean;
   downloading: boolean;
   progress?: UpdateProgress | null;
@@ -27,6 +28,8 @@ interface UpdateModalProps {
   onDownload: () => void;
   onOpenReleaseUrl: () => void;
   onCheckUpdates: () => void;
+  onOpenPromoOffer?: (notif: PromoNotification) => void;
+  onClearNotifications?: () => void;
 }
 
 function formatVersion(v: string | undefined): string {
@@ -59,7 +62,7 @@ function getThemeLabel(theme: UITheme): string {
     case 'xbox':
       return 'Atualização do Pixelnite';
     default:
-      return 'Central de Atualizações';
+      return 'Central de Notificações';
   }
 }
 
@@ -69,6 +72,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   inputMode,
   appVersion,
   updateInfo,
+  promoNotifications = [],
   checking,
   downloading,
   progress,
@@ -79,11 +83,18 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   onDownload,
   onOpenReleaseUrl,
   onCheckUpdates,
+  onOpenPromoOffer,
+  onClearNotifications,
 }) => {
+  const [focusSection, setFocusSection] = useState<'promos' | 'actions'>('actions');
+  const [focusedPromoIdx, setFocusedPromoIdx] = useState(0);
   const [focusedIdx, setFocusedIdx] = useState(0);
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const promoRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const hasUpdate = Boolean(updateInfo?.hasUpdate);
+  const hasPromos = promoNotifications.length > 0;
+  const totalNotifs = (hasUpdate ? 1 : 0) + promoNotifications.length;
   const currentVer = formatVersion(updateInfo?.currentVersion || appVersion);
   const latestVer = formatVersion(updateInfo?.latestVersion || appVersion);
   const publishedText = formatPublishedDate(updateInfo?.publishedAt);
@@ -119,48 +130,54 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           onSelect: onOpenReleaseUrl,
         });
       }
+    } else {
+      list.push({
+        id: 'recheck',
+        label: checking ? 'Verificando...' : 'Verificar atualizações',
+        primary: !hasPromos,
+        disabled: checking,
+        onSelect: onCheckUpdates,
+      });
+    }
 
+    if (onClearNotifications && (hasPromos || hasUpdate)) {
+      list.push({
+        id: 'clear-notifs',
+        label: 'Limpar notificações',
+        onSelect: onClearNotifications,
+      });
+    }
+
+    if (hasUpdate) {
       list.push({
         id: 'recheck',
         label: checking ? 'Verificando...' : 'Verificar novamente',
         disabled: checking,
         onSelect: onCheckUpdates,
       });
-
-      list.push({
-        id: 'close',
-        label: 'Mais tarde',
-        onSelect: onClose,
-      });
     } else {
       list.push({
-        id: 'recheck',
-        label: checking ? 'Verificando...' : 'Verificar atualizações',
-        primary: true,
-        disabled: checking,
-        onSelect: onCheckUpdates,
-      });
-
-      list.push({
         id: 'open-release',
-        label: 'Ver Releases no GitHub',
+        label: 'Releases',
         onSelect: onOpenReleaseUrl,
       });
-
-      list.push({
-        id: 'close',
-        label: 'Fechar',
-        onSelect: onClose,
-      });
     }
+
+    list.push({
+      id: 'close',
+      label: hasUpdate ? 'Mais tarde' : 'Fechar',
+      onSelect: onClose,
+    });
 
     return list;
   }, [
     canUpdateDirectly,
     checking,
     downloading,
+    hasPromos,
     hasUpdate,
     onCheckUpdates,
+    onClearNotifications,
     onClose,
     onDownload,
     onOpenReleaseUrl,
@@ -169,22 +186,35 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      if (hasPromos && !hasUpdate) {
+        setFocusSection('promos');
+        setFocusedPromoIdx(0);
+      } else {
+        setFocusSection('actions');
+      }
       setFocusedIdx(0);
     }
-  }, [isOpen, hasUpdate]);
+  }, [isOpen, hasUpdate, hasPromos]);
 
   useEffect(() => {
     if (!isOpen) return;
     if (focusedIdx >= actions.length) {
       setFocusedIdx(Math.max(0, actions.length - 1));
     }
-  }, [actions.length, focusedIdx, isOpen]);
+    if (focusedPromoIdx >= promoNotifications.length) {
+      setFocusedPromoIdx(Math.max(0, promoNotifications.length - 1));
+      if (promoNotifications.length === 0) setFocusSection('actions');
+    }
+  }, [actions.length, focusedIdx, focusedPromoIdx, isOpen, promoNotifications.length]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const el = btnRefs.current[focusedIdx];
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [focusedIdx, isOpen]);
+    if (focusSection === 'actions') {
+      btnRefs.current[focusedIdx]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else {
+      promoRefs.current[focusedPromoIdx]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [focusSection, focusedIdx, focusedPromoIdx, isOpen]);
 
   useEffect(() => {
     if (!navHandlerRef) return;
@@ -194,22 +224,39 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     }
 
     navHandlerRef.current = (action: string) => {
-      if (downloading) {
-        return;
-      }
+      if (downloading) return;
       if (action === 'back') {
         onClose();
         return;
       }
-      if (action === 'left' || action === 'up') {
+
+      if (focusSection === 'promos' && hasPromos) {
+        if (action === 'up') {
+          setFocusedPromoIdx((prev) => Math.max(0, prev - 1));
+        } else if (action === 'down') {
+          if (focusedPromoIdx >= promoNotifications.length - 1) {
+            setFocusSection('actions');
+          } else {
+            setFocusedPromoIdx((prev) => Math.min(promoNotifications.length - 1, prev + 1));
+          }
+        } else if (action === 'confirm') {
+          const notif = promoNotifications[focusedPromoIdx];
+          if (notif && onOpenPromoOffer) onOpenPromoOffer(notif);
+        }
+        return;
+      }
+
+      // actions section
+      if (action === 'left') {
         setFocusedIdx((prev) => (prev > 0 ? prev - 1 : actions.length - 1));
-        return;
-      }
-      if (action === 'right' || action === 'down') {
+      } else if (action === 'right') {
         setFocusedIdx((prev) => (prev + 1) % actions.length);
-        return;
-      }
-      if (action === 'confirm') {
+      } else if (action === 'up' && hasPromos) {
+        setFocusSection('promos');
+        setFocusedPromoIdx(promoNotifications.length - 1);
+      } else if (action === 'down') {
+        setFocusedIdx((prev) => (prev + 1) % actions.length);
+      } else if (action === 'confirm') {
         const current = actions[focusedIdx];
         if (current && !current.disabled) {
           current.onSelect();
@@ -220,7 +267,19 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     return () => {
       navHandlerRef.current = null;
     };
-  }, [actions, downloading, focusedIdx, isOpen, navHandlerRef, onClose]);
+  }, [
+    actions,
+    downloading,
+    focusSection,
+    focusedIdx,
+    focusedPromoIdx,
+    hasPromos,
+    isOpen,
+    navHandlerRef,
+    onClose,
+    onOpenPromoOffer,
+    promoNotifications,
+  ]);
 
   if (!isOpen) return null;
 
@@ -233,8 +292,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       ? 'Atualizando o software do sistema...'
       : `Atualizando o Pixelnite para ${latestVer}...`;
 
-  const stageMessage =
-    progress?.message || 'Preparando atualização do sistema...';
+  const stageMessage = progress?.message || 'Preparando atualização do sistema...';
 
   const xboxActiveStep =
     progress?.stage === 'restarting'
@@ -253,13 +311,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={
-        downloading
-          ? 'Atualizando o sistema'
-          : hasUpdate
-          ? 'Atualização disponível'
-          : 'Notificações e atualizações'
-      }
+      aria-label={downloading ? 'Atualizando o sistema' : 'Notificações e atualizações'}
     >
       <div
         className={`update-modal update-modal--${theme} ${
@@ -320,10 +372,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 <strong className="update-progress-pct">{pct}%</strong>
               </div>
               <div className="update-progress-track">
-                <div
-                  className="update-progress-fill"
-                  style={{ width: `${pct}%` }}
-                />
+                <div className="update-progress-fill" style={{ width: `${pct}%` }} />
               </div>
             </div>
 
@@ -353,9 +402,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 {isPs5 ? (
                   <div className="update-ps5-badge" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M12 3v12" />
-                      <path d="m7 10 5 5 5-5" />
-                      <path d="M5 20h14" />
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
                   </div>
                 ) : isPs4 ? (
@@ -368,9 +416,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 ) : isXbox ? (
                   <div className="update-xbox-badge" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 12a9 9 0 1 1-9-9" />
-                      <path d="M12 7v8" />
-                      <path d="m8.5 11.5 3.5 3.5 3.5-3.5" />
+                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
                   </div>
                 ) : (
@@ -379,12 +426,10 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
                 <div>
                   <div className="update-modal-kicker">
-                    {hasUpdate ? getThemeLabel(theme) : 'Notificações'}
+                    {totalNotifs > 0 ? `${getThemeLabel(theme)} · ${totalNotifs} aviso(s)` : 'Notificações'}
                   </div>
                   <h2 className="update-modal-title">
-                    {hasUpdate
-                      ? `Nova versão disponível: ${latestVer}`
-                      : 'Nenhuma atualização pendente'}
+                    {totalNotifs > 0 ? 'Notificações' : 'Tudo em dia'}
                   </h2>
                 </div>
               </div>
@@ -399,12 +444,62 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             </header>
 
             <div className="update-modal-body">
+              {hasPromos && (
+                <div className="notif-promos-section">
+                  <div className="notif-section-label">
+                    Promoções da sua Lista de Desejos ({promoNotifications.length})
+                  </div>
+                  <div className="notif-promos-list">
+                    {promoNotifications.map((notif, idx) => {
+                      const isFocused = focusSection === 'promos' && focusedPromoIdx === idx;
+                      return (
+                        <button
+                          key={notif.id}
+                          ref={(el) => {
+                            promoRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          className={`notif-promo-item ${isFocused ? 'is-focused' : ''}`}
+                          onMouseEnter={() => {
+                            setFocusSection('promos');
+                            setFocusedPromoIdx(idx);
+                          }}
+                          onClick={() => onOpenPromoOffer?.(notif)}
+                        >
+                          <div className="notif-promo-thumb">
+                            {notif.coverUrl ? (
+                              <img src={notif.coverUrl} alt="" />
+                            ) : (
+                              <span>{notif.title.slice(0, 2).toUpperCase()}</span>
+                            )}
+                          </div>
+                          <div className="notif-promo-info">
+                            <strong>{notif.title}</strong>
+                            <span>
+                              Em promoção na loja <b>{notif.storeName}</b>
+                            </span>
+                          </div>
+                          <div className="notif-promo-price">
+                            <span className="sdv-discount-badge">-{notif.discountPercent}%</span>
+                            <div className="notif-promo-nums">
+                              {notif.originalLabel && <del>{notif.originalLabel}</del>}
+                              <strong>{(notif.priceLabel || '').split(' (')[0]}</strong>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {hasUpdate ? (
                 <>
+                  <div className="notif-section-label">Atualização do sistema</div>
                   <p className="update-modal-lead">
                     {publishedText
-                      ? `Uma nova versão do Pixelnite foi publicada em ${publishedText}. Pressione "Atualizar agora" para atualizar automaticamente sem sair do controle.`
-                      : 'Uma nova versão do Pixelnite foi publicada no GitHub Releases. Pressione "Atualizar agora" para atualizar automaticamente sem sair do controle.'}
+                      ? `Nova versão ${latestVer} publicada em ${publishedText}. Pressione "Atualizar agora" para instalar sem sair do controle.`
+                      : `Nova versão ${latestVer} publicada no GitHub Releases. Pressione "Atualizar agora" para instalar sem sair do controle.`}
                   </p>
 
                   <div className="update-notes-card">
@@ -423,10 +518,11 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                     </svg>
                   </div>
                   <div>
-                    <strong>Tudo em dia!</strong>
+                    <strong>Sistema atualizado ({currentVer})</strong>
                     <p>
-                      Você já está usando a versão mais recente do Pixelnite ({currentVer}).
-                      Assim que uma nova Release for publicada no GitHub, ela aparecerá aqui automaticamente.
+                      {hasPromos
+                        ? 'Nenhuma atualização do Pixelnite pendente no momento.'
+                        : 'Nenhuma notificação ou atualização pendente. Quando um jogo da sua Lista de Desejos entrar em promoção ou uma nova Release sair, ela aparecerá aqui.'}
                     </p>
                   </div>
                 </div>
@@ -461,9 +557,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                     type="button"
                     disabled={act.disabled}
                     className={`update-action-btn ${act.primary ? 'is-primary' : ''} ${
-                      idx === focusedIdx ? 'is-focused' : ''
+                      focusSection === 'actions' && idx === focusedIdx ? 'is-focused' : ''
                     }`}
-                    onMouseEnter={() => setFocusedIdx(idx)}
+                    onMouseEnter={() => {
+                      setFocusSection('actions');
+                      setFocusedIdx(idx);
+                    }}
                     onClick={act.onSelect}
                   >
                     {act.label}

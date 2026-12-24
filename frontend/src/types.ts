@@ -198,6 +198,96 @@ export interface UpdateProgress {
   message: string;
 }
 
+export interface StoreOffer {
+  storeId: string;
+  storeName: string;
+  priceBrl: number;
+  originalPriceBrl: number;
+  discountPercent: number;
+  isPromo: boolean;
+  priceLabel: string;
+  originalLabel: string;
+  isEstimatedBrl: boolean;
+  url: string;
+  currency: 'BRL' | 'USD';
+}
+
+export interface GameDealGroup {
+  id: string;
+  title: string;
+  coverUrl: string;
+  heroUrl?: string;
+  steamAppId: number;
+  bestPriceBrl: number;
+  bestPriceLabel: string;
+  bestStoreName: string;
+  maxDiscountPercent: number;
+  hasDiscount: boolean;
+  offers: StoreOffer[];
+}
+
+export interface WishlistItem {
+  id: string;
+  title: string;
+  coverUrl: string;
+  heroUrl: string;
+  steamAppId: number;
+  addedAt: string;
+  priceBrl: number;
+  originalPriceBrl: number;
+  discountPercent: number;
+  isPromo: boolean;
+  priceLabel: string;
+  originalLabel: string;
+  storeName: string;
+  offerUrl: string;
+  lastCheckedAt: string;
+  acknowledgedDiscount: number;
+  acknowledgedPriceBrl: number;
+}
+
+export interface WishlistInput {
+  id: string;
+  title: string;
+  coverUrl: string;
+  heroUrl: string;
+  steamAppId: number;
+  priceBrl: number;
+  originalPriceBrl: number;
+  discountPercent: number;
+  isPromo: boolean;
+  priceLabel: string;
+  originalLabel: string;
+  storeName: string;
+  offerUrl: string;
+}
+
+export interface WishlistToggleResult {
+  added: boolean;
+  item: WishlistItem;
+  items: WishlistItem[];
+}
+
+export interface PromoNotification {
+  id: string;
+  wishlistId: string;
+  title: string;
+  coverUrl: string;
+  storeName: string;
+  priceLabel: string;
+  originalLabel: string;
+  discountPercent: number;
+  offerUrl: string;
+  steamAppId: number;
+  createdAt: string;
+}
+
+export interface PromoCheckResult {
+  items: WishlistItem[];
+  notifications: PromoNotification[];
+  newNotifications: PromoNotification[];
+}
+
 export interface AppSettings {
   introVideoPath: string;
   introVideoByTheme: Partial<Record<UITheme, string>>;

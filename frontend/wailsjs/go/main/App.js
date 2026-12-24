@@ -30,6 +30,14 @@ export function CheckForUpdates() {
   return window['go']['main']['App']['CheckForUpdates']();
 }
 
+export function CheckWishlistPromos() {
+  return window['go']['main']['App']['CheckWishlistPromos']();
+}
+
+export function ClearNotifications() {
+  return window['go']['main']['App']['ClearNotifications']();
+}
+
 export function ConnectSteamAccount(arg1, arg2) {
   return window['go']['main']['App']['ConnectSteamAccount'](arg1, arg2);
 }
@@ -78,8 +86,16 @@ export function GetControllers() {
   return window['go']['main']['App']['GetControllers']();
 }
 
+export function GetFeaturedStoreDeals() {
+  return window['go']['main']['App']['GetFeaturedStoreDeals']();
+}
+
 export function GetGames() {
   return window['go']['main']['App']['GetGames']();
+}
+
+export function GetPromoNotifications() {
+  return window['go']['main']['App']['GetPromoNotifications']();
 }
 
 export function GetRunningGameIDs() {
@@ -96,6 +112,10 @@ export function GetSettings() {
 
 export function GetStoresOverview() {
   return window['go']['main']['App']['GetStoresOverview']();
+}
+
+export function GetWishlist() {
+  return window['go']['main']['App']['GetWishlist']();
 }
 
 export function HasReturnableGame() {
@@ -158,6 +178,10 @@ export function RefreshBridgeStatus() {
   return window['go']['main']['App']['RefreshBridgeStatus']();
 }
 
+export function RemoveFromWishlist(arg1) {
+  return window['go']['main']['App']['RemoveFromWishlist'](arg1);
+}
+
 export function ScanConfiguredFolders() {
   return window['go']['main']['App']['ScanConfiguredFolders']();
 }
@@ -172,6 +196,10 @@ export function ScanStoreGames(arg1) {
 
 export function SearchMetadata(arg1) {
   return window['go']['main']['App']['SearchMetadata'](arg1);
+}
+
+export function SearchStoreDeals(arg1) {
+  return window['go']['main']['App']['SearchStoreDeals'](arg1);
 }
 
 export function ShouldStartFullscreen() {
@@ -192,6 +220,10 @@ export function SyncSteamLibrary(arg1) {
 
 export function ToggleFullscreen() {
   return window['go']['main']['App']['ToggleFullscreen']();
+}
+
+export function ToggleWishlist(arg1) {
+  return window['go']['main']['App']['ToggleWishlist'](arg1);
 }
 
 export function UpdateGame(arg1, arg2) {

@@ -11057,3 +11057,1915 @@ kbd,
   font-size: 13px;
   color: rgba(241, 245, 249, 0.68);
 }
+
+/* =========================================================================
+   Low-Power Game Mode (pauses GPU/CSS animations while a game is focused)
+   ========================================================================= */
+
+.app-shell[data-low-power='true'],
+.app-shell[data-low-power='true'] *,
+.app-shell[data-low-power='true'] *::before,
+.app-shell[data-low-power='true'] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+/* =========================================================================
+   Store & Multi-Store Price Comparison View (Loja & Ofertas)
+   ========================================================================= */
+
+.console-store-wrap {
+  padding: 20px 52px 32px;
+  height: calc(100vh - 90px);
+  display: flex;
+  flex-direction: column;
+}
+
+.ps4-store-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 22px 52px 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.sdv-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  color: #f8fafc;
+  position: relative;
+}
+
+/* ── Store Header (PS5 loja.png inspired) ── */
+.sdv-store-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+}
+
+.sdv-store-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sdv-store-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.sdv-store-logo svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sdv-store-titles h2 {
+  margin: 0;
+  font-size: clamp(19px, 1.8vw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.sdv-store-titles span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.65);
+}
+
+.sdv-store-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-store-tab {
+  position: relative;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.64);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.sdv-store-tab:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sdv-store-tab.active {
+  color: #fff;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sdv-tab-count {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+.sdv-store-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sdv-round-icon {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.sdv-round-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sdv-round-icon:hover,
+.sdv-round-icon.active {
+  background: #f8fafc;
+  color: #090d16;
+  border-color: #ffffff;
+}
+
+.sdv-icon-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ec4899;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* ── Search drawer ── */
+.sdv-search-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sdv-search-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sdv-search-input {
+  flex: 1;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(6, 10, 20, 0.72);
+  color: #f8fafc;
+  font-size: 14px;
+  outline: none;
+}
+
+.sdv-search-input:focus {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+
+.sdv-search-btn,
+.sdv-clear-btn {
+  height: 40px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sdv-search-btn {
+  background: #f8fafc;
+  color: #090d16;
+}
+
+.sdv-clear-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+
+.sdv-filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sdv-filter-chips,
+.sdv-suggestions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-chip {
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(248, 250, 252, 0.85);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sdv-chip.active {
+  background: #f8fafc;
+  color: #090d16;
+  border-color: #ffffff;
+}
+
+.sdv-sugg-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: transparent;
+  color: rgba(241, 245, 249, 0.72);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.sdv-sugg-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.sdv-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+  font-size: 13px;
+}
+
+/* ── Catalog scroll + Bento Mosaic (PS5 loja.png) ── */
+.sdv-catalog-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.sdv-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: -8px;
+}
+
+.sdv-section-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.94);
+}
+
+.sdv-section-head span {
+  font-size: 12.5px;
+  color: rgba(241, 245, 249, 0.6);
+}
+
+.sdv-mosaic-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, minmax(175px, 210px));
+  grid-auto-columns: minmax(195px, 228px);
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 8px 6px 12px;
+}
+
+.sdv-square-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  padding: 6px;
+}
+
+.sdv-tile {
+  position: relative;
+  border: none;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+  background: #0d1322;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+}
+
+.sdv-tile.is-large {
+  grid-row: span 2;
+  grid-column: span 2;
+}
+
+.sdv-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.sdv-tile:hover img,
+.sdv-tile.selected img {
+  transform: scale(1.03);
+}
+
+.sdv-tile.selected {
+  outline-color: #ffffff;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  z-index: 2;
+}
+
+.sdv-tile-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+}
+
+.sdv-tile-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(6, 9, 18, 0.92) 0%,
+    rgba(6, 9, 18, 0.45) 42%,
+    rgba(6, 9, 18, 0.08) 100%
+  );
+}
+
+.sdv-tile-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sdv-heart-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.78);
+  color: #f472b6;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(8px);
+}
+
+.sdv-heart-badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sdv-tile-bottom {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sdv-tile-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+.sdv-tile.is-large .sdv-tile-title {
+  font-size: 20px;
+}
+
+.sdv-tile-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-tile-price {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdv-tile.is-large .sdv-tile-price {
+  font-size: 16px;
+}
+
+.sdv-tile-store {
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.74);
+}
+
+.sdv-discount-badge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #16a34a;
+  color: #ecfdf5;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+/* ── Horizontal promo shelf below mosaic ── */
+.sdv-promo-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sdv-promo-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+}
+
+.sdv-promo-card {
+  flex: 0 0 210px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.64);
+  overflow: hidden;
+  padding: 0;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.sdv-promo-card:hover {
+  transform: translateY(-2px);
+  border-color: #ffffff;
+}
+
+.sdv-promo-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0a0f1d;
+  overflow: hidden;
+}
+
+.sdv-promo-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sdv-promo-art .sdv-discount-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+.sdv-promo-info {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sdv-promo-info strong {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sdv-promo-info small {
+  font-size: 12px;
+  color: #4ade80;
+  font-weight: 600;
+}
+
+/* ── Product Detail View (PS5 detalheproduto.png) ── */
+.sdv-product-root {
+  overflow: hidden;
+  border-radius: 18px;
+  background: #050811;
+}
+
+.sdv-product-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sdv-product-backdrop img {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 82%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  opacity: 0.72;
+}
+
+.sdv-product-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #050811 0%, rgba(5, 8, 17, 0.96) 32%, rgba(5, 8, 17, 0.45) 66%, rgba(5, 8, 17, 0.25) 100%),
+    linear-gradient(to top, #050811 0%, rgba(5, 8, 17, 0.78) 24%, transparent 55%);
+}
+
+.sdv-product-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 30px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.sdv-product-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sdv-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.65);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+}
+
+.sdv-back-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.sdv-product-mini-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.88);
+}
+
+.sdv-product-mini-cover {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.sdv-product-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+  padding: 36px 0 12px;
+}
+
+.sdv-product-left {
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sdv-product-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-edition-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(248, 250, 252, 0.92);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(8px);
+}
+
+.sdv-product-title {
+  margin: 0;
+  font-size: clamp(28px, 3.6vw, 48px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+
+.sdv-product-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: rgba(241, 245, 249, 0.78);
+}
+
+.sdv-product-orig {
+  color: rgba(241, 245, 249, 0.5);
+}
+
+.sdv-product-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-price-cta {
+  height: 48px;
+  min-width: 156px;
+  padding: 0 26px;
+  border: none;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #090d16;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  outline: 2.5px solid transparent;
+  outline-offset: 4px;
+  transition: transform 0.14s ease, outline-color 0.14s ease, background 0.14s ease;
+}
+
+.sdv-price-cta:hover,
+.sdv-price-cta.is-focused {
+  outline-color: #ffffff;
+  transform: scale(1.02);
+}
+
+.sdv-price-cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sdv-wishlist-pill {
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(30, 36, 52, 0.72);
+  color: #f8fafc;
+  font-size: 14.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  outline: 2.5px solid transparent;
+  outline-offset: 4px;
+  transition: background 0.15s ease, color 0.15s ease, outline-color 0.15s ease;
+}
+
+.sdv-wishlist-pill svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sdv-wishlist-pill strong {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.sdv-wishlist-pill.is-wishlisted {
+  background: #f8fafc;
+  color: #090d16;
+  border-color: #ffffff;
+}
+
+.sdv-wishlist-pill.is-wishlisted svg {
+  color: #e11d48;
+}
+
+.sdv-wishlist-pill.is-focused {
+  outline-color: #ffffff;
+}
+
+.sdv-more-pill {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(30, 36, 52, 0.72);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  outline: 2.5px solid transparent;
+  outline-offset: 4px;
+}
+
+.sdv-more-pill.is-focused {
+  outline-color: #ffffff;
+}
+
+.sdv-product-info-card {
+  width: 268px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(15, 20, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sdv-pic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.74);
+}
+
+.sdv-pic-row strong {
+  color: #ffffff;
+}
+
+.sdv-pic-row.highlight strong {
+  color: #4ade80;
+}
+
+.sdv-product-info-card small {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(241, 245, 249, 0.58);
+}
+
+/* ── Offers comparison strip ── */
+.sdv-product-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sdv-product-offers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sdv-product-offers-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sdv-refresh-inline {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sdv-offers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+.sdv-offer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.65);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.sdv-offer-card.is-best {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(22, 163, 74, 0.14);
+}
+
+.sdv-offer-card.focused,
+.sdv-offer-card:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sdv-offer-store-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-offer-store-row strong {
+  font-size: 15px;
+}
+
+.sdv-best-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.22);
+  color: #86efac;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sdv-offer-left small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.68);
+}
+
+.sdv-offer-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.sdv-offer-right del {
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.55);
+}
+
+.sdv-offer-right strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdv-offer-right strong.is-promo {
+  color: #4ade80;
+}
+
+.sdv-offer-cta {
+  font-size: 11.5px;
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.sdv-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+  color: rgba(241, 245, 249, 0.72);
+}
+
+.sdv-empty-tall {
+  min-height: 260px;
+}
+
+.sdv-footer-hints {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+/* ── PS5 Wishlist Toast Card (adicionadonalista.png) ── */
+.ps5-wishlist-toast {
+  position: fixed;
+  top: 24px;
+  right: 26px;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 300px;
+  max-width: 420px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(30, 36, 50, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(22px);
+  color: #f8fafc;
+  animation: ps5ToastIn 0.24s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.ps5-wishlist-toast.wl-toast-promo {
+  cursor: pointer;
+  border-color: rgba(74, 222, 128, 0.5);
+}
+
+.ps5-wishlist-toast.wl-theme-ps4 {
+  border-radius: 2px;
+  background: rgba(0, 42, 122, 0.94);
+}
+
+.ps5-wishlist-toast.wl-theme-xbox {
+  border-radius: 6px;
+  border-left: 4px solid #22c55e;
+}
+
+@keyframes ps5ToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateX(0);
+  }
+}
+
+.ps5-wt-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.1);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.ps5-wt-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ps5-wt-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ps5-wt-title {
+  font-size: 12.5px;
+  color: rgba(241, 245, 249, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ps5-wt-msg {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+/* ── Library Wishlist Grid (all layouts) ── */
+.wlg-root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: #f8fafc;
+}
+
+.wlg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.wlg-summary strong {
+  display: block;
+  font-size: 16px;
+}
+
+.wlg-summary span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: rgba(241, 245, 249, 0.68);
+}
+
+.wlg-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wlg-btn-primary,
+.wlg-btn-ghost {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wlg-btn-primary {
+  border: none;
+  background: #f8fafc;
+  color: #090d16;
+}
+
+.wlg-btn-ghost {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.wlg-btn-ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wlg-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 280px;
+  padding: 40px 24px;
+  text-align: center;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.wlg-empty-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(244, 114, 182, 0.14);
+  color: #f472b6;
+  display: grid;
+  place-items: center;
+}
+
+.wlg-empty-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.wlg-empty h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.wlg-empty p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.72);
+}
+
+.wlg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 14px;
+}
+
+.wlg-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.68);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.wlg-card.selected,
+.wlg-card:hover {
+  border-color: #ffffff;
+  transform: translateY(-2px);
+}
+
+.wlg-card.is-promo {
+  border-color: rgba(74, 222, 128, 0.48);
+}
+
+.wlg-art {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #0a0f1d;
+  overflow: hidden;
+}
+
+.wlg-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wlg-art .sdv-discount-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+.wlg-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.wlg-remove-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(9, 13, 22, 0.8);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.wlg-remove-btn:hover {
+  background: #ef4444;
+}
+
+.wlg-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wlg-title {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wlg-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.wlg-price-row del {
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.5);
+}
+
+.wlg-price {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.wlg-price.is-promo {
+  color: #4ade80;
+}
+
+.wlg-price-row small {
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.65);
+}
+
+.wlg-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.wlg-card-btn {
+  flex: 1;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wlg-card-btn.primary {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ── Notification Center: Wishlist Promo Alerts ── */
+.notif-promos-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.notif-section-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.62);
+}
+
+.notif-promos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.notif-promo-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px solid rgba(74, 222, 128, 0.28);
+  background: rgba(22, 163, 74, 0.12);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.notif-promo-item.is-focused,
+.notif-promo-item:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.notif-promo-thumb {
+  width: 64px;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.notif-promo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.notif-promo-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notif-promo-info strong {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-promo-info span {
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.72);
+}
+
+.notif-promo-price {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.notif-promo-nums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+
+.notif-promo-nums del {
+  font-size: 11px;
+  color: rgba(241, 245, 249, 0.5);
+}
+
+.notif-promo-nums strong {
+  font-size: 14px;
+  color: #4ade80;
+}
+
+/* ── Theme overrides ── */
+.sdv-theme-ps4 .sdv-tile,
+.sdv-theme-ps4 .sdv-promo-card,
+.sdv-theme-ps4 .sdv-offer-card,
+.sdv-theme-ps4 .sdv-search-drawer,
+.wlg-theme-ps4 .wlg-card {
+  border-radius: 0;
+}
+
+.sdv-theme-ps4 .sdv-search-btn,
+.sdv-theme-ps4 .sdv-clear-btn,
+.sdv-theme-ps4 .sdv-search-input,
+.sdv-theme-ps4 .sdv-chip,
+.wlg-theme-ps4 .wlg-btn-primary,
+.wlg-theme-ps4 .wlg-btn-ghost {
+  border-radius: 0;
+}
+
+.sdv-theme-xbox .sdv-search-btn,
+.wlg-theme-xbox .wlg-btn-primary {
+  background: #107c10;
+  color: #fff;
+}
+
+.sdv-theme-xbox .sdv-tile.selected,
+.sdv-theme-xbox .sdv-offer-card.focused,
+.wlg-theme-xbox .wlg-card.selected {
+  outline-color: #4ade80;
+  border-color: #4ade80;
+}
+
+/* ── PS4 Store Theme (arqu/ps4/LOJA.png, whatshot.png, image.png) ── */
+.ps4-store-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 28px 12px;
+}
+
+.ps4-store-root {
+  gap: 10px;
+}
+
+.ps4-store-topbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 6px 6px 8px;
+}
+
+.ps4-store-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 20px;
+  font-weight: 500;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.ps4-store-brand svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ps4-store-topbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 16px;
+  font-weight: 400;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.ps4-store-topbtn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.ps4-store-topbtn:hover,
+.ps4-store-topbtn.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.ps4-store-topbtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ps4-store-top-spacer {
+  flex: 1;
+}
+
+.ps4-store-shell {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 0;
+  background: linear-gradient(135deg, #003791 0%, #0047bb 45%, #002a72 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.ps4-store-sidebar {
+  background: linear-gradient(180deg, rgba(0, 26, 92, 0.96) 0%, rgba(0, 16, 64, 0.98) 100%);
+  padding: 18px 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  overflow-y: auto;
+}
+
+.ps4-store-nav-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 24px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 16px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.ps4-store-nav-item small {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.ps4-store-nav-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ps4-store-nav-item.active,
+.ps4-store-nav-item.focused {
+  background: #ffffff;
+  color: #00144c;
+  font-weight: 600;
+}
+
+.ps4-store-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.28);
+  margin: 12px 24px;
+}
+
+.ps4-store-stage {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ps4-store-featured {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ps4-store-spotlight {
+  position: relative;
+  min-height: 310px;
+  background: #020b26;
+  overflow: hidden;
+  border: 3px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+
+.ps4-store-spotlight.focused,
+.ps4-store-spotlight:hover {
+  border-color: #ffffff;
+}
+
+.ps4-store-spotlight img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.ps4-store-spotlight-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 12, 48, 0.94) 0%, rgba(0, 18, 66, 0.72) 45%, rgba(0, 18, 66, 0.18) 100%),
+    linear-gradient(to top, rgba(0, 12, 48, 0.85) 0%, transparent 50%);
+}
+
+.ps4-store-spotlight-content {
+  position: relative;
+  z-index: 1;
+  max-width: 560px;
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ps4-store-spotlight-ribbon {
+  align-self: flex-start;
+  padding: 5px 12px;
+  background: #00b8f4;
+  color: #00143d;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ps4-store-spotlight-content h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 700;
+  line-height: 1.08;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+.ps4-store-spotlight-content p {
+  margin: 0;
+  font-size: 15px;
+  color: rgba(241, 245, 249, 0.88);
+}
+
+.ps4-store-spotlight-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.ps4-store-cta {
+  height: 40px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 0;
+  background: #ffffff;
+  color: #00144c;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ps4-store-cta.secondary {
+  background: rgba(0, 26, 92, 0.78);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.ps4-store-cta.secondary.saved {
+  background: #00b8f4;
+  color: #00143d;
+  border-color: #00b8f4;
+}
+
+.ps4-store-dots {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+}
+
+.ps4-store-dot {
+  width: 24px;
+  height: 4px;
+  padding: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.ps4-store-dot.active {
+  background: #ffffff;
+}
+
+.ps4-store-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: rgba(0, 88, 209, 0.42);
+  border-left: 3px solid #00b8f4;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.ps4-store-section-bar button,
+.ps4-store-section-bar small {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.ps4-store-mini-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ps4-store-mini-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ps4-store-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ps4-store-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: rgba(0, 16, 64, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.ps4-store-input {
+  border-radius: 0;
+  background: rgba(0, 10, 40, 0.78);
+}
+
+/* PS4 What's Hot bento (1 large 2x2 left + smaller square tiles right) */
+.ps4-store-whatshot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 180px);
+  gap: 12px;
+}
+
+.ps4-store-square-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(168px, 196px);
+  gap: 12px;
+}
+
+.ps4-store-tile {
+  position: relative;
+  border: 3px solid transparent;
+  border-radius: 0;
+  padding: 0;
+  background: #02113a;
+  color: #ffffff;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.ps4-store-tile.is-large {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.ps4-store-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ps4-store-tile.selected,
+.ps4-store-tile:hover {
+  border-color: #ffffff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+}
+
+.ps4-store-ribbon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 4px 8px;
+  background: #00b8f4;
+  color: #00143d;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  z-index: 1;
+}
+
+.ps4-store-heart {
+  position: absolute;
+  top: 28px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  background: rgba(0, 16, 64, 0.85);
+  color: #f472b6;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+
+.ps4-store-tile-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 10px 8px;
+  background: linear-gradient(to top, rgba(0, 10, 42, 0.96) 0%, rgba(0, 10, 42, 0.72) 55%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ps4-store-tile-footer strong {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ps4-store-tile.is-large .ps4-store-tile-footer strong {
+  font-size: 18px;
+}
+
+.ps4-store-tile-footer span {
+  font-size: 12px;
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+/* Sharp PS4 product detail overrides */
+.sdv-theme-ps4.sdv-product-root {
+  border-radius: 0;
+  background: #00154d;
+}
+
+.sdv-theme-ps4 .sdv-product-scrim {
+  background:
+    linear-gradient(90deg, #00154d 0%, rgba(0, 21, 77, 0.94) 34%, rgba(0, 21, 77, 0.45) 68%, rgba(0, 21, 77, 0.25) 100%),
+    linear-gradient(to top, #00154d 0%, rgba(0, 21, 77, 0.78) 24%, transparent 55%);
+}
+
+.sdv-theme-ps4 .sdv-price-cta,
+.sdv-theme-ps4 .sdv-wishlist-pill,
+.sdv-theme-ps4 .sdv-more-pill,
+.sdv-theme-ps4 .sdv-back-pill,
+.sdv-theme-ps4 .sdv-edition-pill,
+.sdv-theme-ps4 .sdv-product-info-card,
+.sdv-theme-ps4 .sdv-product-mini-cover,
+.sdv-theme-ps4 .sdv-refresh-inline {
+  border-radius: 0;
+}
+
+.sdv-theme-ps4 .sdv-discount-badge {
+  border-radius: 0;
+  background: #00b8f4;
+  color: #00143d;
+}

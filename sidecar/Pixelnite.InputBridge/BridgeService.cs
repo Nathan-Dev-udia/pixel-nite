@@ -270,7 +270,8 @@ public sealed class BridgeService : IDisposable
 
             try
             {
-                await Task.Delay(50, token);
+                int delayMs = _emulationActive ? 80 : 120;
+                await Task.Delay(delayMs, token);
             }
             catch (OperationCanceledException)
             {
@@ -417,6 +418,7 @@ public sealed class BridgeService : IDisposable
                     var buffer = new byte[device.GetMaxInputReportLength()];
                     (byte r, byte g, byte b)? lastRgb = null;
                     long lastPacketAt = Environment.TickCount64;
+                    long lastHousekeepAt = lastPacketAt;
 
                     HandleDs4StateTelemetryOnly(name, firstState);
                     TryApplyLightbar(stream, firstIsBt, firstState.BatteryPercent, firstState.IsCharging, ref lastRgb);
@@ -457,8 +459,20 @@ public sealed class BridgeService : IDisposable
                             continue;
 
                         lastPacketAt = Environment.TickCount64;
-                        HandleDs4StateTelemetryOnly(name, state);
-                        TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                        if (lastPacketAt - lastHousekeepAt >= 1000)
+                        {
+                            lastHousekeepAt = lastPacketAt;
+                            HandleDs4StateTelemetryOnly(name, state);
+                            TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                        }
+                        else
+                        {
+                            _ds4Home.Update(state.Ps, type => _emit(new
+                            {
+                                type,
+                                source = "ds4"
+                            }));
+                        }
                         string? ds4Dir = ResolveDs4Direction(state);
                         _ds4Nav.Update(
                             ds4Dir,
@@ -571,6 +585,7 @@ public sealed class BridgeService : IDisposable
                 var buffer = new byte[device.GetMaxInputReportLength()];
                 (byte r, byte g, byte b)? lastRgb = null;
                 long lastPacketAt = Environment.TickCount64;
+                long lastHousekeepAt = lastPacketAt;
 
                 HandleDs4StateTelemetryAndHome(name, firstState);
                 TryApplyLightbar(stream, firstIsBt, firstState.BatteryPercent, firstState.IsCharging, ref lastRgb);
@@ -605,8 +620,38 @@ public sealed class BridgeService : IDisposable
                         continue;
 
                     lastPacketAt = Environment.TickCount64;
-                    HandleDs4StateTelemetryAndHome(name, state);
-                    TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                    if (lastPacketAt - lastHousekeepAt >= 1000)
+                    {
+                        lastHousekeepAt = lastPacketAt;
+                        HandleDs4StateTelemetryAndHome(name, state);
+                        TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                    }
+                    else
+                    {
+                        _ds4Home.Update(state.Ps, type => _emit(new
+                        {
+                            type,
+                            source = "ds4"
+                        }));
+                    }
+                    // Emit nav events too; Go backend forwards them only when Pixelnite is the foreground window.
+                    string? ds4ActiveDir = ResolveDs4Direction(state);
+                    _ds4Nav.Update(
+                        ds4ActiveDir,
+                        state.Cross,
+                        state.Circle,
+                        state.Square,
+                        state.Triangle,
+                        state.Ps,
+                        state.L1,
+                        state.R1,
+                        action => _emit(new
+                        {
+                            type = "nav",
+                            action,
+                            source = "ds4"
+                        })
+                    );
                     ApplyToXbox360(pad, state, GetConfigSnapshot());
                     pad.SubmitReport();
                 }

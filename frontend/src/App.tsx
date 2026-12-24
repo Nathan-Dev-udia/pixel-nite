@@ -8,6 +8,8 @@ import {
   CancelSteamLogin,
   CaptureScreen,
   CheckForUpdates,
+  CheckWishlistPromos,
+  ClearNotifications,
   ConnectSteamAccount,
   DeleteCapture,
   DeleteGame,
@@ -20,11 +22,14 @@ import {
   GetBridgeStatus,
   GetCaptures,
   GetControllers,
+  GetFeaturedStoreDeals,
   GetGames,
+  GetPromoNotifications,
   GetRunningGameIDs,
   GetRunningSessions,
   GetSettings,
   GetStoresOverview,
+  GetWishlist,
   ImportCapture,
   ImportScannedGames,
   ImportStoreGames,
@@ -39,14 +44,17 @@ import {
   PickIntroVideo,
   PreviewControllerConfig,
   RefreshBridgeStatus,
+  RemoveFromWishlist,
   ScanConfiguredFolders,
   ScanFolder,
   ScanStoreGames,
   SearchMetadata,
+  SearchStoreDeals,
   StartSteamLogin,
   StopGame,
   SyncSteamLibrary,
   ToggleFullscreen,
+  ToggleWishlist,
   UpdateGame,
   UpdateSettings,
 } from '../wailsjs/go/main/App';
@@ -61,7 +69,9 @@ import { QuickMenu } from './components/QuickMenu';
 import { ScanModal } from './components/ScanModal';
 import { SteamModal } from './components/SteamModal';
 import { StoreSyncModal } from './components/StoreSyncModal';
+import { StoreDealsView } from './components/StoreDealsView';
 import { UpdateModal } from './components/UpdateModal';
+import { WishlistLibraryGrid } from './components/WishlistLibraryGrid';
 import { CapturesView } from './components/CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './components/TrophiesView';
 import { computeTrophyTiers, TrophyTierIcon } from './components/TrophyTierIcon';
@@ -75,6 +85,7 @@ import {
   ControllerSettings,
   ControllerTelemetry,
   Game,
+  GameDealGroup,
   GameInput,
   GameStateEvent,
   HomeEventPayload,
@@ -82,6 +93,8 @@ import {
   IntroVideoFit,
   LightbarMode,
   NavEventPayload,
+  PromoCheckResult,
+  PromoNotification,
   ScanResult,
   SearchResult,
   SteamLocalAccount,
@@ -97,6 +110,8 @@ import {
   UITheme,
   UpdateInfo,
   UpdateProgress,
+  WishlistItem,
+  WishlistToggleResult,
 } from './types';
 import './App.css';
 
@@ -121,25 +136,35 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const FIT_ORDER: IntroVideoFit[] = ['ambient', 'cover', 'contain'];
-const LIBRARY_TABS: Array<'all' | 'recent' | 'trophies'> = ['all', 'recent', 'trophies'];
-const DEFAULT_SIDEBAR_ORDER: Array<'all' | 'recent' | 'xinput' | 'trophies' | 'captures'> = [
+const LIBRARY_TABS: Array<'all' | 'recent' | 'trophies' | 'wishlist' | 'store'> = [
+  'all',
+  'recent',
+  'trophies',
+  'wishlist',
+  'store',
+];
+const DEFAULT_SIDEBAR_ORDER: Array<'all' | 'recent' | 'xinput' | 'trophies' | 'captures' | 'wishlist' | 'store'> = [
   'all',
   'recent',
   'xinput',
   'trophies',
   'captures',
+  'wishlist',
+  'store',
 ];
-const PS5_VIEWS: Array<'home' | 'library' | 'trophies' | 'profile'> = [
+const PS5_VIEWS: Array<'home' | 'library' | 'trophies' | 'store' | 'profile'> = [
   'home',
   'library',
   'trophies',
+  'store',
   'profile',
 ];
-const PS4_VIEWS: Array<'home' | 'library' | 'trophies' | 'captures'> = [
+const PS4_VIEWS: Array<'home' | 'library' | 'trophies' | 'captures' | 'store'> = [
   'home',
   'library',
   'trophies',
   'captures',
+  'store',
 ];
 
 function formatLastPlayed(iso?: string, isRunning?: boolean): string {
@@ -203,18 +228,19 @@ export default function App() {
   const [telemetry, setTelemetry] = useState<ControllerTelemetry[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isWindowFocused, setIsWindowFocused] = useState(true);
   const [introPlaying, setIntroPlaying] = useState(false);
   const [introNonce, setIntroNonce] = useState(0);
   const [search, setSearch] = useState('');
-  const [libraryTab, setLibraryTab] = useState<'all' | 'recent' | 'trophies'>('all');
+  const [libraryTab, setLibraryTab] = useState<'all' | 'recent' | 'trophies' | 'wishlist' | 'store'>('all');
   const [sidebarFilter, setSidebarFilter] = useState<
-    'all' | 'recent' | 'xinput' | 'running' | 'trophies' | 'captures'
+    'all' | 'recent' | 'xinput' | 'running' | 'trophies' | 'captures' | 'wishlist' | 'store'
   >('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'title' | 'playtime' | 'added'>('recent');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [cardSize, setCardSize] = useState<number>(250);
-  const [ps5View, setPs5View] = useState<'home' | 'library' | 'trophies' | 'profile'>('home');
+  const [ps5View, setPs5View] = useState<'home' | 'library' | 'trophies' | 'store' | 'profile'>('home');
   const [ps5ProfileTab, setPs5ProfileTab] = useState<'overview' | 'games' | 'shared'>('overview');
   const [ps5ProfileMenuOpen, setPs5ProfileMenuOpen] = useState(false);
   const [ps5ProfileMenuIndex, setPs5ProfileMenuIndex] = useState(0);
@@ -223,15 +249,15 @@ export default function App() {
   const [hasFallbackCtrl, setHasFallbackCtrl] = useState(false);
   const [ps5MoreMenuOpen, setPs5MoreMenuOpen] = useState(false);
   const [ps5SearchOpen, setPs5SearchOpen] = useState(false);
-  const [ps5LibraryTab, setPs5LibraryTab] = useState<'collection' | 'recent' | 'xinput'>('collection');
+  const [ps5LibraryTab, setPs5LibraryTab] = useState<'collection' | 'recent' | 'xinput' | 'wishlist'>('collection');
   const [ps5LibrarySort, setPs5LibrarySort] = useState<'recent' | 'title' | 'playtime'>('recent');
-  const [ps4View, setPs4View] = useState<'home' | 'library' | 'trophies' | 'captures'>('home');
+  const [ps4View, setPs4View] = useState<'home' | 'library' | 'trophies' | 'captures' | 'store'>('home');
   const [ps4Area, setPs4Area] = useState<'content' | 'function'>('content');
   const [ps4FuncIndex, setPs4FuncIndex] = useState(5);
   const [ps4OptionsOpen, setPs4OptionsOpen] = useState(false);
   const [ps4OptionsIndex, setPs4OptionsIndex] = useState(0);
   const [ps4ConfirmDelete, setPs4ConfirmDelete] = useState(false);
-  const [ps4LibraryFilter, setPs4LibraryFilter] = useState<'all' | 'recent' | 'xinput'>('all');
+  const [ps4LibraryFilter, setPs4LibraryFilter] = useState<'all' | 'recent' | 'xinput' | 'wishlist'>('all');
   const [ps4LibrarySort, setPs4LibrarySort] = useState<'title' | 'recent' | 'playtime'>('title');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [trophySelectedIndex, setTrophySelectedIndex] = useState(0);
@@ -251,6 +277,19 @@ export default function App() {
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [downloadedUpdatePath, setDownloadedUpdatePath] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
+  const [promoNotifications, setPromoNotifications] = useState<PromoNotification[]>([]);
+  const [checkingWishlistPromos, setCheckingWishlistPromos] = useState(false);
+  const [storeInitialDetail, setStoreInitialDetail] = useState<GameDealGroup | null>(null);
+  const [wishlistToast, setWishlistToast] = useState<{
+    title: string;
+    message: string;
+    coverUrl?: string;
+    kind: 'added' | 'removed' | 'promo';
+    onClick?: () => void;
+  } | null>(null);
+  const wishlistToastTimerRef = useRef<number | null>(null);
+  const wishlistCountRef = useRef(0);
   const [dismissedUpdateBannerVersion, setDismissedUpdateBannerVersion] = useState<string | null>(() => {
     try {
       return window.localStorage.getItem('pixelnite_dismissed_update_banner');
@@ -279,6 +318,7 @@ export default function App() {
   const homeMenuNavRef = useRef<((action: string) => void) | null>(null);
   const quickMenuNavRef = useRef<((action: string) => void) | null>(null);
   const updateModalNavRef = useRef<((action: string) => void) | null>(null);
+  const storeDealsNavRef = useRef<((action: string) => void) | null>(null);
   const gameModalNavRef = useRef<((action: string) => void) | null>(null);
   const ps5SearchInputRef = useRef<HTMLInputElement | null>(null);
   const runningCountRef = useRef(0);
@@ -316,7 +356,7 @@ export default function App() {
   }, []);
 
   const loadInitialData = useCallback(async () => {
-    const [list, running, sessions, bridgeStatus, ctrls, fs, loadedSettings, capList, ver] =
+    const [list, running, sessions, bridgeStatus, ctrls, fs, loadedSettings, capList, ver, wl, pNotifs] =
       await Promise.all([
         GetGames(),
         GetRunningGameIDs(),
@@ -327,10 +367,14 @@ export default function App() {
         GetSettings(),
         GetCaptures(),
         GetAppVersion().catch(() => '1.0.0'),
+        GetWishlist().catch(() => []),
+        GetPromoNotifications().catch(() => []),
       ]);
     setGames((list as Game[]) || []);
     setCaptures((capList as Capture[]) || []);
     setAppVersion(ver || '1.0.0');
+    setWishlist((wl as WishlistItem[]) || []);
+    setPromoNotifications((pNotifs as PromoNotification[]) || []);
     setRunningIds(new Set(running || []));
     setStartedAtMap((sessions as Record<string, number>) || {});
     setBridge(bridgeStatus as BridgeStatus);
@@ -431,7 +475,6 @@ export default function App() {
     });
 
     EventsOn('controller:nav', (payload: NavEventPayload | string) => {
-      if (runningCountRef.current > 0 && !document.hasFocus()) return;
       if (typeof payload === 'string') {
         setInputMode('xbox');
         navHandlerRef.current(payload);
@@ -477,14 +520,31 @@ export default function App() {
     };
   }, [loadInitialData, showToast, toggleHomeMenu]);
 
-  // Tick every second while any game is running for live playtime display
+  // Track window focus to enter low-power Game Mode when a game is running in the foreground.
+  useEffect(() => {
+    const onFocus = () => setIsWindowFocused(true);
+    const onBlur = () => setIsWindowFocused(false);
+    const onVis = () => setIsWindowFocused(!document.hidden && document.hasFocus());
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
+  // Tick every second while any game is running AND Pixelnite is focused (zero background re-renders in-game)
   useEffect(() => {
     runningCountRef.current = runningIds.size;
-    if (runningIds.size === 0) return;
+    if (runningIds.size === 0 || !isWindowFocused) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [runningIds.size]);
+  }, [runningIds.size, isWindowFocused]);
+
+  const isLowPowerGameMode = runningIds.size > 0 && !isWindowFocused;
 
   // Keep PS5 fullscreen clock fresh
   useEffect(() => {
@@ -510,6 +570,18 @@ export default function App() {
     (activeTheme.layout === 'grid' && libraryTab === 'trophies');
 
   const isCapturesView = isDefaultLayout && sidebarFilter === 'captures';
+  const isStoreView =
+    (isDefaultLayout && sidebarFilter === 'store') ||
+    (isPs5Layout && ps5View === 'store') ||
+    (isPs4Layout && ps4View === 'store') ||
+    (activeTheme.layout === 'grid' && libraryTab === 'store');
+  const isWishlistView =
+    (isDefaultLayout && sidebarFilter === 'wishlist') ||
+    (isPs5Layout && ps5View === 'library' && ps5LibraryTab === 'wishlist') ||
+    (isPs4Layout && ps4View === 'library' && ps4LibraryFilter === 'wishlist') ||
+    (activeTheme.layout === 'grid' && libraryTab === 'wishlist');
+  const unreadNotifCount = (updateInfo?.hasUpdate ? 1 : 0) + promoNotifications.length;
+  const hasNotifications = unreadNotifCount > 0;
 
   const totalPlayTimeSeconds = useMemo(
     () => games.reduce((sum, g) => sum + (g.playTimeSeconds || 0), 0),
@@ -1260,12 +1332,269 @@ export default function App() {
     }
   }, [updateInfo?.latestVersion]);
 
+  const showWishlistToast = useCallback(
+    (payload: {
+      title: string;
+      message: string;
+      coverUrl?: string;
+      kind: 'added' | 'removed' | 'promo';
+      onClick?: () => void;
+    }) => {
+      if (wishlistToastTimerRef.current) {
+        window.clearTimeout(wishlistToastTimerRef.current);
+      }
+      setWishlistToast(payload);
+      wishlistToastTimerRef.current = window.setTimeout(() => {
+        setWishlistToast(null);
+      }, 4200);
+    },
+    []
+  );
+
+  useEffect(() => {
+    wishlistCountRef.current = wishlist.length;
+  }, [wishlist.length]);
+
+  const navigateToStore = useCallback(
+    (detail?: GameDealGroup | null) => {
+      setStoreInitialDetail(detail || null);
+      setUpdateModalOpen(false);
+      setHomeMenuOpen(false);
+      setPs4Area('content');
+      setPs5TopFocus(false);
+      if (isPs5Layout) {
+        setPs5View('store');
+      } else if (isPs4Layout) {
+        setPs4View('store');
+      } else if (isDefaultLayout) {
+        setSidebarFilter('store');
+        setGenreFilter('all');
+      } else {
+        setLibraryTab('store');
+      }
+    },
+    [isDefaultLayout, isPs4Layout, isPs5Layout]
+  );
+
+  const handleOpenWishlistItemInStore = useCallback(
+    (item: WishlistItem) => {
+      const storeId = item.storeName.toLowerCase().includes('nuuvem')
+        ? 'nuuvem'
+        : item.storeName.toLowerCase().includes('steam')
+        ? 'steam'
+        : 'other';
+      const offerUrl =
+        item.offerUrl || (item.steamAppId > 0 ? `https://store.steampowered.com/app/${item.steamAppId}/` : '');
+      const deal: GameDealGroup = {
+        id: item.id,
+        title: item.title,
+        coverUrl: item.coverUrl,
+        heroUrl: item.heroUrl || item.coverUrl,
+        steamAppId: item.steamAppId,
+        bestPriceBrl: item.priceBrl,
+        bestPriceLabel: item.priceLabel || 'Ver preço',
+        bestStoreName: item.storeName || 'Loja',
+        maxDiscountPercent: item.discountPercent,
+        hasDiscount: item.isPromo || item.discountPercent > 0,
+        offers: offerUrl
+          ? [
+              {
+                storeId,
+                storeName: item.storeName || 'Loja',
+                priceBrl: item.priceBrl,
+                originalPriceBrl: item.originalPriceBrl,
+                discountPercent: item.discountPercent,
+                isPromo: item.isPromo || item.discountPercent > 0,
+                priceLabel: item.priceLabel || 'Ver na loja',
+                originalLabel: item.originalLabel || '',
+                isEstimatedBrl: (item.priceLabel || '').startsWith('~'),
+                url: offerUrl,
+                currency: 'BRL',
+              },
+            ]
+          : [],
+      };
+      navigateToStore(deal);
+    },
+    [navigateToStore]
+  );
+
+  const handleOpenPromoNotification = useCallback(
+    (notif: PromoNotification) => {
+      const match = wishlist.find(
+        (w) =>
+          w.id === notif.wishlistId ||
+          (notif.steamAppId > 0 && w.steamAppId === notif.steamAppId)
+      );
+      if (match) {
+        handleOpenWishlistItemInStore(match);
+        return;
+      }
+      navigateToStore({
+        id: notif.wishlistId || notif.id,
+        title: notif.title,
+        coverUrl: notif.coverUrl,
+        heroUrl: notif.coverUrl,
+        steamAppId: notif.steamAppId,
+        bestPriceBrl: 0,
+        bestPriceLabel: notif.priceLabel,
+        bestStoreName: notif.storeName,
+        maxDiscountPercent: notif.discountPercent,
+        hasDiscount: notif.discountPercent > 0,
+        offers: notif.offerUrl
+          ? [
+              {
+                storeId: notif.storeName.toLowerCase().includes('nuuvem')
+                  ? 'nuuvem'
+                  : notif.storeName.toLowerCase().includes('steam')
+                  ? 'steam'
+                  : 'other',
+                storeName: notif.storeName,
+                priceBrl: 0,
+                originalPriceBrl: 0,
+                discountPercent: notif.discountPercent,
+                isPromo: notif.discountPercent > 0,
+                priceLabel: notif.priceLabel,
+                originalLabel: notif.originalLabel,
+                isEstimatedBrl: (notif.priceLabel || '').startsWith('~'),
+                url: notif.offerUrl,
+                currency: 'BRL',
+              },
+            ]
+          : [],
+      });
+    },
+    [handleOpenWishlistItemInStore, navigateToStore, wishlist]
+  );
+
+  const handleToggleWishlist = useCallback(
+    async (deal: GameDealGroup) => {
+      try {
+        const best = deal.offers[0];
+        const res = (await ToggleWishlist({
+          id: deal.id,
+          title: deal.title,
+          coverUrl: deal.coverUrl,
+          heroUrl: deal.heroUrl || deal.coverUrl,
+          steamAppId: deal.steamAppId || 0,
+          priceBrl: deal.bestPriceBrl || 0,
+          originalPriceBrl: best?.originalPriceBrl || 0,
+          discountPercent: deal.maxDiscountPercent || 0,
+          isPromo: Boolean(deal.hasDiscount),
+          priceLabel: deal.bestPriceLabel || '',
+          originalLabel: best?.originalLabel || '',
+          storeName: deal.bestStoreName || '',
+          offerUrl: best?.url || '',
+        })) as WishlistToggleResult;
+        setWishlist((res.items as WishlistItem[]) || []);
+        if (!res.added) {
+          const notifs = (await GetPromoNotifications().catch(() => [])) as PromoNotification[];
+          setPromoNotifications(notifs || []);
+        }
+        showWishlistToast({
+          title: deal.title,
+          message: res.added
+            ? 'Adicionado à sua lista de desejos.'
+            : 'Removido da sua lista de desejos.',
+          coverUrl: deal.coverUrl,
+          kind: res.added ? 'added' : 'removed',
+        });
+      } catch (err) {
+        showToast(`Erro na lista de desejos: ${String(err)}`);
+      }
+    },
+    [showToast, showWishlistToast]
+  );
+
+  const handleRemoveFromWishlist = useCallback(
+    async (id: string) => {
+      const removed = wishlist.find((w) => w.id === id);
+      try {
+        const updated = (await RemoveFromWishlist(id)) as WishlistItem[];
+        setWishlist(updated || []);
+        const notifs = (await GetPromoNotifications().catch(() => [])) as PromoNotification[];
+        setPromoNotifications(notifs || []);
+        if (removed) {
+          showWishlistToast({
+            title: removed.title,
+            message: 'Removido da sua lista de desejos.',
+            coverUrl: removed.coverUrl,
+            kind: 'removed',
+          });
+        }
+      } catch (err) {
+        showToast(`Erro ao remover item: ${String(err)}`);
+      }
+    },
+    [showToast, showWishlistToast, wishlist]
+  );
+
+  const runWishlistPromoCheck = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (checkingWishlistPromos) return;
+      if (runningCountRef.current > 0 && opts?.silent) return;
+      setCheckingWishlistPromos(true);
+      try {
+        const res = (await CheckWishlistPromos()) as PromoCheckResult;
+        if (res) {
+          setWishlist((res.items as WishlistItem[]) || []);
+          setPromoNotifications((res.notifications as PromoNotification[]) || []);
+          if (res.newNotifications && res.newNotifications.length > 0) {
+            const first = res.newNotifications[0];
+            showWishlistToast({
+              title: first.title,
+              message: `Em promoção (-${first.discountPercent}%) por ${(first.priceLabel || '').split(' (')[0]} na ${first.storeName}!`,
+              coverUrl: first.coverUrl,
+              kind: 'promo',
+              onClick: () => handleOpenPromoNotification(first),
+            });
+          } else if (!opts?.silent) {
+            showToast('Lista de desejos verificada. Nenhuma nova promoção no momento.');
+          }
+        }
+      } catch (err) {
+        if (!opts?.silent) {
+          showToast(`Erro ao verificar promoções: ${String(err)}`);
+        }
+      } finally {
+        setCheckingWishlistPromos(false);
+      }
+    },
+    [checkingWishlistPromos, handleOpenPromoNotification, showToast, showWishlistToast]
+  );
+
+  const handleClearNotifications = useCallback(async () => {
+    try {
+      await ClearNotifications();
+      setPromoNotifications([]);
+      if (updateInfo?.latestVersion) {
+        setDismissedUpdateBannerVersion(updateInfo.latestVersion);
+        try {
+          window.localStorage.setItem('pixelnite_dismissed_update_banner', updateInfo.latestVersion);
+        } catch {
+          // ignore
+        }
+      }
+      showToast('Notificações limpas.');
+    } catch (err) {
+      showToast(`Erro ao limpar notificações: ${String(err)}`);
+    }
+  }, [showToast, updateInfo?.latestVersion]);
+
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
       runUpdateCheck({ silent: true, openModalOnUpdate: false });
-    }, 2500);
+      if (runningCountRef.current === 0 && wishlistCountRef.current > 0) {
+        runWishlistPromoCheck({ silent: true });
+      }
+    }, 5000);
     const intervalId = window.setInterval(() => {
-      runUpdateCheck({ silent: true, openModalOnUpdate: false });
+      if (runningCountRef.current === 0) {
+        runUpdateCheck({ silent: true, openModalOnUpdate: false });
+        if (wishlistCountRef.current > 0) {
+          runWishlistPromoCheck({ silent: true });
+        }
+      }
     }, 15 * 60 * 1000);
     return () => {
       window.clearTimeout(initialTimer);
@@ -1443,6 +1772,14 @@ export default function App() {
         action: () => toggleHomeMenu(),
       },
       {
+        id: 'store',
+        label: 'Loja & Ofertas',
+        action: () => {
+          setPs4Area('content');
+          setPs4View('store');
+        },
+      },
+      {
         id: 'power',
         label: isFullscreen ? 'Modo Janela' : 'Tela Cheia',
         action: () => handleToggleFullscreen(),
@@ -1476,7 +1813,7 @@ export default function App() {
       },
       {
         id: 'notifications',
-        label: updateInfo?.hasUpdate ? 'Atualização disponível' : 'Notificações',
+        label: hasNotifications ? `Notificações (${unreadNotifCount})` : 'Notificações',
         action: () => {
           handleOpenUpdateModal();
         },
@@ -1515,9 +1852,10 @@ export default function App() {
     handleOpenControllerSettings,
     handleOpenUpdateModal,
     hasFallbackCtrl,
+    hasNotifications,
     telemetry.length,
     toggleHomeMenu,
-    updateInfo?.hasUpdate,
+    unreadNotifCount,
   ]);
 
   useEffect(() => {
@@ -1861,6 +2199,22 @@ export default function App() {
         else if (dir === 'up') setPs4Area('function');
         return;
       }
+      if (isWishlistView) {
+        if (wishlist.length === 0) return;
+        const cols = isPs5Layout ? 4 : isPs4Layout ? 3 : 4;
+        if (isPs5Layout && isFullscreen && dir === 'up' && selectedIndex < cols) {
+          enterPs5TopBar();
+          return;
+        }
+        setSelectedIndex((curr) => {
+          if (dir === 'right') return Math.min(wishlist.length - 1, curr + 1);
+          if (dir === 'left') return Math.max(0, curr - 1);
+          if (dir === 'down') return Math.min(wishlist.length - 1, curr + cols);
+          if (dir === 'up') return Math.max(0, curr - cols);
+          return curr;
+        });
+        return;
+      }
       if (isPs4Library) {
         if (ps4LibraryGames.length === 0) return;
         let cols = 3;
@@ -1980,6 +2334,7 @@ export default function App() {
       isPs4Library,
       isPs5Layout,
       isPs5Library,
+      isStoreView,
       isTrophiesView,
       modalOpen,
       ps4Area,
@@ -1994,6 +2349,7 @@ export default function App() {
       ps4OptionsActions.length,
       ps4OptionsOpen,
       ps4View,
+      quickMenuOpen,
       scanModalOpen,
       selectedIndex,
       steamModalOpen,
@@ -2131,6 +2487,19 @@ export default function App() {
         }
         return;
       }
+      if (isStoreView && storeDealsNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back'
+        ) {
+          storeDealsNavRef.current(action);
+        }
+        return;
+      }
       if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
         navigateGrid(action);
         return;
@@ -2178,6 +2547,11 @@ export default function App() {
             if (selectedGame) {
               handleLaunchOrStop(selectedGame);
             }
+            return;
+          }
+          if (isWishlistView) {
+            const item = wishlist[selectedIndex];
+            if (item) handleOpenWishlistItemInStore(item);
             return;
           }
           if (isPs4Library) {
@@ -2276,6 +2650,19 @@ export default function App() {
           setSelectedIndex(0);
           return;
         }
+        if (isWishlistView) {
+          if (isDefaultLayout) {
+            setSidebarFilter('all');
+          } else if (isPs5Layout) {
+            setPs5LibraryTab('collection');
+          } else if (isPs4Layout) {
+            setPs4LibraryFilter('all');
+          } else {
+            setLibraryTab('all');
+          }
+          setSelectedIndex(0);
+          return;
+        }
         if (isCapturesView) {
           setSidebarFilter('all');
           setSelectedIndex(0);
@@ -2349,7 +2736,11 @@ export default function App() {
       isPs4LibraryTileSelected,
       isPs5Layout,
       isPs5Library,
+      isStoreView,
       isTrophiesView,
+      isWishlistView,
+      handleOpenWishlistItemInStore,
+      wishlist,
       launchingGame,
       modalOpen,
       ps4Area,
@@ -2370,6 +2761,7 @@ export default function App() {
       ps5TopIndex,
       ps5TopItems,
       ps5View,
+      quickMenuOpen,
       scanModalOpen,
       steamModalOpen,
       storeModalId,
@@ -2434,7 +2826,7 @@ export default function App() {
       setInputMode('xbox');
       handleNavAction('next_tab');
     },
-  });
+  }, !sidecarAvailable && !isLowPowerGameMode);
 
   useEffect(() => {
     const onPointerOrKey = () => setInputMode('keyboard');
@@ -2524,7 +2916,20 @@ export default function App() {
             setSelectedIndex(0);
             return;
           }
-          if (isCapturesView) {
+          if (isWishlistView) {
+          if (isDefaultLayout) {
+            setSidebarFilter('all');
+          } else if (isPs5Layout) {
+            setPs5LibraryTab('collection');
+          } else if (isPs4Layout) {
+            setPs4LibraryFilter('all');
+          } else {
+            setLibraryTab('all');
+          }
+          setSelectedIndex(0);
+          return;
+        }
+        if (isCapturesView) {
             setSidebarFilter('all');
             setSelectedIndex(0);
             return;
@@ -2641,6 +3046,33 @@ export default function App() {
         e.preventDefault();
         handleSwitchTab(e.shiftKey ? -1 : 1);
         return;
+      }
+      if (isStoreView && storeDealsNavRef.current) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          storeDealsNavRef.current('right');
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          storeDealsNavRef.current('left');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          storeDealsNavRef.current('down');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          storeDealsNavRef.current('up');
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          storeDealsNavRef.current('confirm');
+          return;
+        }
       }
       if (e.key === 'ArrowRight') navigateGrid('right');
       else if (e.key === 'ArrowLeft') navigateGrid('left');
@@ -2813,6 +3245,7 @@ export default function App() {
       className="app-shell"
       data-theme={effectiveTheme}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
+      data-low-power={isLowPowerGameMode ? 'true' : undefined}
     >
       {isPs5Layout && (
         <div className="console-bg" aria-hidden="true">
@@ -2897,6 +3330,27 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  className={`nx-nav-btn ${sidebarFilter === 'wishlist' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSidebarFilter('wishlist');
+                    setGenreFilter('all');
+                    setSelectedIndex(0);
+                  }}
+                >
+                  LISTA DE DESEJOS
+                </button>
+                <button
+                  type="button"
+                  className={`nx-nav-btn ${sidebarFilter === 'store' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSidebarFilter('store');
+                    setGenreFilter('all');
+                  }}
+                >
+                  LOJA
+                </button>
+                <button
+                  type="button"
                   className="nx-nav-btn"
                   onClick={handleOpenScanner}
                 >
@@ -2949,16 +3403,16 @@ export default function App() {
 
               <button
                 type="button"
-                className={`nx-icon-btn notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                className={`nx-icon-btn notif-bell-btn ${hasNotifications ? 'has-update' : ''}`}
                 onClick={handleOpenUpdateModal}
                 title={
-                  updateInfo?.hasUpdate
-                    ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                  hasNotifications
+                    ? `${unreadNotifCount} notificação(ões) pendente(s)`
                     : 'Notificações e atualizações'
                 }
                 aria-label={
-                  updateInfo?.hasUpdate
-                    ? `Notificações — nova atualização ${updateInfo.latestVersion}`
+                  hasNotifications
+                    ? `Notificações — ${unreadNotifCount} pendente(s)`
                     : 'Notificações'
                 }
               >
@@ -2966,7 +3420,7 @@ export default function App() {
                   <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
-                {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                {hasNotifications && <span className="notif-bell-dot" aria-hidden="true" />}
               </button>
 
               <button
@@ -3129,6 +3583,24 @@ export default function App() {
                   </span>
                   <span className="nx-side-label">Capturas</span>
                   <span className="nx-side-count">{captures.length}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`nx-side-item ${sidebarFilter === 'wishlist' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSidebarFilter('wishlist');
+                    setGenreFilter('all');
+                    setSelectedIndex(0);
+                  }}
+                >
+                  <span className="nx-side-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
+                  </span>
+                  <span className="nx-side-label">Lista de Desejos</span>
+                  <span className="nx-side-count">{wishlist.length}</span>
                 </button>
               </div>
 
@@ -3341,6 +3813,40 @@ export default function App() {
                     onImportImage={handleImportCapture}
                     onDeleteCapture={handleDeleteCapture}
                     onOpenFolder={handleOpenCapturesFolder}
+                  />
+                </div>
+              ) : sidebarFilter === 'wishlist' ? (
+                <div className="nx-main-inner">
+                  <WishlistLibraryGrid
+                    theme={effectiveTheme}
+                    items={wishlist}
+                    selectedIndex={selectedIndex}
+                    checkingPromos={checkingWishlistPromos}
+                    onSelectIndex={setSelectedIndex}
+                    onOpenInStore={handleOpenWishlistItemInStore}
+                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onRemove={handleRemoveFromWishlist}
+                    onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
+                    onExploreStore={() => navigateToStore(null)}
+                  />
+                </div>
+              ) : sidebarFilter === 'store' ? (
+                <div className="nx-main-inner">
+                  <StoreDealsView
+                    theme={effectiveTheme}
+                    inputMode={inputMode}
+                    navHandlerRef={storeDealsNavRef}
+                    wishlist={wishlist}
+                    initialDetailDeal={storeInitialDetail}
+                    onClearInitialDetail={() => setStoreInitialDetail(null)}
+                    onSearchDeals={async (q) => ((await SearchStoreDeals(q)) as GameDealGroup[]) || []}
+                    onGetFeaturedDeals={async () => ((await GetFeaturedStoreDeals()) as GameDealGroup[]) || []}
+                    onToggleWishlist={handleToggleWishlist}
+                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onBack={() => {
+                      setSidebarFilter('all');
+                      setSelectedIndex(0);
+                    }}
                   />
                 </div>
               ) : sidebarFilter === 'trophies' ? (
@@ -3906,6 +4412,21 @@ export default function App() {
                       <path d="M7 12h10" />
                     </svg>
                   </button>
+                  <button
+                    type="button"
+                    className="ps4-top-glyph-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPs4View('store');
+                    }}
+                    title="Loja & Ofertas"
+                    aria-label="Loja e Ofertas"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 7h12l1 12H5L6 7z" />
+                      <path d="M9 7a3 3 0 0 1 6 0" />
+                    </svg>
+                  </button>
                 </div>
 
                 <div className="ps4-top-center">
@@ -3956,14 +4477,14 @@ export default function App() {
                   )}
                   <button
                     type="button"
-                    className={`ps4-top-glyph-btn notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                    className={`ps4-top-glyph-btn notif-bell-btn ${hasNotifications ? 'has-update' : ''}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleOpenUpdateModal();
                     }}
                     title={
-                      updateInfo?.hasUpdate
-                        ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                      hasNotifications
+                        ? `${unreadNotifCount} notificação(ões) pendente(s)`
                         : 'Notificações e atualizações'
                     }
                     aria-label="Notificações"
@@ -3972,7 +4493,7 @@ export default function App() {
                       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
-                    {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                    {hasNotifications && <span className="notif-bell-dot" aria-hidden="true" />}
                   </button>
                   <span className="ps4-top-clock">{clockText}</span>
                 </div>
@@ -4043,13 +4564,15 @@ export default function App() {
                           {ps4FunctionItems[ps4FuncIndex]?.id === 'profile'
                             ? `${games.length} jogo(s) na biblioteca · ${formatPlayTime(totalPlayTimeSeconds)} jogados`
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'notifications'
-                            ? updateInfo?.hasUpdate
-                              ? `Nova atualização disponível: ${updateInfo.latestVersion} — pressione Enter / ✕ para ver`
+                            ? hasNotifications
+                              ? `${unreadNotifCount} notificação(ões) pendente(s) — pressione Enter / ✕ para ver`
                               : `Nenhuma notificação pendente · Pixelnite v${appVersion.replace(/^v/i, '')}`
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'captures'
                             ? `${captures.length} captura(s) salva(s) na Galeria`
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'settings'
                             ? 'Ajuste visual, controle, tela cheia e sistema'
+                            : ps4FunctionItems[ps4FuncIndex]?.id === 'store'
+                            ? 'Pesquise jogos e compare preços na Steam, Nuuvem, Epic e GOG'
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'power'
                             ? isFullscreen
                               ? 'Alternar para modo janela (F11)'
@@ -4114,12 +4637,18 @@ export default function App() {
                                   <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                                 </svg>
-                                {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                                {hasNotifications && <span className="notif-bell-dot" aria-hidden="true" />}
                               </span>
                             )}
                             {item.id === 'settings' && (
                               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 <path d="M9 4h6a2 2 0 0 1 2 2v1h3a2 2 0 0 1 2 2v4H2V9a2 2 0 0 1 2-2h3V6a2 2 0 0 1 2-2zm0 3h6V6H9v1zm-7 8h8v1h4v-1h8v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4z" />
+                              </svg>
+                            )}
+                            {item.id === 'store' && (
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M6 7h12l1 12H5L6 7z" />
+                                <path d="M9 7a3 3 0 0 1 6 0" />
                               </svg>
                             )}
                             {item.id === 'power' && (
@@ -4395,6 +4924,17 @@ export default function App() {
                     <span>Com XInput</span>
                     <strong>{libraryCounts.xinput}</strong>
                   </button>
+                  <button
+                    type="button"
+                    className={`ps4-lib-filter ${ps4LibraryFilter === 'wishlist' ? 'active' : ''}`}
+                    onClick={() => {
+                      setPs4LibraryFilter('wishlist');
+                      setSelectedIndex(0);
+                    }}
+                  >
+                    <span>Lista de Desejos</span>
+                    <strong>{wishlist.length}</strong>
+                  </button>
 
                   <div className="ps4-lib-group-title user">
                     <img src={ondaPixelLogo} alt="Onda Pixel" />
@@ -4427,7 +4967,20 @@ export default function App() {
                 </aside>
 
                 <div className="ps4-lib-grid-wrap">
-                  {ps4LibraryGames.length === 0 ? (
+                  {ps4LibraryFilter === 'wishlist' ? (
+                    <WishlistLibraryGrid
+                      theme={effectiveTheme}
+                      items={wishlist}
+                      selectedIndex={selectedIndex}
+                      checkingPromos={checkingWishlistPromos}
+                      onSelectIndex={setSelectedIndex}
+                      onOpenInStore={handleOpenWishlistItemInStore}
+                      onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                      onRemove={handleRemoveFromWishlist}
+                      onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
+                      onExploreStore={() => navigateToStore(null)}
+                    />
+                  ) : ps4LibraryGames.length === 0 ? (
                     <div className="trophies-empty ps4-empty">
                       <h3>Nenhum jogo encontrado</h3>
                       <p>Tente limpar a busca ou adicionar um novo jogo.</p>
@@ -4479,6 +5032,25 @@ export default function App() {
                 </div>
               </div>
             </section>
+          ) : ps4View === 'store' ? (
+            <div className="ps4-store-wrap">
+              <StoreDealsView
+                theme={effectiveTheme}
+                inputMode={inputMode}
+                navHandlerRef={storeDealsNavRef}
+                wishlist={wishlist}
+                initialDetailDeal={storeInitialDetail}
+                onClearInitialDetail={() => setStoreInitialDetail(null)}
+                onSearchDeals={async (q) => ((await SearchStoreDeals(q)) as GameDealGroup[]) || []}
+                onGetFeaturedDeals={async () => ((await GetFeaturedStoreDeals()) as GameDealGroup[]) || []}
+                onToggleWishlist={handleToggleWishlist}
+                onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                onBack={() => {
+                  setPs4View('home');
+                  setSelectedIndex(filteredGames.length > 0 ? 1 : 0);
+                }}
+              />
+            </div>
           ) : ps4View === 'trophies' ? (
             <TrophiesView
               games={trophyGames}
@@ -4670,6 +5242,13 @@ export default function App() {
                   >
                     Troféus
                   </button>
+                  <button
+                    type="button"
+                    className={`ps5-tab-btn ${ps5View === 'store' ? 'active' : ''}`}
+                    onClick={() => setPs5View('store')}
+                  >
+                    Loja
+                  </button>
                 </>
               ) : isPs4Layout ? (
                 <>
@@ -4775,13 +5354,13 @@ export default function App() {
 
                   <button
                     type="button"
-                    className={`ps5-top-icon notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''} ${
+                    className={`ps5-top-icon notif-bell-btn ${hasNotifications ? 'has-update' : ''} ${
                       ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'notifications' ? 'ps5-top-focused' : ''
                     }`}
                     data-focus-label={
                       ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'notifications'
-                        ? updateInfo?.hasUpdate
-                          ? 'Atualização disponível'
+                        ? hasNotifications
+                          ? `Notificações (${unreadNotifCount})`
                           : 'Notificações'
                         : undefined
                     }
@@ -4791,8 +5370,8 @@ export default function App() {
                     }}
                     onClick={handleOpenUpdateModal}
                     title={
-                      updateInfo?.hasUpdate
-                        ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                      hasNotifications
+                        ? `${unreadNotifCount} notificação(ões) pendente(s)`
                         : 'Notificações e atualizações'
                     }
                     aria-label="Notificações"
@@ -4801,7 +5380,7 @@ export default function App() {
                       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
-                    {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                    {hasNotifications && <span className="notif-bell-dot" aria-hidden="true" />}
                   </button>
 
                   <button
@@ -4948,11 +5527,11 @@ export default function App() {
 
                   <button
                     type="button"
-                    className={`ps5-icon-btn notif-bell-btn ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                    className={`ps5-icon-btn notif-bell-btn ${hasNotifications ? 'has-update' : ''}`}
                     onClick={handleOpenUpdateModal}
                     title={
-                      updateInfo?.hasUpdate
-                        ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                      hasNotifications
+                        ? `${unreadNotifCount} notificação(ões) pendente(s)`
                         : 'Notificações e atualizações'
                     }
                     aria-label="Notificações"
@@ -4961,7 +5540,7 @@ export default function App() {
                       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                     </svg>
-                    {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                    {hasNotifications && <span className="notif-bell-dot" aria-hidden="true" />}
                   </button>
                   <button
                     type="button"
@@ -5016,11 +5595,11 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className={`btn btn-secondary notif-bell-btn notif-bell-text ${updateInfo?.hasUpdate ? 'has-update' : ''}`}
+                className={`btn btn-secondary notif-bell-btn notif-bell-text ${hasNotifications ? 'has-update' : ''}`}
                 onClick={handleOpenUpdateModal}
                 title={
-                  updateInfo?.hasUpdate
-                    ? `Nova atualização disponível: ${updateInfo.latestVersion}`
+                  hasNotifications
+                    ? `${unreadNotifCount} notificação(ões) pendente(s)`
                     : 'Notificações e atualizações'
                 }
               >
@@ -5028,7 +5607,7 @@ export default function App() {
                   <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </svg>
-                {updateInfo?.hasUpdate && <span className="notif-bell-dot" aria-hidden="true" />}
+                {hasNotifications && <span className="notif-bell-dot" aria-hidden="true" />}
               </button>
               <button
                 type="button"
@@ -5376,6 +5955,25 @@ export default function App() {
                     />
                   )}
                 </section>
+              ) : isPs5Layout && ps5View === 'store' ? (
+                <div className="console-store-wrap">
+                  <StoreDealsView
+                    theme={effectiveTheme}
+                    inputMode={inputMode}
+                    navHandlerRef={storeDealsNavRef}
+                    wishlist={wishlist}
+                    initialDetailDeal={storeInitialDetail}
+                    onClearInitialDetail={() => setStoreInitialDetail(null)}
+                    onSearchDeals={async (q) => ((await SearchStoreDeals(q)) as GameDealGroup[]) || []}
+                    onGetFeaturedDeals={async () => ((await GetFeaturedStoreDeals()) as GameDealGroup[]) || []}
+                    onToggleWishlist={handleToggleWishlist}
+                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onBack={() => {
+                      setPs5View('home');
+                      setSelectedIndex(0);
+                    }}
+                  />
+                </div>
               ) : isTrophiesView ? (
                 <div className="console-trophies-wrap">
                   <TrophiesView
@@ -5440,28 +6038,56 @@ export default function App() {
                       >
                         XInput
                       </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={ps5LibraryTab === 'wishlist'}
+                        className={ps5LibraryTab === 'wishlist' ? 'active' : ''}
+                        onClick={() => {
+                          setPs5LibraryTab('wishlist');
+                          setSelectedIndex(0);
+                        }}
+                      >
+                        Lista de Desejos ({wishlist.length})
+                      </button>
                     </div>
 
-                    <div className="ps5-lib-meta-row">
-                      <span>Todos: {ps5LibraryGames.length}</span>
-                      <label className="ps5-lib-sort">
-                        <span>Ordenar por:</span>
-                        <select
-                          value={ps5LibrarySort}
-                          onChange={(e) =>
-                            setPs5LibrarySort(
-                              e.target.value as 'recent' | 'title' | 'playtime'
-                            )
-                          }
-                        >
-                          <option value="recent">Mais recentes</option>
-                          <option value="title">A–Z</option>
-                          <option value="playtime">Mais jogados</option>
-                        </select>
-                      </label>
-                    </div>
+                    {ps5LibraryTab !== 'wishlist' && (
+                      <div className="ps5-lib-meta-row">
+                        <span>Todos: {ps5LibraryGames.length}</span>
+                        <label className="ps5-lib-sort">
+                          <span>Ordenar por:</span>
+                          <select
+                            value={ps5LibrarySort}
+                            onChange={(e) =>
+                              setPs5LibrarySort(
+                                e.target.value as 'recent' | 'title' | 'playtime'
+                              )
+                            }
+                          >
+                            <option value="recent">Mais recentes</option>
+                            <option value="title">A–Z</option>
+                            <option value="playtime">Mais jogados</option>
+                          </select>
+                        </label>
+                      </div>
+                    )}
                   </div>
 
+                  {ps5LibraryTab === 'wishlist' ? (
+                    <WishlistLibraryGrid
+                      theme={effectiveTheme}
+                      items={wishlist}
+                      selectedIndex={selectedIndex}
+                      checkingPromos={checkingWishlistPromos}
+                      onSelectIndex={setSelectedIndex}
+                      onOpenInStore={handleOpenWishlistItemInStore}
+                      onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                      onRemove={handleRemoveFromWishlist}
+                      onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
+                      onExploreStore={() => navigateToStore(null)}
+                    />
+                  ) : (
                   <div ref={ps5LibGridRef} className="ps5-square-grid">
                     {ps5LibraryGames.map((game, idx) => {
                       const isSelected = idx === selectedIndex;
@@ -5506,6 +6132,7 @@ export default function App() {
                       );
                     })}
                   </div>
+                  )}
                 </section>
               ) : (
                 <>
@@ -6004,6 +6631,27 @@ export default function App() {
                     >
                       🏆 Troféus
                     </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={libraryTab === 'wishlist'}
+                      className={`shelf-tab ${libraryTab === 'wishlist' ? 'active' : ''}`}
+                      onClick={() => {
+                        setLibraryTab('wishlist');
+                        setSelectedIndex(0);
+                      }}
+                    >
+                      Lista de Desejos ({wishlist.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={libraryTab === 'store'}
+                      className={`shelf-tab ${libraryTab === 'store' ? 'active' : ''}`}
+                      onClick={() => setLibraryTab('store')}
+                    >
+                      Loja
+                    </button>
                     {inputMode !== 'keyboard' && (
                       <span className="shelf-tab-prompt">
                         <ButtonPrompt mode={inputMode} action="next-tab" size="sm" />
@@ -6017,7 +6665,37 @@ export default function App() {
                   </span>
                 </div>
 
-                {libraryTab === 'trophies' ? (
+                {libraryTab === 'wishlist' ? (
+                  <WishlistLibraryGrid
+                    theme={effectiveTheme}
+                    items={wishlist}
+                    selectedIndex={selectedIndex}
+                    checkingPromos={checkingWishlistPromos}
+                    onSelectIndex={setSelectedIndex}
+                    onOpenInStore={handleOpenWishlistItemInStore}
+                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onRemove={handleRemoveFromWishlist}
+                    onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
+                    onExploreStore={() => navigateToStore(null)}
+                  />
+                ) : libraryTab === 'store' ? (
+                  <StoreDealsView
+                    theme={effectiveTheme}
+                    inputMode={inputMode}
+                    navHandlerRef={storeDealsNavRef}
+                    wishlist={wishlist}
+                    initialDetailDeal={storeInitialDetail}
+                    onClearInitialDetail={() => setStoreInitialDetail(null)}
+                    onSearchDeals={async (q) => ((await SearchStoreDeals(q)) as GameDealGroup[]) || []}
+                    onGetFeaturedDeals={async () => ((await GetFeaturedStoreDeals()) as GameDealGroup[]) || []}
+                    onToggleWishlist={handleToggleWishlist}
+                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onBack={() => {
+                      setLibraryTab('all');
+                      setSelectedIndex(0);
+                    }}
+                  />
+                ) : libraryTab === 'trophies' ? (
                   <TrophiesView
                     games={trophyGames}
                     runningIds={runningIds}
@@ -6179,6 +6857,37 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
 
+      {wishlistToast && !introPlaying && (
+        <aside
+          className={`ps5-wishlist-toast wl-toast-${wishlistToast.kind} wl-theme-${effectiveTheme}`}
+          role="status"
+          onClick={() => {
+            if (wishlistToast.onClick) {
+              wishlistToast.onClick();
+              setWishlistToast(null);
+            }
+          }}
+        >
+          <div className="ps5-wt-thumb">
+            {wishlistToast.coverUrl ? (
+              <img src={wishlistToast.coverUrl} alt="" />
+            ) : (
+              <span>
+                {wishlistToast.kind === 'promo'
+                  ? '%'
+                  : wishlistToast.kind === 'removed'
+                  ? '−'
+                  : '♥'}
+              </span>
+            )}
+          </div>
+          <div className="ps5-wt-text">
+            <span className="ps5-wt-title">{wishlistToast.title}</span>
+            <strong className="ps5-wt-msg">{wishlistToast.message}</strong>
+          </div>
+        </aside>
+      )}
+
       {updateInfo?.hasUpdate &&
         !updateModalOpen &&
         !introPlaying &&
@@ -6219,6 +6928,7 @@ export default function App() {
         inputMode={inputMode}
         appVersion={appVersion}
         updateInfo={updateInfo}
+        promoNotifications={promoNotifications}
         checking={checkingUpdates}
         downloading={downloadingUpdate}
         progress={updateProgress}
@@ -6231,6 +6941,8 @@ export default function App() {
         onDownload={handleDownloadUpdate}
         onOpenReleaseUrl={handleOpenUpdateReleaseUrl}
         onCheckUpdates={handleManualRecheckUpdates}
+        onOpenPromoOffer={handleOpenPromoNotification}
+        onClearNotifications={handleClearNotifications}
       />
 
       <QuickMenu

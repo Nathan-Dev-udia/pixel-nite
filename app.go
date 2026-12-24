@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"pixelnite/internal/captures"
+	"pixelnite/internal/deals"
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
@@ -24,6 +25,7 @@ import (
 	"pixelnite/internal/steam"
 	"pixelnite/internal/stores"
 	"pixelnite/internal/updater"
+	"pixelnite/internal/wishlist"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -34,6 +36,7 @@ type App struct {
 	store           *library.Store
 	settings        *settings.Store
 	captures        *captures.Store
+	wishlist        *wishlist.Store
 	bridge          *inputbridge.Manager
 	launcher        *launcher.Manager
 	stopHotkey       func()
@@ -58,8 +61,12 @@ func NewApp() *App {
 	if err != nil {
 		panic(fmt.Sprintf("falha ao inicializar capturas: %v", err))
 	}
+	wishlistStore, err := wishlist.NewStore()
+	if err != nil {
+		panic(fmt.Sprintf("falha ao inicializar lista de desejos: %v", err))
+	}
 
-	app := &App{store: store, settings: settingsStore, captures: capturesStore}
+	app := &App{store: store, settings: settingsStore, captures: capturesStore, wishlist: wishlistStore}
 	app.bridge = inputbridge.NewManager(
 		func(st inputbridge.Status) {
 			if app.ctx != nil {
@@ -95,7 +102,7 @@ func NewApp() *App {
 			})
 		},
 		func(navEvt inputbridge.NavEvent) {
-			if app.ctx != nil && app.isDomReady.Load() {
+			if app.ctx != nil && app.isDomReady.Load() && launcher.IsSelfForeground() {
 				runtime.EventsEmit(app.ctx, "controller:nav", navEvt)
 			}
 		},
@@ -1084,6 +1091,68 @@ func (a *App) ImportStoreGames(storeID string, games []stores.StoreGame, fetchMe
 		res.Added, res.Updated,
 	)
 	return res, nil
+}
+
+// GetFeaturedStoreDeals returns current live BR promotions from Steam and Nuuvem.
+func (a *App) GetFeaturedStoreDeals() ([]deals.GameDealGroup, error) {
+	return deals.GetFeaturedDeals()
+}
+
+// SearchStoreDeals compares game prices across Steam BR, Nuuvem BR, Epic, GOG, GMG, Fanatical, and Ubisoft.
+func (a *App) SearchStoreDeals(query string) ([]deals.GameDealGroup, error) {
+	return deals.SearchDeals(query)
+}
+
+// GetWishlist returns all games saved in the user's wishlist.
+func (a *App) GetWishlist() []wishlist.WishlistItem {
+	if a.wishlist == nil {
+		return []wishlist.WishlistItem{}
+	}
+	return a.wishlist.List()
+}
+
+// ToggleWishlist adds or removes a game from the wishlist.
+func (a *App) ToggleWishlist(input wishlist.WishlistInput) (wishlist.ToggleResult, error) {
+	if a.wishlist == nil {
+		return wishlist.ToggleResult{}, errors.New("lista de desejos indisponível")
+	}
+	return a.wishlist.Toggle(input)
+}
+
+// RemoveFromWishlist removes a game from the wishlist by its ID.
+func (a *App) RemoveFromWishlist(id string) ([]wishlist.WishlistItem, error) {
+	if a.wishlist == nil {
+		return []wishlist.WishlistItem{}, nil
+	}
+	return a.wishlist.Remove(id)
+}
+
+// GetPromoNotifications returns active wishlist promotion notifications.
+func (a *App) GetPromoNotifications() []wishlist.PromoNotification {
+	if a.wishlist == nil {
+		return []wishlist.PromoNotification{}
+	}
+	return a.wishlist.Notifications()
+}
+
+// CheckWishlistPromos checks live prices for wishlisted games and generates promo alerts.
+func (a *App) CheckWishlistPromos() (wishlist.PromoCheckResult, error) {
+	if a.wishlist == nil {
+		return wishlist.PromoCheckResult{
+			Items:            []wishlist.WishlistItem{},
+			Notifications:    []wishlist.PromoNotification{},
+			NewNotifications: []wishlist.PromoNotification{},
+		}, nil
+	}
+	return a.wishlist.CheckPromos()
+}
+
+// ClearNotifications clears all wishlist promo notifications and acknowledges current discounts.
+func (a *App) ClearNotifications() error {
+	if a.wishlist == nil {
+		return nil
+	}
+	return a.wishlist.ClearNotifications()
 }
 
 // GetAppVersion returns the current build version of Pixelnite.
