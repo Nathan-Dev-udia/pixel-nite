@@ -216,6 +216,8 @@ export interface GameDealGroup {
   id: string;
   title: string;
   coverUrl: string;
+  portraitCoverUrl?: string;
+  fallbackCoverUrl?: string;
   heroUrl?: string;
   steamAppId: number;
   bestPriceBrl: number;
@@ -286,6 +288,60 @@ export interface PromoCheckResult {
   items: WishlistItem[];
   notifications: PromoNotification[];
   newNotifications: PromoNotification[];
+}
+
+export interface MediaScreenshot {
+  id: number;
+  thumbUrl: string;
+  fullUrl: string;
+}
+
+export interface MediaTrailer {
+  id: number;
+  name: string;
+  thumbUrl: string;
+  hlsUrl: string;
+  mp4Url: string;
+  webmUrl: string;
+}
+
+export interface GameMediaInfo {
+  steamAppId: number;
+  title: string;
+  shortDescription: string;
+  releaseDate: string;
+  developers: string[];
+  publishers: string[];
+  genres: string[];
+  headerImage: string;
+  heroImage: string;
+  screenshots: MediaScreenshot[];
+  trailers: MediaTrailer[];
+}
+
+export interface SteamReviewSummary {
+  label: string;
+  percentPositive: number;
+  reviewCount: number;
+  score: number;
+  ptbrLabel: string;
+  ptbrPercentPositive: number;
+  ptbrReviewCount: number;
+}
+
+export interface SteamUserReview {
+  author: string;
+  recommended: boolean;
+  hoursLabel: string;
+  datePosted: string;
+  helpfulText: string;
+  content: string;
+}
+
+export interface GameReviewsInfo {
+  steamAppId: number;
+  summary: SteamReviewSummary;
+  reviews: SteamUserReview[];
 }
 
 export interface AppSettings {

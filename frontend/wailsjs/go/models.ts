@@ -65,6 +65,8 @@ export namespace deals {
 	    id: string;
 	    title: string;
 	    coverUrl: string;
+	    portraitCoverUrl: string;
+	    fallbackCoverUrl: string;
 	    heroUrl: string;
 	    steamAppId: number;
 	    bestPriceBrl: number;
@@ -83,6 +85,8 @@ export namespace deals {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.coverUrl = source["coverUrl"];
+	        this.portraitCoverUrl = source["portraitCoverUrl"];
+	        this.fallbackCoverUrl = source["fallbackCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.steamAppId = source["steamAppId"];
 	        this.bestPriceBrl = source["bestPriceBrl"];
@@ -111,6 +115,178 @@ export namespace deals {
 		    return a;
 		}
 	}
+	export class MediaTrailer {
+	    id: number;
+	    name: string;
+	    thumbUrl: string;
+	    hlsUrl: string;
+	    mp4Url: string;
+	    webmUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MediaTrailer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.thumbUrl = source["thumbUrl"];
+	        this.hlsUrl = source["hlsUrl"];
+	        this.mp4Url = source["mp4Url"];
+	        this.webmUrl = source["webmUrl"];
+	    }
+	}
+	export class MediaScreenshot {
+	    id: number;
+	    thumbUrl: string;
+	    fullUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MediaScreenshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.thumbUrl = source["thumbUrl"];
+	        this.fullUrl = source["fullUrl"];
+	    }
+	}
+	export class GameMediaInfo {
+	    steamAppId: number;
+	    title: string;
+	    shortDescription: string;
+	    releaseDate: string;
+	    developers: string[];
+	    publishers: string[];
+	    genres: string[];
+	    headerImage: string;
+	    heroImage: string;
+	    screenshots: MediaScreenshot[];
+	    trailers: MediaTrailer[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GameMediaInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamAppId = source["steamAppId"];
+	        this.title = source["title"];
+	        this.shortDescription = source["shortDescription"];
+	        this.releaseDate = source["releaseDate"];
+	        this.developers = source["developers"];
+	        this.publishers = source["publishers"];
+	        this.genres = source["genres"];
+	        this.headerImage = source["headerImage"];
+	        this.heroImage = source["heroImage"];
+	        this.screenshots = this.convertValues(source["screenshots"], MediaScreenshot);
+	        this.trailers = this.convertValues(source["trailers"], MediaTrailer);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SteamUserReview {
+	    author: string;
+	    recommended: boolean;
+	    hoursLabel: string;
+	    datePosted: string;
+	    helpfulText: string;
+	    content: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SteamUserReview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.author = source["author"];
+	        this.recommended = source["recommended"];
+	        this.hoursLabel = source["hoursLabel"];
+	        this.datePosted = source["datePosted"];
+	        this.helpfulText = source["helpfulText"];
+	        this.content = source["content"];
+	    }
+	}
+	export class SteamReviewSummary {
+	    label: string;
+	    percentPositive: number;
+	    reviewCount: number;
+	    score: number;
+	    ptbrLabel: string;
+	    ptbrPercentPositive: number;
+	    ptbrReviewCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SteamReviewSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.label = source["label"];
+	        this.percentPositive = source["percentPositive"];
+	        this.reviewCount = source["reviewCount"];
+	        this.score = source["score"];
+	        this.ptbrLabel = source["ptbrLabel"];
+	        this.ptbrPercentPositive = source["ptbrPercentPositive"];
+	        this.ptbrReviewCount = source["ptbrReviewCount"];
+	    }
+	}
+	export class GameReviewsInfo {
+	    steamAppId: number;
+	    summary: SteamReviewSummary;
+	    reviews: SteamUserReview[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GameReviewsInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamAppId = source["steamAppId"];
+	        this.summary = this.convertValues(source["summary"], SteamReviewSummary);
+	        this.reviews = this.convertValues(source["reviews"], SteamUserReview);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	
 
 }
 

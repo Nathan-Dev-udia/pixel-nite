@@ -38,6 +38,10 @@ export function ClearNotifications() {
   return window['go']['main']['App']['ClearNotifications']();
 }
 
+export function CompareStoreGameOffers(arg1, arg2) {
+  return window['go']['main']['App']['CompareStoreGameOffers'](arg1, arg2);
+}
+
 export function ConnectSteamAccount(arg1, arg2) {
   return window['go']['main']['App']['ConnectSteamAccount'](arg1, arg2);
 }
@@ -108,6 +112,18 @@ export function GetRunningSessions() {
 
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
+}
+
+export function GetStoreDealsByCategory(arg1) {
+  return window['go']['main']['App']['GetStoreDealsByCategory'](arg1);
+}
+
+export function GetStoreGameMedia(arg1, arg2) {
+  return window['go']['main']['App']['GetStoreGameMedia'](arg1, arg2);
+}
+
+export function GetStoreGameReviews(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetStoreGameReviews'](arg1, arg2, arg3);
 }
 
 export function GetStoresOverview() {

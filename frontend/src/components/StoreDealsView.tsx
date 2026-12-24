@@ -1,20 +1,72 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PromptItem } from './ButtonPrompt';
-import { GameDealGroup, InputMode, StoreOffer, UITheme, WishlistItem } from '../types';
+import { HlsVideoPlayer, HlsVideoPlayerHandle } from './HlsVideoPlayer';
+import { getStoreBrandMeta, normalizeStoreBrandId, StoreBrandIcon } from './StoreBrandIcon';
+import { GameDealGroup, GameMediaInfo, GameReviewsInfo, InputMode, StoreOffer, UITheme, WishlistItem } from '../types';
 
 export type StoreTab = 'featured' | 'promos' | 'wishlist' | 'search';
-type StoreFilter = 'all' | 'steam' | 'nuuvem' | 'other';
-type Ps4Section = 'featured' | 'whatshot' | 'promos' | 'steam' | 'nuuvem' | 'other' | 'wishlist' | 'search';
+type StoreViewFilter = 'best' | 'steam' | 'nuuvem' | 'epic' | 'gog' | 'other';
+type StoreCategory =
+  | 'featured'
+  | 'toprated'
+  | 'free'
+  | 'under50'
+  | 'indie'
+  | 'action'
+  | 'rpg'
+  | 'adventure'
+  | 'horror'
+  | 'strategy'
+  | 'racing_sports'
+  | 'simulation';
 
-const PS4_NAV_ITEMS: Array<{ id: Ps4Section; label: string; dividerAfter?: boolean }> = [
+type HomeZone = 'vision' | 'category' | 'mosaic' | 'promos';
+type DetailTab = 'overview' | 'media' | 'reviews';
+type ReviewFilter = 'all' | 'positive' | 'negative';
+
+const REVIEW_FILTERS: Array<{ id: ReviewFilter; label: string }> = [
+  { id: 'all', label: 'Todas' },
+  { id: 'positive', label: 'Positivas' },
+  { id: 'negative', label: 'Negativas' },
+];
+
+type Ps4Section = 'featured' | 'whatshot' | 'promos' | 'steam' | 'nuuvem' | 'epic' | 'gog' | 'other' | 'wishlist' | 'search';
+
+const PS4_NAV_ITEMS: Array<{ id: Ps4Section; label: string; storeIcon?: string; dividerAfter?: boolean }> = [
   { id: 'featured', label: 'Destaques' },
   { id: 'whatshot', label: 'Em Alta' },
   { id: 'promos', label: 'Promoções', dividerAfter: true },
-  { id: 'steam', label: 'Steam' },
-  { id: 'nuuvem', label: 'Nuuvem' },
-  { id: 'other', label: 'Epic / Outras', dividerAfter: true },
+  { id: 'steam', label: 'Steam', storeIcon: 'steam' },
+  { id: 'nuuvem', label: 'Nuuvem', storeIcon: 'nuuvem' },
+  { id: 'epic', label: 'Epic Games', storeIcon: 'epic' },
+  { id: 'gog', label: 'GOG', storeIcon: 'gog' },
+  { id: 'other', label: 'Outras Lojas', dividerAfter: true },
   { id: 'wishlist', label: 'Lista de Desejos' },
   { id: 'search', label: 'Buscar' },
+];
+
+const VISION_FILTERS: Array<{ id: StoreViewFilter; label: string; icon?: string }> = [
+  { id: 'best', label: 'Melhores preços' },
+  { id: 'steam', label: 'Steam', icon: 'steam' },
+  { id: 'nuuvem', label: 'Nuuvem', icon: 'nuuvem' },
+  { id: 'epic', label: 'Epic Games', icon: 'epic' },
+  { id: 'gog', label: 'GOG', icon: 'gog' },
+  { id: 'other', label: 'Outras' },
+];
+
+const CATEGORY_FILTERS: Array<{ id: StoreCategory; label: string }> = [
+  { id: 'featured', label: 'Em Destaque' },
+  { id: 'toprated', label: 'Top Avaliados' },
+  { id: 'free', label: 'Grátis' },
+  { id: 'under50', label: 'Até R$ 50' },
+  { id: 'indie', label: 'Indie' },
+  { id: 'action', label: 'Ação' },
+  { id: 'rpg', label: 'RPG' },
+  { id: 'adventure', label: 'Aventura' },
+  { id: 'horror', label: 'Terror' },
+  { id: 'strategy', label: 'Estratégia' },
+  { id: 'racing_sports', label: 'Corrida & Esportes' },
+  { id: 'simulation', label: 'Simulação' },
 ];
 
 interface StoreDealsViewProps {
@@ -27,12 +79,16 @@ interface StoreDealsViewProps {
   onClearInitialDetail?: () => void;
   onSearchDeals: (query: string) => Promise<GameDealGroup[]>;
   onGetFeaturedDeals: () => Promise<GameDealGroup[]>;
+  onGetCategoryDeals: (category: string) => Promise<GameDealGroup[]>;
+  onGetGameMedia: (steamAppId: number, title: string) => Promise<GameMediaInfo | null>;
+  onGetGameReviews: (steamAppId: number, title: string, filter: ReviewFilter) => Promise<GameReviewsInfo | null>;
+  onCompareGameOffers: (steamAppId: number, title: string) => Promise<GameDealGroup | null>;
   onToggleWishlist: (deal: GameDealGroup) => Promise<void>;
   onOpenOfferUrl: (url: string) => void;
   onBack: () => void;
 }
 
-const SUGGESTIONS = ['Elden Ring', 'Cyberpunk 2077', 'Red Dead Redemption 2', 'Resident Evil', 'Hollow Knight'];
+const SUGGESTIONS = ['Elden Ring', 'Cyberpunk 2077', 'Red Dead Redemption 2', "Baldur's Gate 3", 'Resident Evil'];
 
 const STORE_TABS: Array<{ id: StoreTab; label: string }> = [
   { id: 'featured', label: 'Destaques' },
@@ -41,15 +97,15 @@ const STORE_TABS: Array<{ id: StoreTab; label: string }> = [
   { id: 'search', label: 'Buscar' },
 ];
 
-const STORE_FILTERS: Array<{ id: StoreFilter; label: string }> = [
-  { id: 'all', label: 'Todas as lojas' },
-  { id: 'steam', label: 'Steam' },
-  { id: 'nuuvem', label: 'Nuuvem' },
-  { id: 'other', label: 'Epic / Outras' },
-];
-
 function normalizeKey(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function cleanBaseTitle(title: string): string {
+  return title
+    .replace(/\s*[-:–—]?\s*(reloaded|deluxe|ultimate|sunset|definitive|enhanced|complete|goty|game of the year|remastered|collector'?s?|gold|standard|legendary|anniversary|director'?s?\s*cut|elite|royal|special|digital|bundle|collection|pack|edition|edição).*$/i, '')
+    .replace(/[-:–—\s]+$/, '')
+    .trim() || title;
 }
 
 function dealMatchesWishlist(deal: GameDealGroup, item: WishlistItem): boolean {
@@ -60,13 +116,38 @@ function dealMatchesWishlist(deal: GameDealGroup, item: WishlistItem): boolean {
   return Boolean(a && b && a === b);
 }
 
+function offerMatchesFilter(off: StoreOffer, filter: StoreViewFilter): boolean {
+  if (filter === 'best') return true;
+  const key = normalizeStoreBrandId(off.storeId, off.storeName);
+  if (filter === 'other') {
+    return key !== 'steam' && key !== 'nuuvem' && key !== 'epic' && key !== 'gog';
+  }
+  return key === filter;
+}
+
+function resolveDealDisplay(deal: GameDealGroup, storeView: StoreViewFilter) {
+  const sorted = [...(deal.offers || [])].sort((a, b) => a.priceBrl - b.priceBrl);
+  const cheapestOffer = sorted[0] || null;
+  let featuredOffer = cheapestOffer;
+  let matchedFilter = false;
+  if (storeView !== 'best') {
+    const filtered = sorted.filter((o) => offerMatchesFilter(o, storeView));
+    if (filtered.length > 0) {
+      featuredOffer = filtered[0];
+      matchedFilter = true;
+    }
+  }
+  const otherOffers = featuredOffer ? sorted.filter((o) => o !== featuredOffer) : [];
+  const isFeaturedCheapest = Boolean(
+    featuredOffer && cheapestOffer && Math.abs(featuredOffer.priceBrl - cheapestOffer.priceBrl) < 0.01
+  );
+  return { featuredOffer, cheapestOffer, otherOffers, isFeaturedCheapest, matchedFilter };
+}
+
 function wishlistToDeal(item: WishlistItem): GameDealGroup {
+  const normId = normalizeStoreBrandId('', item.storeName);
   const offer: StoreOffer = {
-    storeId: item.storeName.toLowerCase().includes('nuuvem')
-      ? 'nuuvem'
-      : item.storeName.toLowerCase().includes('steam')
-      ? 'steam'
-      : 'other',
+    storeId: normId,
     storeName: item.storeName || 'Loja',
     priceBrl: item.priceBrl,
     originalPriceBrl: item.originalPriceBrl,
@@ -78,11 +159,15 @@ function wishlistToDeal(item: WishlistItem): GameDealGroup {
     url: item.offerUrl || (item.steamAppId > 0 ? `https://store.steampowered.com/app/${item.steamAppId}/` : ''),
     currency: 'BRL',
   };
+  const hero =
+    item.steamAppId > 0
+      ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.steamAppId}/library_hero.jpg`
+      : item.heroUrl || item.coverUrl;
   return {
     id: item.id,
     title: item.title,
     coverUrl: item.coverUrl,
-    heroUrl: item.heroUrl || item.coverUrl,
+    heroUrl: hero,
     steamAppId: item.steamAppId,
     bestPriceBrl: item.priceBrl,
     bestPriceLabel: item.priceLabel || 'Ver preço',
@@ -98,6 +183,103 @@ function shortPrice(label: string): string {
   return clean || 'Ver preço';
 }
 
+function fallbackSteamImg(src: string, steamAppId?: number): string {
+  if (src.includes('capsule_616x353') && steamAppId && steamAppId > 0) {
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/header.jpg`;
+  }
+  return '';
+}
+
+const ThumbIcon: React.FC<{ up: boolean; size?: number }> = ({ up, size = 14 }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    style={{ width: size, height: size, flexShrink: 0 }}
+    aria-hidden="true"
+  >
+    {up ? (
+      <>
+        <path d="M7 10v12" />
+        <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+      </>
+    ) : (
+      <>
+        <path d="M17 14V2" />
+        <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+      </>
+    )}
+  </svg>
+);
+
+const DealCoverImg: React.FC<{
+  src: string;
+  fallbackSrc?: string;
+  secondaryFallbackSrc?: string;
+  steamAppId?: number;
+  alt: string;
+}> = ({ src, fallbackSrc, secondaryFallbackSrc, steamAppId, alt }) => {
+  const candidates = useMemo(() => {
+    const list: string[] = [];
+    if (src) list.push(src);
+    if (fallbackSrc && !list.includes(fallbackSrc)) list.push(fallbackSrc);
+    if (secondaryFallbackSrc && !list.includes(secondaryFallbackSrc)) list.push(secondaryFallbackSrc);
+    const hdr =
+      steamAppId && steamAppId > 0
+        ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamAppId}/header.jpg`
+        : '';
+    if (hdr && !list.includes(hdr)) list.push(hdr);
+    const oldFb = fallbackSteamImg(src, steamAppId);
+    if (oldFb && !list.includes(oldFb)) list.push(oldFb);
+    return list;
+  }, [src, fallbackSrc, secondaryFallbackSrc, steamAppId]);
+
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    setAttempt(0);
+  }, [src, fallbackSrc, steamAppId]);
+
+  const currentSrc = candidates[attempt] || '';
+  if (!currentSrc) {
+    return (
+      <div className="sdv-tile-fallback">
+        <span>{alt.slice(0, 2).toUpperCase()}</span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading="lazy"
+      onError={() => setAttempt((a) => a + 1)}
+    />
+  );
+};
+
+function getReviewTone(score?: number, percent?: number): 'positive' | 'mixed' | 'negative' | 'neutral' {
+  const pct = percent ?? -1;
+  if (score && score >= 7) return 'positive';
+  if (score && score >= 5) return 'mixed';
+  if (score && score > 0) return 'negative';
+  if (pct >= 70) return 'positive';
+  if (pct >= 40) return 'mixed';
+  if (pct >= 0) return 'negative';
+  return 'neutral';
+}
+
+function formatReviewCount(n: number): string {
+  if (!n || n <= 0) return '0';
+  return n.toLocaleString('pt-BR');
+}
+
+type MediaGalleryItem =
+  | { kind: 'trailer'; id: string; name: string; thumbUrl: string; hlsUrl: string; mp4Url: string; webmUrl: string }
+  | { kind: 'screenshot'; id: string; thumbUrl: string; fullUrl: string };
+
 export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   theme,
   inputMode,
@@ -108,63 +290,124 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   onClearInitialDetail,
   onSearchDeals,
   onGetFeaturedDeals,
+  onGetCategoryDeals,
+  onGetGameMedia,
+  onGetGameReviews,
+  onCompareGameOffers,
   onToggleWishlist,
   onOpenOfferUrl,
   onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab || 'featured');
+  const [storeView, setStoreView] = useState<StoreViewFilter>('best');
+  const [activeCategory, setActiveCategory] = useState<StoreCategory>('featured');
   const [searchOpen, setSearchOpen] = useState(initialTab === 'search');
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
-  const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [deals, setDeals] = useState<GameDealGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [selectedIdx, setSelectedIdx] = useState(0);
 
-  // PS4 Store dedicated state (LOJA.png / whatshot.png / image.png)
+  // Store Home multi-zone controller focus
+  const [homeZone, setHomeZone] = useState<HomeZone>('mosaic');
+  const [visionIdx, setVisionIdx] = useState(0);
+  const [categoryIdx, setCategoryIdx] = useState(0);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [promoIdx, setPromoIdx] = useState(0);
+
+  // PS4 Store dedicated state
   const [ps4Section, setPs4Section] = useState<Ps4Section>('featured');
   const [ps4PaneFocus, setPs4PaneFocus] = useState<'sidebar' | 'content'>('sidebar');
   const [ps4SidebarIdx, setPs4SidebarIdx] = useState(0);
   const [ps4SpotlightIdx, setPs4SpotlightIdx] = useState(0);
 
-  // Product detail state (PS5 detalheproduto.png style)
+  // Product detail state
   const [detailDeal, setDetailDeal] = useState<GameDealGroup | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('overview');
+  const [detailMedia, setDetailMedia] = useState<GameMediaInfo | null>(null);
+  const [loadingMedia, setLoadingMedia] = useState(false);
+  const [detailReviews, setDetailReviews] = useState<GameReviewsInfo | null>(null);
+  const [loadingReviews, setLoadingReviews] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
+  const [reviewFilterIdx, setReviewFilterIdx] = useState(0);
+  const [mediaIdx, setMediaIdx] = useState(0);
+  const [mediaZone, setMediaZone] = useState<'player' | 'thumbs'>('thumbs');
+  const [playerCtrlIdx, setPlayerCtrlIdx] = useState(0);
+  const [expandedReviews, setExpandedReviews] = useState<Set<number>>(new Set());
+  const [detailHeroSrc, setDetailHeroSrc] = useState('');
   const [openedExternally, setOpenedExternally] = useState(false);
   const [enrichingDetail, setEnrichingDetail] = useState(false);
-  const [detailFocus, setDetailFocus] = useState<'actions' | 'offers'>('actions');
+  const [detailFocus, setDetailFocus] = useState<'actions' | 'offers' | 'review-card'>('actions');
   const [detailActionIdx, setDetailActionIdx] = useState(0);
   const [offerIdx, setOfferIdx] = useState(0);
   const [togglingWishlist, setTogglingWishlist] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const tileRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const promoRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const visionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const categoryRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const offerRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const mediaThumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const offersSectionRef = useRef<HTMLDivElement | null>(null);
+  const videoPlayerRef = useRef<HlsVideoPlayerHandle | null>(null);
   const featuredLoadedRef = useRef(false);
-  const enrichedIdsRef = useRef<Set<string>>(new Set());
+  const categoryCacheRef = useRef<Map<string, GameDealGroup[]>>(new Map());
+  const enrichedCacheRef = useRef<
+    Map<string, { offers: StoreOffer[]; steamAppId: number; heroUrl: string; coverUrl: string }>
+  >(new Map());
 
-  const loadFeatured = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg('');
-    setActiveQuery('');
-    try {
-      const list = (await onGetFeaturedDeals()) || [];
-      setDeals(list);
-      setSelectedIdx(0);
-    } catch (err) {
-      setErrorMsg(`Não foi possível carregar ofertas: ${String(err)}`);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (!detailDeal) {
+      setDetailHeroSrc('');
+      return;
     }
-  }, [onGetFeaturedDeals]);
+    const preferred =
+      detailDeal.heroUrl ||
+      detailMedia?.heroImage ||
+      (detailDeal.steamAppId > 0
+        ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${detailDeal.steamAppId}/library_hero.jpg`
+        : detailDeal.coverUrl);
+    setDetailHeroSrc(preferred || '');
+  }, [detailDeal?.id, detailDeal?.steamAppId, detailDeal?.heroUrl, detailDeal?.coverUrl, detailMedia?.heroImage]);
+
+  const loadCategory = useCallback(
+    async (cat: StoreCategory, forceRefresh = false) => {
+      setActiveCategory(cat);
+      setActiveQuery('');
+      setErrorMsg('');
+      const cached = categoryCacheRef.current.get(cat);
+      if (cached && !forceRefresh) {
+        setDeals(cached);
+        setSelectedIdx(0);
+        setPromoIdx(0);
+        return;
+      }
+      setLoading(true);
+      try {
+        const list =
+          cat === 'featured'
+            ? (await onGetFeaturedDeals()) || []
+            : (await onGetCategoryDeals(cat)) || [];
+        categoryCacheRef.current.set(cat, list);
+        setDeals(list);
+        setSelectedIdx(0);
+        setPromoIdx(0);
+      } catch (err) {
+        setErrorMsg(`Não foi possível carregar ofertas: ${String(err)}`);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onGetCategoryDeals, onGetFeaturedDeals]
+  );
 
   const runSearch = useCallback(
     async (raw: string) => {
       const q = raw.trim();
       if (!q) {
         setActiveTab('featured');
-        await loadFeatured();
+        await loadCategory('featured');
         return;
       }
       setLoading(true);
@@ -172,62 +415,94 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
       setActiveQuery(q);
       setActiveTab('search');
       setSearchOpen(true);
+      setHomeZone('mosaic');
       try {
         const list = (await onSearchDeals(q)) || [];
         setDeals(list);
         setSelectedIdx(0);
+        setPromoIdx(0);
       } catch (err) {
         setErrorMsg(`Erro ao buscar preços: ${String(err)}`);
       } finally {
         setLoading(false);
       }
     },
-    [loadFeatured, onSearchDeals]
+    [loadCategory, onSearchDeals]
   );
 
   useEffect(() => {
     if (!featuredLoadedRef.current) {
       featuredLoadedRef.current = true;
-      loadFeatured();
+      loadCategory('featured');
     }
-  }, [loadFeatured]);
+  }, [loadCategory]);
 
+  // Always fetch ALL stores immediately using direct SteamAppID multi-store lookup (CheapShark + Steam BR + Nuuvem BR)
   const enrichDetailOffers = useCallback(
     async (deal: GameDealGroup, force = false) => {
-      if (!force && (enrichedIdsRef.current.has(deal.id) || deal.offers.length >= 2)) {
+      const mergeOffersList = (a: StoreOffer[], b: StoreOffer[]) => {
+        const merged = new Map<string, StoreOffer>();
+        for (const o of [...a, ...b]) {
+          const key = normalizeStoreBrandId(o.storeId, o.storeName);
+          const existing = merged.get(key);
+          if (!existing) {
+            merged.set(key, o);
+          } else if (existing.isEstimatedBrl && !o.isEstimatedBrl) {
+            merged.set(key, o);
+          } else if (existing.isEstimatedBrl === o.isEstimatedBrl && o.priceBrl < existing.priceBrl) {
+            merged.set(key, o);
+          }
+        }
+        return Array.from(merged.values()).sort((x, y) => x.priceBrl - y.priceBrl);
+      };
+
+      const cached = enrichedCacheRef.current.get(deal.id);
+      if (cached && cached.offers.length >= 2 && !force) {
+        const offers = mergeOffersList(deal.offers, cached.offers);
+        const maxDisc = offers.reduce((m, o) => Math.max(m, o.discountPercent || 0), 0);
+        setDetailDeal((prev) =>
+          prev && prev.id === deal.id
+            ? {
+                ...prev,
+                offers,
+                steamAppId: prev.steamAppId || cached.steamAppId,
+                heroUrl: cached.heroUrl || prev.heroUrl,
+                coverUrl: prev.coverUrl || cached.coverUrl,
+                bestPriceBrl: offers[0]?.priceBrl ?? prev.bestPriceBrl,
+                bestPriceLabel: offers[0]?.priceLabel ?? prev.bestPriceLabel,
+                bestStoreName: offers[0]?.storeName ?? prev.bestStoreName,
+                maxDiscountPercent: maxDisc,
+                hasDiscount: maxDisc > 0,
+              }
+            : prev
+        );
         return;
       }
-      enrichedIdsRef.current.add(deal.id);
+
       setEnrichingDetail(true);
       try {
-        const results = (await onSearchDeals(deal.title)) || [];
-        const normTarget = normalizeKey(deal.title);
-        const match =
-          results.find((r) => deal.steamAppId > 0 && r.steamAppId === deal.steamAppId) ||
-          results.find((r) => normalizeKey(r.title) === normTarget) ||
-          results[0];
-        if (match && match.offers.length > 0) {
+        const compared = await onCompareGameOffers(deal.steamAppId || 0, deal.title);
+        if (compared && compared.offers && compared.offers.length > 0) {
+          const resolvedAppId = deal.steamAppId || compared.steamAppId;
+          const hero = compared.heroUrl || deal.heroUrl || deal.coverUrl;
+          if (compared.offers.length >= 2) {
+            enrichedCacheRef.current.set(deal.id, {
+              offers: compared.offers,
+              steamAppId: resolvedAppId,
+              heroUrl: hero,
+              coverUrl: compared.coverUrl || deal.coverUrl,
+            });
+          }
           setDetailDeal((prev) => {
             if (!prev || prev.id !== deal.id) return prev;
-            const merged = new Map<string, StoreOffer>();
-            for (const o of [...prev.offers, ...match.offers]) {
-              const key = o.storeId || o.storeName.toLowerCase();
-              const existing = merged.get(key);
-              if (!existing) {
-                merged.set(key, o);
-              } else if (existing.isEstimatedBrl && !o.isEstimatedBrl) {
-                merged.set(key, o);
-              } else if (existing.isEstimatedBrl === o.isEstimatedBrl && o.priceBrl < existing.priceBrl) {
-                merged.set(key, o);
-              }
-            }
-            const offers = Array.from(merged.values()).sort((a, b) => a.priceBrl - b.priceBrl);
+            const offers = mergeOffersList(prev.offers, compared.offers);
             const maxDisc = offers.reduce((m, o) => Math.max(m, o.discountPercent || 0), 0);
             return {
               ...prev,
-              coverUrl: prev.coverUrl || match.coverUrl,
-              heroUrl: prev.heroUrl || match.heroUrl || match.coverUrl,
-              steamAppId: prev.steamAppId || match.steamAppId,
+              coverUrl: prev.coverUrl || compared.coverUrl,
+              portraitCoverUrl: prev.portraitCoverUrl || compared.portraitCoverUrl,
+              heroUrl: compared.heroUrl || prev.heroUrl,
+              steamAppId: prev.steamAppId || resolvedAppId,
               offers,
               bestPriceBrl: offers[0].priceBrl,
               bestPriceLabel: offers[0].priceLabel,
@@ -238,26 +513,85 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           });
         }
       } catch {
-        // silent fallback to existing offer(s)
+        // silent fallback (never poison cache)
       } finally {
         setEnrichingDetail(false);
       }
     },
-    [onSearchDeals]
+    [onCompareGameOffers]
+  );
+
+  const loadDetailMedia = useCallback(
+    async (deal: GameDealGroup) => {
+      setLoadingMedia(true);
+      setDetailMedia(null);
+      setMediaIdx(0);
+      try {
+        const info = await onGetGameMedia(deal.steamAppId || 0, deal.title);
+        if (info) {
+          setDetailMedia(info);
+          if (info.steamAppId > 0) {
+            setDetailDeal((prev) =>
+              prev && prev.id === deal.id
+                ? {
+                    ...prev,
+                    steamAppId: prev.steamAppId || info.steamAppId,
+                    heroUrl: info.heroImage || prev.heroUrl,
+                  }
+                : prev
+            );
+          }
+        }
+      } catch {
+        // silent fallback
+      } finally {
+        setLoadingMedia(false);
+      }
+    },
+    [onGetGameMedia]
+  );
+
+  const loadDetailReviews = useCallback(
+    async (deal: GameDealGroup, filter: ReviewFilter = 'all') => {
+      setReviewFilter(filter);
+      setLoadingReviews(true);
+      setExpandedReviews(new Set());
+      try {
+        const info = await onGetGameReviews(deal.steamAppId || 0, deal.title, filter);
+        if (info) {
+          setDetailReviews((prev) => ({
+            steamAppId: info.steamAppId || prev?.steamAppId || deal.steamAppId || 0,
+            summary: info.summary?.label ? info.summary : prev?.summary || info.summary,
+            reviews: info.reviews || [],
+          }));
+        }
+      } catch {
+        // silent fallback
+      } finally {
+        setLoadingReviews(false);
+      }
+    },
+    [onGetGameReviews]
   );
 
   const openDetail = useCallback(
     (deal: GameDealGroup, fromExternal = false) => {
       setDetailDeal(deal);
+      setDetailTab('overview');
       setOpenedExternally(fromExternal);
       setDetailFocus('actions');
       setDetailActionIdx(0);
       setOfferIdx(0);
-      if (deal.offers.length < 2) {
-        enrichDetailOffers(deal);
-      }
+      setReviewFilter('all');
+      setReviewFilterIdx(0);
+      setDetailReviews(null);
+      setExpandedReviews(new Set());
+      // Always fetch all stores + PT-BR media/trailers + Steam reviews automatically
+      enrichDetailOffers(deal);
+      loadDetailMedia(deal);
+      loadDetailReviews(deal, 'all');
     },
-    [enrichDetailOffers]
+    [enrichDetailOffers, loadDetailMedia, loadDetailReviews]
   );
 
   useEffect(() => {
@@ -278,34 +612,88 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   const wishlistDeals = useMemo(() => wishlist.map(wishlistToDeal), [wishlist]);
 
+  const storeViewCounts = useMemo(() => {
+    const counts: Record<StoreViewFilter, number> = {
+      best: deals.length,
+      steam: 0,
+      nuuvem: 0,
+      epic: 0,
+      gog: 0,
+      other: 0,
+    };
+    for (const g of deals) {
+      const seen = new Set<StoreViewFilter>();
+      for (const o of g.offers) {
+        const k = normalizeStoreBrandId(o.storeId, o.storeName);
+        if (k === 'steam' || k === 'nuuvem' || k === 'epic' || k === 'gog') {
+          seen.add(k);
+        } else {
+          seen.add('other');
+        }
+      }
+      seen.forEach((k) => {
+        counts[k]++;
+      });
+    }
+    return counts;
+  }, [deals]);
+
   const visibleDeals = useMemo(() => {
     const base = activeTab === 'wishlist' ? wishlistDeals : deals;
     return base.filter((g) => {
       if (activeTab === 'promos' && !g.hasDiscount) return false;
-      if (storeFilter === 'steam') return g.offers.some((o) => o.storeId === 'steam');
-      if (storeFilter === 'nuuvem') return g.offers.some((o) => o.storeId === 'nuuvem');
-      if (storeFilter === 'other') {
-        return g.offers.some((o) => o.storeId !== 'steam' && o.storeId !== 'nuuvem');
-      }
-      return true;
+      if (activeTab === 'wishlist') return true;
+      if (storeView === 'best') return true;
+      return g.offers.some((o) => offerMatchesFilter(o, storeView));
     });
-  }, [activeTab, deals, storeFilter, wishlistDeals]);
+  }, [activeTab, deals, storeView, wishlistDeals]);
 
   const promoShelfDeals = useMemo(() => {
     if (activeTab !== 'featured' || activeQuery) return [];
-    return deals.filter((g) => g.hasDiscount).slice(0, 10);
-  }, [activeQuery, activeTab, deals]);
+    return visibleDeals.filter((g) => g.hasDiscount).slice(0, 14);
+  }, [activeQuery, activeTab, visibleDeals]);
+
+  const showCategoryBar = !isPs4ThemeMode(theme) && (activeTab === 'featured' || activeTab === 'promos');
+  const showMosaic = activeTab !== 'wishlist' && visibleDeals.length >= 3;
+
+  const mediaItems: MediaGalleryItem[] = useMemo(() => {
+    if (!detailMedia) return [];
+    const list: MediaGalleryItem[] = [];
+    for (const t of detailMedia.trailers || []) {
+      list.push({
+        kind: 'trailer',
+        id: `t-${t.id}`,
+        name: t.name || 'Trailer',
+        thumbUrl: t.thumbUrl,
+        hlsUrl: t.hlsUrl,
+        mp4Url: t.mp4Url,
+        webmUrl: t.webmUrl,
+      });
+    }
+    for (const s of detailMedia.screenshots || []) {
+      list.push({
+        kind: 'screenshot',
+        id: `s-${s.id}`,
+        thumbUrl: s.thumbUrl,
+        fullUrl: s.fullUrl || s.thumbUrl,
+      });
+    }
+    return list;
+  }, [detailMedia]);
 
   const ps4VisibleDeals = useMemo(() => {
     if (ps4Section === 'wishlist') return wishlistDeals;
     if (ps4Section === 'promos') return deals.filter((g) => g.hasDiscount);
-    if (ps4Section === 'steam') return deals.filter((g) => g.offers.some((o) => o.storeId === 'steam'));
-    if (ps4Section === 'nuuvem') return deals.filter((g) => g.offers.some((o) => o.storeId === 'nuuvem'));
-    if (ps4Section === 'other') {
-      return deals.filter((g) => g.offers.some((o) => o.storeId !== 'steam' && o.storeId !== 'nuuvem'));
+    if (ps4Section === 'steam' || ps4Section === 'nuuvem' || ps4Section === 'epic' || ps4Section === 'gog' || ps4Section === 'other') {
+      return deals.filter((g) => g.offers.some((o) => offerMatchesFilter(o, ps4Section)));
     }
     return deals;
   }, [deals, ps4Section, wishlistDeals]);
+
+  const ps4EffectiveFilter: StoreViewFilter =
+    ps4Section === 'steam' || ps4Section === 'nuuvem' || ps4Section === 'epic' || ps4Section === 'gog' || ps4Section === 'other'
+      ? ps4Section
+      : storeView;
 
   const ps4SpotlightDeals = useMemo(() => {
     const discounted = deals.filter((g) => g.hasDiscount);
@@ -313,11 +701,15 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     return pool.slice(0, 6);
   }, [deals]);
 
-  const activePs4List = ps4VisibleDeals;
   const isPs4Theme = theme === 'ps4';
 
   const selectPs4Section = useCallback((sec: Ps4Section, focusContent = false) => {
     setPs4Section(sec);
+    if (sec === 'steam' || sec === 'nuuvem' || sec === 'epic' || sec === 'gog' || sec === 'other') {
+      setStoreView(sec);
+    } else if (sec === 'featured' || sec === 'whatshot' || sec === 'promos') {
+      setStoreView('best');
+    }
     const idx = PS4_NAV_ITEMS.findIndex((it) => it.id === sec);
     if (idx >= 0) setPs4SidebarIdx(idx);
     setSelectedIdx(0);
@@ -332,32 +724,61 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   useEffect(() => {
     if (isPs4Theme && !detailDeal) {
-      if (selectedIdx >= activePs4List.length) {
-        setSelectedIdx(Math.max(0, activePs4List.length - 1));
+      if (selectedIdx >= ps4VisibleDeals.length) {
+        setSelectedIdx(Math.max(0, ps4VisibleDeals.length - 1));
       }
       if (ps4SpotlightIdx >= ps4SpotlightDeals.length) {
         setPs4SpotlightIdx(Math.max(0, ps4SpotlightDeals.length - 1));
       }
     }
-  }, [activePs4List.length, detailDeal, isPs4Theme, ps4SpotlightDeals.length, ps4SpotlightIdx, selectedIdx]);
+  }, [detailDeal, isPs4Theme, ps4SpotlightDeals.length, ps4SpotlightIdx, ps4VisibleDeals.length, selectedIdx]);
 
   useEffect(() => {
-    if (selectedIdx >= visibleDeals.length) {
+    if (!isPs4Theme && selectedIdx >= visibleDeals.length) {
       setSelectedIdx(Math.max(0, visibleDeals.length - 1));
     }
-  }, [selectedIdx, visibleDeals.length]);
-
-  useEffect(() => {
-    if (!detailDeal) {
-      tileRefs.current[selectedIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    if (promoIdx >= promoShelfDeals.length) {
+      setPromoIdx(Math.max(0, promoShelfDeals.length - 1));
     }
-  }, [detailDeal, selectedIdx]);
+  }, [isPs4Theme, promoIdx, promoShelfDeals.length, selectedIdx, visibleDeals.length]);
 
   useEffect(() => {
-    if (detailDeal && detailFocus === 'offers') {
+    if (detailDeal) return;
+    if (homeZone === 'mosaic') {
+      tileRefs.current[selectedIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    } else if (homeZone === 'promos') {
+      promoRefs.current[promoIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    } else if (homeZone === 'vision') {
+      visionRefs.current[visionIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    } else if (homeZone === 'category') {
+      categoryRefs.current[categoryIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [categoryIdx, detailDeal, homeZone, promoIdx, selectedIdx, visionIdx]);
+
+  useEffect(() => {
+    if (detailDeal && detailTab === 'media') {
+      mediaThumbRefs.current[mediaIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [detailDeal, detailTab, mediaIdx]);
+
+  const activeDetailDisplay = useMemo(() => {
+    if (!detailDeal) return null;
+    return resolveDealDisplay(detailDeal, isPs4Theme ? ps4EffectiveFilter : storeView);
+  }, [detailDeal, isPs4Theme, ps4EffectiveFilter, storeView]);
+
+  const orderedDetailOffers = useMemo(() => {
+    if (!activeDetailDisplay) return [];
+    const list: StoreOffer[] = [];
+    if (activeDetailDisplay.featuredOffer) list.push(activeDetailDisplay.featuredOffer);
+    list.push(...activeDetailDisplay.otherOffers);
+    return list;
+  }, [activeDetailDisplay]);
+
+  useEffect(() => {
+    if (detailDeal && detailTab === 'overview' && detailFocus === 'offers') {
       offerRefs.current[offerIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [detailDeal, detailFocus, offerIdx]);
+  }, [detailDeal, detailFocus, detailTab, offerIdx]);
 
   const isWishlisted = useCallback(
     (deal: GameDealGroup) => wishlist.some((w) => dealMatchesWishlist(deal, w)),
@@ -390,19 +811,36 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   const stateRef = useRef({
     activeTab,
     visibleDeals,
+    promoShelfDeals,
+    showCategoryBar,
+    showMosaic,
+    homeZone,
+    visionIdx,
+    categoryIdx,
     selectedIdx,
+    promoIdx,
     detailDeal,
+    detailTab,
     detailFocus,
     detailActionIdx,
     offerIdx,
+    orderedDetailOffers,
+    mediaItems,
+    mediaIdx,
+    mediaZone,
+    playerCtrlIdx,
+    reviewFilter,
+    reviewFilterIdx,
     isPs4Theme,
     ps4Section,
     ps4PaneFocus,
     ps4SidebarIdx,
     ps4SpotlightIdx,
     ps4SpotlightDeals,
-    activePs4List,
+    ps4VisibleDeals,
     selectPs4Section,
+    loadCategory,
+    loadDetailReviews,
     closeDetail,
     onBack,
     onOpenOfferUrl,
@@ -413,19 +851,36 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   stateRef.current = {
     activeTab,
     visibleDeals,
+    promoShelfDeals,
+    showCategoryBar,
+    showMosaic,
+    homeZone,
+    visionIdx,
+    categoryIdx,
     selectedIdx,
+    promoIdx,
     detailDeal,
+    detailTab,
     detailFocus,
     detailActionIdx,
     offerIdx,
+    orderedDetailOffers,
+    mediaItems,
+    mediaIdx,
+    mediaZone,
+    playerCtrlIdx,
+    reviewFilter,
+    reviewFilterIdx,
     isPs4Theme,
     ps4Section,
     ps4PaneFocus,
     ps4SidebarIdx,
     ps4SpotlightIdx,
     ps4SpotlightDeals,
-    activePs4List,
+    ps4VisibleDeals,
     selectPs4Section,
+    loadCategory,
+    loadDetailReviews,
     closeDetail,
     onBack,
     onOpenOfferUrl,
@@ -436,16 +891,95 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   useEffect(() => {
     if (!navHandlerRef) return;
-    navHandlerRef.current = (action: string) => {
+    navHandlerRef.current = (rawAction: string) => {
+      const action = rawAction.replace('-', '_');
       const st = stateRef.current;
 
-      // Product Detail navigation (detalheproduto.png)
+      // ── PRODUCT DETAIL NAVIGATION ──
       if (st.detailDeal) {
-        const offers = st.detailDeal.offers || [];
         if (action === 'back') {
+          if (st.detailTab === 'media' && videoPlayerRef.current?.isFullscreen()) {
+            videoPlayerRef.current.toggleFullscreen();
+            return;
+          }
           st.closeDetail();
           return;
         }
+        if (action === 'prev_tab' || action === 'next_tab') {
+          const order: DetailTab[] = ['overview', 'media', 'reviews'];
+          const curIdx = order.indexOf(st.detailTab);
+          const nextIdx =
+            action === 'next_tab'
+              ? (curIdx + 1) % order.length
+              : (curIdx - 1 + order.length) % order.length;
+          setDetailTab(order[nextIdx]);
+          setMediaZone('thumbs');
+          return;
+        }
+
+        if (st.detailTab === 'reviews') {
+          if (action === 'left') {
+            setReviewFilterIdx((i) => Math.max(0, i - 1));
+          } else if (action === 'right') {
+            setReviewFilterIdx((i) => Math.min(REVIEW_FILTERS.length - 1, i + 1));
+          } else if (action === 'confirm' && st.detailDeal) {
+            const targetFilter = REVIEW_FILTERS[st.reviewFilterIdx]?.id || 'all';
+            st.loadDetailReviews(st.detailDeal, targetFilter);
+          }
+          return;
+        }
+
+        if (st.detailTab === 'media') {
+          const mCount = st.mediaItems.length;
+          if (mCount === 0) return;
+          const active = st.mediaItems[st.mediaIdx];
+          const isTrailer = active?.kind === 'trailer';
+
+          if (st.mediaZone === 'player' && isTrailer) {
+            if (action === 'left') {
+              setPlayerCtrlIdx((i) => Math.max(0, i - 1));
+            } else if (action === 'right') {
+              setPlayerCtrlIdx((i) => Math.min(4, i + 1));
+            } else if (action === 'down') {
+              setMediaZone('thumbs');
+            } else if (action === 'confirm') {
+              const vp = videoPlayerRef.current;
+              if (!vp) return;
+              if (st.playerCtrlIdx === 0) vp.togglePlay();
+              else if (st.playerCtrlIdx === 1) vp.adjustVolume(-0.15);
+              else if (st.playerCtrlIdx === 2) vp.adjustVolume(0.15);
+              else if (st.playerCtrlIdx === 3) vp.toggleMute();
+              else if (st.playerCtrlIdx === 4) vp.toggleFullscreen();
+            }
+            return;
+          }
+
+          // thumbs zone
+          if (action === 'right') {
+            setMediaIdx((i) => Math.min(mCount - 1, i + 1));
+          } else if (action === 'left') {
+            setMediaIdx((i) => Math.max(0, i - 1));
+          } else if (action === 'up' && isTrailer) {
+            setMediaZone('player');
+            setPlayerCtrlIdx(0);
+          } else if (action === 'confirm' && isTrailer) {
+            videoPlayerRef.current?.togglePlay();
+          }
+          return;
+        }
+
+        const offers = st.orderedDetailOffers;
+        if (st.detailFocus === 'review-card') {
+          if (action === 'left') {
+            setDetailFocus('offers');
+          } else if (action === 'up') {
+            setDetailFocus('actions');
+          } else if (action === 'confirm') {
+            setDetailTab('reviews');
+          }
+          return;
+        }
+
         if (st.detailFocus === 'actions') {
           if (action === 'left') {
             setDetailActionIdx((i) => Math.max(0, i - 1));
@@ -457,8 +991,8 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             offersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           } else if (action === 'confirm') {
             if (st.detailActionIdx === 0) {
-              const best = offers[0];
-              if (best?.url) st.onOpenOfferUrl(best.url);
+              const target = offers[0];
+              if (target?.url) st.onOpenOfferUrl(target.url);
             } else if (st.detailActionIdx === 1) {
               st.handleToggleWishlistClick(st.detailDeal);
             } else {
@@ -473,13 +1007,11 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           return;
         }
 
-        // Offers strip focus
-        if (action === 'up') {
-          if (st.offerIdx === 0) {
-            setDetailFocus('actions');
-          } else {
-            setOfferIdx((i) => Math.max(0, i - 1));
-          }
+        if (action === 'right') {
+          setDetailFocus('review-card');
+        } else if (action === 'up') {
+          if (st.offerIdx === 0) setDetailFocus('actions');
+          else setOfferIdx((i) => Math.max(0, i - 1));
         } else if (action === 'down' && offers.length > 0) {
           setOfferIdx((i) => Math.min(offers.length - 1, i + 1));
         } else if (action === 'confirm' && offers[st.offerIdx]?.url) {
@@ -488,8 +1020,14 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         return;
       }
 
-      // PS4 Store sidebar + stage navigation (LOJA.png / whatshot.png / image.png)
+      // ── PS4 STORE NAVIGATION ──
       if (st.isPs4Theme) {
+        if (action === 'prev_tab' || action === 'next_tab') {
+          const delta = action === 'next_tab' ? 1 : -1;
+          const next = (st.ps4SidebarIdx + delta + PS4_NAV_ITEMS.length) % PS4_NAV_ITEMS.length;
+          st.selectPs4Section(PS4_NAV_ITEMS[next].id, false);
+          return;
+        }
         if (st.ps4PaneFocus === 'sidebar') {
           if (action === 'back') {
             st.onBack();
@@ -502,15 +1040,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             const next = Math.max(0, st.ps4SidebarIdx - 1);
             st.selectPs4Section(PS4_NAV_ITEMS[next].id, false);
           } else if (action === 'right' || action === 'confirm') {
-            if (st.ps4Section === 'search') {
-              inputRef.current?.focus();
-            }
+            if (st.ps4Section === 'search') inputRef.current?.focus();
             setPs4PaneFocus('content');
           }
           return;
         }
 
-        // content pane
         if (action === 'back') {
           setPs4PaneFocus('sidebar');
           return;
@@ -518,11 +1053,8 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         if (st.ps4Section === 'featured') {
           const sCount = st.ps4SpotlightDeals.length;
           if (action === 'left') {
-            if (st.ps4SpotlightIdx > 0) {
-              setPs4SpotlightIdx((i) => i - 1);
-            } else {
-              setPs4PaneFocus('sidebar');
-            }
+            if (st.ps4SpotlightIdx > 0) setPs4SpotlightIdx((i) => i - 1);
+            else setPs4PaneFocus('sidebar');
           } else if ((action === 'right' || action === 'down') && sCount > 0) {
             setPs4SpotlightIdx((i) => Math.min(sCount - 1, i + 1));
           } else if (action === 'up' && sCount > 0) {
@@ -533,18 +1065,15 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           return;
         }
 
-        const count = st.activePs4List.length;
+        const count = st.ps4VisibleDeals.length;
         if (count === 0) {
           if (action === 'left') setPs4PaneFocus('sidebar');
           return;
         }
         const cols = st.ps4Section === 'whatshot' ? 3 : 4;
         if (action === 'left') {
-          if (st.selectedIdx % cols === 0) {
-            setPs4PaneFocus('sidebar');
-          } else {
-            setSelectedIdx((i) => Math.max(0, i - 1));
-          }
+          if (st.selectedIdx % cols === 0) setPs4PaneFocus('sidebar');
+          else setSelectedIdx((i) => Math.max(0, i - 1));
         } else if (action === 'right') {
           setSelectedIdx((i) => Math.min(count - 1, i + 1));
         } else if (action === 'down') {
@@ -552,45 +1081,166 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         } else if (action === 'up') {
           setSelectedIdx((i) => Math.max(0, i - cols));
         } else if (action === 'confirm') {
-          const chosen = st.activePs4List[st.selectedIdx];
+          const chosen = st.ps4VisibleDeals[st.selectedIdx];
           if (chosen) st.openDetail(chosen);
         }
         return;
       }
 
-      // Store Home / Mosaic navigation (PS5 loja.png)
+      // ── STORE HOME MULTI-ZONE NAVIGATION (PS5 / Pixelnite / Xbox) ──
       if (action === 'back') {
+        if (st.homeZone === 'promos') {
+          setHomeZone('mosaic');
+          return;
+        }
         st.onBack();
         return;
       }
-      if (action === 'prev-tab' || action === 'next-tab') {
+      if (action === 'prev_tab' || action === 'next_tab') {
         const order = STORE_TABS.map((t) => t.id);
         const curIdx = order.indexOf(st.activeTab);
         const nextIdx =
-          action === 'next-tab'
+          action === 'next_tab'
             ? (curIdx + 1) % order.length
             : (curIdx - 1 + order.length) % order.length;
         const nextTab = order[nextIdx];
         setActiveTab(nextTab);
         setSelectedIdx(0);
+        setHomeZone('mosaic');
         if (nextTab === 'search') {
           setSearchOpen(true);
+          setTimeout(() => inputRef.current?.focus(), 40);
         }
         return;
       }
 
+      const hasVisionBar = st.activeTab !== 'wishlist';
+      const hasCatBar = st.showCategoryBar;
+      const hasPromos = st.promoShelfDeals.length > 0;
       const count = st.visibleDeals.length;
-      if (count === 0) return;
-      const stepRow = st.activeTab === 'wishlist' ? 4 : 3;
 
-      if (action === 'right') {
-        setSelectedIdx((i) => Math.min(count - 1, i + 1));
-      } else if (action === 'left') {
-        setSelectedIdx((i) => Math.max(0, i - 1));
+      // Zone 1: VISÃO bar
+      if (st.homeZone === 'vision') {
+        if (action === 'right') {
+          setVisionIdx((i) => Math.min(VISION_FILTERS.length - 1, i + 1));
+        } else if (action === 'left') {
+          setVisionIdx((i) => Math.max(0, i - 1));
+        } else if (action === 'down') {
+          if (hasCatBar) setHomeZone('category');
+          else if (count > 0) setHomeZone('mosaic');
+          else if (hasPromos) setHomeZone('promos');
+        } else if (action === 'confirm') {
+          const vf = VISION_FILTERS[st.visionIdx];
+          if (vf) {
+            setStoreView(vf.id);
+            setSelectedIdx(0);
+          }
+        }
+        return;
+      }
+
+      // Zone 2: CATEGORIAS bar
+      if (st.homeZone === 'category') {
+        if (action === 'right') {
+          setCategoryIdx((i) => Math.min(CATEGORY_FILTERS.length - 1, i + 1));
+        } else if (action === 'left') {
+          setCategoryIdx((i) => Math.max(0, i - 1));
+        } else if (action === 'up') {
+          if (hasVisionBar) setHomeZone('vision');
+        } else if (action === 'down') {
+          if (count > 0) setHomeZone('mosaic');
+          else if (hasPromos) setHomeZone('promos');
+        } else if (action === 'confirm') {
+          const cf = CATEGORY_FILTERS[st.categoryIdx];
+          if (cf) {
+            st.loadCategory(cf.id);
+          }
+        }
+        return;
+      }
+
+      // Zone 4: "Em promoção agora" horizontal shelf
+      if (st.homeZone === 'promos') {
+        if (action === 'right') {
+          setPromoIdx((i) => Math.min(st.promoShelfDeals.length - 1, i + 1));
+        } else if (action === 'left') {
+          setPromoIdx((i) => Math.max(0, i - 1));
+        } else if (action === 'up') {
+          if (count > 0) setHomeZone('mosaic');
+          else if (hasCatBar) setHomeZone('category');
+          else if (hasVisionBar) setHomeZone('vision');
+        } else if (action === 'confirm') {
+          const chosen = st.promoShelfDeals[st.promoIdx];
+          if (chosen) st.openDetail(chosen);
+        }
+        return;
+      }
+
+      // Zone 3: Mosaic / Square Grid
+      if (count === 0) {
+        if (action === 'up') {
+          if (hasCatBar) setHomeZone('category');
+          else if (hasVisionBar) setHomeZone('vision');
+        }
+        return;
+      }
+
+      if (st.showMosaic) {
+        const mod = st.selectedIdx % 3;
+        if (action === 'right') {
+          if (mod === 0) {
+            if (st.selectedIdx + 1 < count) setSelectedIdx(st.selectedIdx + 1);
+          } else if (mod === 1) {
+            if (st.selectedIdx + 2 < count) setSelectedIdx(st.selectedIdx + 2);
+            else if (st.selectedIdx + 1 < count) setSelectedIdx(st.selectedIdx + 1);
+          } else {
+            if (st.selectedIdx + 1 < count) setSelectedIdx(st.selectedIdx + 1);
+          }
+        } else if (action === 'left') {
+          if (mod === 0) {
+            if (st.selectedIdx >= 2) setSelectedIdx(st.selectedIdx - 2);
+          } else if (mod === 1) {
+            setSelectedIdx(Math.max(0, st.selectedIdx - 1));
+          } else {
+            setSelectedIdx(Math.max(0, st.selectedIdx - 2));
+          }
+        } else if (action === 'up') {
+          if (mod === 2) {
+            setSelectedIdx(st.selectedIdx - 1);
+          } else {
+            if (hasCatBar) setHomeZone('category');
+            else if (hasVisionBar) setHomeZone('vision');
+          }
+        } else if (action === 'down') {
+          if (mod === 1 && st.selectedIdx + 1 < count) {
+            setSelectedIdx(st.selectedIdx + 1);
+          } else if (hasPromos) {
+            setHomeZone('promos');
+          }
+        } else if (action === 'confirm') {
+          const chosen = st.visibleDeals[st.selectedIdx];
+          if (chosen) st.openDetail(chosen);
+        }
+        return;
+      }
+
+      // Square grid fallback
+      const cols = 4;
+      if (action === 'right') setSelectedIdx((i) => Math.min(count - 1, i + 1));
+      else if (action === 'left') setSelectedIdx((i) => Math.max(0, i - 1));
+      else if (action === 'up') {
+        if (st.selectedIdx < cols) {
+          if (hasCatBar) setHomeZone('category');
+          else if (hasVisionBar) setHomeZone('vision');
+        } else {
+          setSelectedIdx((i) => Math.max(0, i - cols));
+        }
       } else if (action === 'down') {
-        setSelectedIdx((i) => Math.min(count - 1, i + stepRow));
-      } else if (action === 'up') {
-        setSelectedIdx((i) => Math.max(0, i - stepRow));
+        if (st.selectedIdx + cols >= count && hasPromos) {
+          setHomeZone('promos');
+        } else {
+          setSelectedIdx((i) => Math.min(count - 1, i + cols));
+        }
       } else if (action === 'confirm') {
         const chosen = st.visibleDeals[st.selectedIdx];
         if (chosen) st.openDetail(chosen);
@@ -601,26 +1251,77 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     };
   }, [navHandlerRef]);
 
-  // ── PRODUCT DETAIL VIEW (PS5 detalheproduto.png style) ──
-  if (detailDeal) {
+  // ── PRODUCT DETAIL VIEW (Overview & Prices | Media & Trailers) ──
+  if (detailDeal && activeDetailDisplay) {
     const wishlisted = isWishlisted(detailDeal);
-    const bestOffer = detailDeal.offers[0] || null;
-    const heroImg = detailDeal.heroUrl || detailDeal.coverUrl;
-    const hasSavings = detailDeal.hasDiscount && detailDeal.maxDiscountPercent > 0;
+    const { featuredOffer, cheapestOffer, otherOffers, isFeaturedCheapest, matchedFilter } =
+      activeDetailDisplay;
+    const activeFilter = isPs4Theme ? ps4EffectiveFilter : storeView;
+    const featuredMeta = getStoreBrandMeta(featuredOffer?.storeId, featuredOffer?.storeName);
+    const hasSavings = Boolean(featuredOffer && featuredOffer.discountPercent > 0);
+    const activeMedia = mediaItems[mediaIdx] || null;
 
     return (
       <section className={`sdv-root sdv-product-root sdv-theme-${theme}`} aria-label={detailDeal.title}>
         <div className="sdv-product-backdrop" aria-hidden="true">
-          {heroImg && <img src={heroImg} alt="" />}
+          {detailHeroSrc && (
+            <img
+              src={detailHeroSrc}
+              alt=""
+              onError={() => {
+                if (detailDeal.coverUrl && detailHeroSrc !== detailDeal.coverUrl) {
+                  setDetailHeroSrc(detailDeal.coverUrl);
+                } else {
+                  setDetailHeroSrc('');
+                }
+              }}
+            />
+          )}
           <div className="sdv-product-scrim" />
         </div>
 
         <div className="sdv-product-scroll">
           <div className="sdv-product-topbar">
-            <button type="button" className="sdv-back-pill" onClick={closeDetail}>
-              <span aria-hidden="true">←</span>
-              <span>Voltar</span>
-            </button>
+            <div className="sdv-product-topbar-left">
+              <button type="button" className="sdv-back-pill" onClick={closeDetail}>
+                <span aria-hidden="true">←</span>
+                <span>Voltar</span>
+              </button>
+
+              <div className="sdv-detail-tabs" role="tablist" aria-label="Abas do jogo">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'overview'}
+                  className={`sdv-detail-tab ${detailTab === 'overview' ? 'active' : ''}`}
+                  onClick={() => setDetailTab('overview')}
+                >
+                  Visão Geral &amp; Preços ({detailDeal.offers.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'media'}
+                  className={`sdv-detail-tab ${detailTab === 'media' ? 'active' : ''}`}
+                  onClick={() => setDetailTab('media')}
+                >
+                  Mídia &amp; Trailers {mediaItems.length > 0 ? `(${mediaItems.length})` : ''}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'reviews'}
+                  className={`sdv-detail-tab ${detailTab === 'reviews' ? 'active' : ''}`}
+                  onClick={() => setDetailTab('reviews')}
+                >
+                  Avaliações
+                  {detailReviews?.summary?.label
+                    ? ` · ${detailReviews.summary.percentPositive}%`
+                    : ''}
+                </button>
+              </div>
+            </div>
+
             <div className="sdv-product-mini-brand">
               {detailDeal.coverUrl && (
                 <img src={detailDeal.coverUrl} alt="" className="sdv-product-mini-cover" />
@@ -629,183 +1330,582 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             </div>
           </div>
 
-          <div className="sdv-product-hero">
-            <div className="sdv-product-left">
-              <div className="sdv-product-badges">
-                <span className="sdv-edition-pill">
-                  Melhor oferta · {detailDeal.bestStoreName}
-                </span>
-                {hasSavings && (
-                  <span className="sdv-discount-badge">-{detailDeal.maxDiscountPercent}%</span>
-                )}
-              </div>
-
-              <h1 className="sdv-product-title">{detailDeal.title}</h1>
-
-              <div className="sdv-product-subtitle">
-                {bestOffer?.isPromo && bestOffer.originalPriceBrl > bestOffer.priceBrl && (
-                  <del className="sdv-product-orig">{bestOffer.originalLabel}</del>
-                )}
-                <span>
-                  {enrichingDetail
-                    ? 'Comparando preços em Steam, Nuuvem, Epic, GOG e outras lojas...'
-                    : `${detailDeal.offers.length} loja${detailDeal.offers.length === 1 ? '' : 's'} comparada${detailDeal.offers.length === 1 ? '' : 's'}`}
-                </span>
-              </div>
-
-              <div className="sdv-product-actions">
-                <button
-                  type="button"
-                  className={`sdv-price-cta ${detailFocus === 'actions' && detailActionIdx === 0 ? 'is-focused' : ''}`}
-                  onMouseEnter={() => {
-                    setDetailFocus('actions');
-                    setDetailActionIdx(0);
-                  }}
-                  onClick={() => {
-                    if (bestOffer?.url) onOpenOfferUrl(bestOffer.url);
-                  }}
-                  disabled={!bestOffer?.url}
-                >
-                  {shortPrice(detailDeal.bestPriceLabel)}
-                </button>
-
-                <button
-                  type="button"
-                  className={`sdv-wishlist-pill ${wishlisted ? 'is-wishlisted' : ''} ${
-                    detailFocus === 'actions' && detailActionIdx === 1 ? 'is-focused' : ''
-                  }`}
-                  disabled={togglingWishlist}
-                  onMouseEnter={() => {
-                    setDetailFocus('actions');
-                    setDetailActionIdx(1);
-                  }}
-                  onClick={() => handleToggleWishlistClick(detailDeal)}
-                  title={wishlisted ? 'Remover da lista de desejos' : 'Adicionar à lista de desejos'}
-                >
-                  <svg viewBox="0 0 24 24" fill={wishlisted ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                  </svg>
-                  <span>Lista de Desejos</span>
-                  <strong aria-hidden="true">{wishlisted ? '−' : '+'}</strong>
-                </button>
-
-                <button
-                  type="button"
-                  className={`sdv-more-pill ${detailFocus === 'actions' && detailActionIdx === 2 ? 'is-focused' : ''}`}
-                  title="Atualizar comparação entre lojas"
-                  aria-label="Atualizar comparação entre lojas"
-                  onMouseEnter={() => {
-                    setDetailFocus('actions');
-                    setDetailActionIdx(2);
-                  }}
-                  onClick={() => {
-                    enrichDetailOffers(detailDeal, true);
-                    offersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  }}
-                >
-                  •••
-                </button>
-              </div>
-            </div>
-
-            <aside className="sdv-product-info-card">
-              <div className="sdv-pic-row">
-                <span>Menor preço</span>
-                <strong>{shortPrice(detailDeal.bestPriceLabel)}</strong>
-              </div>
-              <div className="sdv-pic-row">
-                <span>Melhor loja</span>
-                <strong>{detailDeal.bestStoreName}</strong>
-              </div>
-              <div className="sdv-pic-row">
-                <span>Lojas</span>
-                <strong>{detailDeal.offers.length}</strong>
-              </div>
-              {hasSavings && (
-                <div className="sdv-pic-row highlight">
-                  <span>Desconto máx.</span>
-                  <strong>-{detailDeal.maxDiscountPercent}%</strong>
+          {detailTab === 'reviews' ? (
+            <div className="sdv-reviews-tab">
+              {loadingReviews && !detailReviews ? (
+                <div className="sdv-empty sdv-empty-tall">
+                  <div className="update-spinner" />
+                  <span>Carregando avaliações da Steam...</span>
                 </div>
-              )}
-              <small>
-                Preços Steam/Nuuvem em BRL oficial. Lojas internacionais exibem conversão aproximada USD → BRL.
-              </small>
-            </aside>
-          </div>
-
-          <div ref={offersSectionRef} className="sdv-product-offers">
-            <div className="sdv-product-offers-head">
-              <h3>Comparação entre lojas</h3>
-              <button
-                type="button"
-                className="sdv-refresh-inline"
-                onClick={() => enrichDetailOffers(detailDeal, true)}
-                disabled={enrichingDetail}
-              >
-                {enrichingDetail ? 'Atualizando...' : '↻ Atualizar ofertas'}
-              </button>
-            </div>
-
-            <div className="sdv-offers-grid">
-              {detailDeal.offers.map((off, idx) => {
-                const isBest = idx === 0;
-                const isFocused = detailFocus === 'offers' && idx === offerIdx;
-                return (
-                  <button
-                    key={`${off.storeId}-${off.url}-${idx}`}
-                    ref={(el) => {
-                      offerRefs.current[idx] = el;
-                    }}
-                    type="button"
-                    className={`sdv-offer-card ${isBest ? 'is-best' : ''} ${isFocused ? 'focused' : ''}`}
-                    onMouseEnter={() => {
-                      setDetailFocus('offers');
-                      setOfferIdx(idx);
-                    }}
-                    onClick={() => onOpenOfferUrl(off.url)}
-                  >
-                    <div className="sdv-offer-left">
-                      <div className="sdv-offer-store-row">
-                        <strong>{off.storeName}</strong>
-                        {isBest && <span className="sdv-best-tag">Menor preço</span>}
-                        {off.isPromo && (
-                          <span className="sdv-discount-badge">-{off.discountPercent}%</span>
-                        )}
+              ) : !detailReviews || (!detailReviews.summary?.label && (detailReviews.reviews?.length || 0) === 0 && !loadingReviews) ? (
+                <div className="sdv-empty sdv-empty-tall">
+                  <strong>Nenhuma avaliação encontrada</strong>
+                  <span>Não encontramos análises públicas da Steam para este título.</span>
+                  {detailDeal.steamAppId > 0 && (
+                    <button
+                      type="button"
+                      className="sdv-refresh-inline"
+                      onClick={() => onOpenOfferUrl(`https://store.steampowered.com/app/${detailDeal.steamAppId}/#app_reviews_hash`)}
+                    >
+                      Abrir análises na Steam ↗
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="sdv-reviews-banner">
+                    <div className={`sdv-rev-verdict tone-${getReviewTone(detailReviews.summary.score, detailReviews.summary.percentPositive)}`}>
+                      <small>Avaliações globais na Steam</small>
+                      <strong>{detailReviews.summary.label || 'Sem veredito'}</strong>
+                      <span>
+                        {detailReviews.summary.percentPositive}% positivas · {formatReviewCount(detailReviews.summary.reviewCount)} análises
+                      </span>
+                      <div className="sdv-rev-bar">
+                        <div style={{ width: `${Math.min(100, Math.max(0, detailReviews.summary.percentPositive))}%` }} />
                       </div>
-                      <small>
-                        {off.isEstimatedBrl
-                          ? 'Internacional (aprox. USD → BRL)'
-                          : 'Preço oficial Brasil (BRL)'}
-                      </small>
                     </div>
-                    <div className="sdv-offer-right">
-                      {off.isPromo && off.originalPriceBrl > off.priceBrl && (
-                        <del>{off.originalLabel}</del>
-                      )}
-                      <strong className={off.isPromo ? 'is-promo' : ''}>{off.priceLabel}</strong>
-                      <span className="sdv-offer-cta">Abrir oferta ↗</span>
+
+                    {detailReviews.summary.ptbrReviewCount > 0 && (
+                      <div className={`sdv-rev-verdict tone-${getReviewTone(undefined, detailReviews.summary.ptbrPercentPositive)}`}>
+                        <small>Português (Brasil)</small>
+                        <strong>{detailReviews.summary.ptbrLabel || 'Avaliações BR'}</strong>
+                        <span>
+                          {detailReviews.summary.ptbrPercentPositive}% positivas · {formatReviewCount(detailReviews.summary.ptbrReviewCount)} análises
+                        </span>
+                        <div className="sdv-rev-bar">
+                          <div style={{ width: `${Math.min(100, Math.max(0, detailReviews.summary.ptbrPercentPositive))}%` }} />
+                        </div>
+                      </div>
+                    )}
+
+                    {detailDeal.steamAppId > 0 && (
+                      <button
+                        type="button"
+                        className="sdv-refresh-inline sdv-rev-steam-btn"
+                        onClick={() => onOpenOfferUrl(`https://store.steampowered.com/app/${detailDeal.steamAppId}/#app_reviews_hash`)}
+                      >
+                        Ver todas na Steam ↗
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="sdv-rev-filter-bar" role="tablist" aria-label="Filtrar avaliações">
+                    {REVIEW_FILTERS.map((f, idx) => {
+                      const isActive = reviewFilter === f.id;
+                      const isFocused = reviewFilterIdx === idx;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          className={`sdv-rev-filter-btn ${
+                            f.id === 'positive' ? 'is-pos' : f.id === 'negative' ? 'is-neg' : ''
+                          } ${isActive ? 'active' : ''} ${isFocused ? 'is-nav-focused' : ''}`}
+                          onMouseEnter={() => setReviewFilterIdx(idx)}
+                          onClick={() => {
+                            setReviewFilterIdx(idx);
+                            loadDetailReviews(detailDeal, f.id);
+                          }}
+                        >
+                          {f.id === 'positive' && <ThumbIcon up={true} size={13} />}
+                          {f.id === 'negative' && <ThumbIcon up={false} size={13} />}
+                          <span>{f.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {loadingReviews ? (
+                    <div className="sdv-rev-inline-loading">
+                      <div className="update-spinner" />
+                      <span>
+                        {reviewFilter === 'positive'
+                          ? 'Buscando avaliações positivas...'
+                          : reviewFilter === 'negative'
+                          ? 'Buscando avaliações negativas...'
+                          : 'Carregando avaliações...'}
+                      </span>
                     </div>
-                  </button>
-                );
-              })}
+                  ) : detailReviews.reviews && detailReviews.reviews.length > 0 ? (
+                    <div className="sdv-reviews-editorial">
+                      {detailReviews.reviews.map((rev, rIdx) => {
+                        const isLong = rev.content.length > 360;
+                        const isExpanded = expandedReviews.has(rIdx);
+                        return (
+                          <article key={`${rev.author}-${rIdx}`} className="sdv-rev-row">
+                            <div className="sdv-rev-row-meta">
+                              <span
+                                className={`sdv-rev-status ${
+                                  rev.recommended ? 'is-pos' : 'is-neg'
+                                }`}
+                              >
+                                <ThumbIcon up={rev.recommended} size={14} />
+                                {rev.recommended ? 'Recomendado' : 'Não recomendado'}
+                              </span>
+                              <strong className="sdv-rc-author">{rev.author}</strong>
+                              {rev.hoursLabel && <span className="sdv-rc-meta">{rev.hoursLabel}</span>}
+                              {rev.datePosted && <span className="sdv-rc-meta">{rev.datePosted}</span>}
+                            </div>
+                            <p className={`sdv-rev-row-text ${isLong && !isExpanded ? 'is-clamped' : ''}`}>
+                              {rev.content}
+                            </p>
+                            <div className="sdv-rev-row-foot">
+                              {rev.helpfulText && <small className="sdv-rc-helpful">{rev.helpfulText}</small>}
+                              {isLong && (
+                                <button
+                                  type="button"
+                                  className="sdv-rev-more-btn"
+                                  onClick={() =>
+                                    setExpandedReviews((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(rIdx)) next.delete(rIdx);
+                                      else next.add(rIdx);
+                                      return next;
+                                    })
+                                  }
+                                >
+                                  {isExpanded ? 'Mostrar menos' : 'Ler mais'}
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="sdv-empty">
+                      <span>
+                        {reviewFilter === 'negative'
+                          ? 'Nenhuma avaliação negativa encontrada em destaque para este jogo.'
+                          : reviewFilter === 'positive'
+                          ? 'Nenhuma avaliação positiva encontrada em destaque para este jogo.'
+                          : 'Resumo carregado com sucesso. Use o botão acima para ler as análises completas na Steam.'}
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
-          </div>
+          ) : detailTab === 'media' ? (
+            <div className="sdv-media-stage">
+              {loadingMedia ? (
+                <div className="sdv-empty sdv-empty-tall">
+                  <div className="update-spinner" />
+                  <span>Carregando imagens e trailers...</span>
+                </div>
+              ) : mediaItems.length === 0 ? (
+                <div className="sdv-empty sdv-empty-tall">
+                  <strong>Nenhuma mídia encontrada</strong>
+                  <span>Não encontramos imagens ou trailers públicos da Steam para este título.</span>
+                </div>
+              ) : (
+                <>
+                  <div className="sdv-media-viewer">
+                    {activeMedia?.kind === 'trailer' ? (
+                      <HlsVideoPlayer
+                        ref={videoPlayerRef}
+                        key={activeMedia.id}
+                        hlsUrl={activeMedia.hlsUrl}
+                        mp4Url={activeMedia.mp4Url}
+                        webmUrl={activeMedia.webmUrl}
+                        poster={activeMedia.thumbUrl}
+                        title={activeMedia.name}
+                        focusedControlIdx={mediaZone === 'player' ? playerCtrlIdx : null}
+                        onFocusControl={(idx) => {
+                          setMediaZone('player');
+                          setPlayerCtrlIdx(idx);
+                        }}
+                      />
+                    ) : activeMedia?.kind === 'screenshot' ? (
+                      <img
+                        src={activeMedia.fullUrl}
+                        alt={`${detailDeal.title} screenshot`}
+                        className="sdv-media-full-img"
+                      />
+                    ) : null}
+                  </div>
+
+                  {activeMedia && (
+                    <div className="sdv-media-caption">
+                      <strong>
+                        {activeMedia.kind === 'trailer'
+                          ? `▶ Trailer: ${activeMedia.name}`
+                          : `Captura de tela ${mediaIdx - (detailMedia?.trailers?.length || 0) + 1}`}
+                      </strong>
+                      <span>
+                        {mediaIdx + 1} / {mediaItems.length}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="sdv-media-thumbs">
+                    {mediaItems.map((m, idx) => (
+                      <button
+                        key={m.id}
+                        ref={(el) => {
+                          mediaThumbRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        className={`sdv-media-thumb ${idx === mediaIdx ? 'active' : ''}`}
+                        onClick={() => setMediaIdx(idx)}
+                      >
+                        <img src={m.thumbUrl} alt="" loading="lazy" />
+                        {m.kind === 'trailer' && (
+                          <span className="sdv-thumb-play">▶ Trailer</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="sdv-product-hero">
+                <div className="sdv-product-left">
+                  <div className="sdv-product-badges">
+                    {featuredOffer && (
+                      <span
+                        className={`sdv-edition-pill ${isFeaturedCheapest ? 'is-cheapest' : ''}`}
+                        style={{ borderColor: featuredMeta.color }}
+                      >
+                        <StoreBrandIcon storeId={featuredOffer.storeId} storeName={featuredOffer.storeName} size={14} />
+                        <span>
+                          {matchedFilter && activeFilter !== 'best'
+                            ? `Visão ${featuredOffer.storeName}`
+                            : `Melhor oferta · ${featuredOffer.storeName}`}
+                        </span>
+                      </span>
+                    )}
+                    {hasSavings && featuredOffer && (
+                      <span className="sdv-discount-badge">-{featuredOffer.discountPercent}%</span>
+                    )}
+                  </div>
+
+                  <h1 className="sdv-product-title">{detailDeal.title}</h1>
+
+                  {detailMedia?.shortDescription && (
+                    <p className="sdv-detail-desc">{detailMedia.shortDescription}</p>
+                  )}
+
+                  {detailMedia && (detailMedia.genres?.length > 0 || detailMedia.releaseDate) && (
+                    <div className="sdv-detail-genres">
+                      {detailMedia.genres?.slice(0, 4).map((g) => (
+                        <span key={g} className="sdv-genre-pill">
+                          {g}
+                        </span>
+                      ))}
+                      {detailMedia.releaseDate && (
+                        <span className="sdv-meta-date">{detailMedia.releaseDate}</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="sdv-product-subtitle">
+                    {featuredOffer?.isPromo && featuredOffer.originalPriceBrl > featuredOffer.priceBrl && (
+                      <del className="sdv-product-orig">{featuredOffer.originalLabel}</del>
+                    )}
+                    <span>
+                      {enrichingDetail
+                        ? 'Buscando preços em todas as lojas (Steam, Nuuvem, Epic, GOG...)...'
+                        : `${detailDeal.offers.length} loja${detailDeal.offers.length === 1 ? '' : 's'} comparada${detailDeal.offers.length === 1 ? '' : 's'}`}
+                    </span>
+                  </div>
+
+                  <div className="sdv-product-actions">
+                    <button
+                      type="button"
+                      className={`sdv-price-cta ${isFeaturedCheapest ? 'is-cheapest' : ''} ${
+                        detailFocus === 'actions' && detailActionIdx === 0 ? 'is-focused' : ''
+                      }`}
+                      onMouseEnter={() => {
+                        setDetailFocus('actions');
+                        setDetailActionIdx(0);
+                      }}
+                      onClick={() => {
+                        if (featuredOffer?.url) onOpenOfferUrl(featuredOffer.url);
+                      }}
+                      disabled={!featuredOffer?.url}
+                    >
+                      {featuredOffer ? shortPrice(featuredOffer.priceLabel) : 'Ver preço'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`sdv-wishlist-pill ${wishlisted ? 'is-wishlisted' : ''} ${
+                        detailFocus === 'actions' && detailActionIdx === 1 ? 'is-focused' : ''
+                      }`}
+                      disabled={togglingWishlist}
+                      onMouseEnter={() => {
+                        setDetailFocus('actions');
+                        setDetailActionIdx(1);
+                      }}
+                      onClick={() => handleToggleWishlistClick(detailDeal)}
+                    >
+                      <svg viewBox="0 0 24 24" fill={wishlisted ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                      </svg>
+                      <span>Lista de Desejos</span>
+                      <strong aria-hidden="true">{wishlisted ? '−' : '+'}</strong>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`sdv-more-pill ${detailFocus === 'actions' && detailActionIdx === 2 ? 'is-focused' : ''}`}
+                      title="Atualizar comparação entre lojas"
+                      aria-label="Atualizar comparação entre lojas"
+                      onMouseEnter={() => {
+                        setDetailFocus('actions');
+                        setDetailActionIdx(2);
+                      }}
+                      onClick={() => {
+                        enrichDetailOffers(detailDeal, true);
+                        offersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }}
+                    >
+                      •••
+                    </button>
+                  </div>
+                </div>
+
+                <aside className="sdv-product-info-card">
+                  <div className="sdv-pic-row highlight">
+                    <span>Menor preço</span>
+                    <strong>{cheapestOffer ? shortPrice(cheapestOffer.priceLabel) : '-'}</strong>
+                  </div>
+                  <div className="sdv-pic-row">
+                    <span>Melhor loja</span>
+                    <strong className="sdv-pic-store">
+                      {cheapestOffer && (
+                        <StoreBrandIcon storeId={cheapestOffer.storeId} storeName={cheapestOffer.storeName} size={14} />
+                      )}
+                      {cheapestOffer?.storeName || '-'}
+                    </strong>
+                  </div>
+                  <div className="sdv-pic-row">
+                    <span>Lojas comparadas</span>
+                    <strong>{detailDeal.offers.length}</strong>
+                  </div>
+                  {detailDeal.hasDiscount && (
+                    <div className="sdv-pic-row highlight">
+                      <span>Desconto máx.</span>
+                      <strong>-{detailDeal.maxDiscountPercent}%</strong>
+                    </div>
+                  )}
+                  <small>
+                    Steam e Nuuvem em BRL oficial. Lojas internacionais (Epic, GOG, etc.) em conversão aproximada USD → BRL.
+                  </small>
+                </aside>
+              </div>
+
+              <div className="sdv-detail-split">
+                <div ref={offersSectionRef} className="sdv-product-offers">
+                  <div className="sdv-product-offers-head">
+                    <h3>
+                      {matchedFilter && activeFilter !== 'best'
+                        ? `Oferta em destaque (${featuredMeta.label})`
+                        : 'Comparação entre lojas'}
+                      {enrichingDetail && <span className="sdv-enrich-pill">Buscando mais lojas...</span>}
+                    </h3>
+                    <button
+                      type="button"
+                      className="sdv-refresh-inline"
+                      onClick={() => enrichDetailOffers(detailDeal, true)}
+                      disabled={enrichingDetail}
+                    >
+                      {enrichingDetail ? 'Atualizando...' : '↻ Atualizar ofertas'}
+                    </button>
+                  </div>
+
+                  {featuredOffer && (
+                    <button
+                      ref={(el) => {
+                        offerRefs.current[0] = el;
+                      }}
+                      type="button"
+                      className={`sdv-offer-featured ${isFeaturedCheapest ? 'is-cheapest' : ''} ${
+                        detailFocus === 'offers' && offerIdx === 0 ? 'focused' : ''
+                      }`}
+                      style={{ ['--store-accent' as string]: featuredMeta.color }}
+                      onMouseEnter={() => {
+                        setDetailFocus('offers');
+                        setOfferIdx(0);
+                      }}
+                      onClick={() => onOpenOfferUrl(featuredOffer.url)}
+                    >
+                      <div className="sdv-of-brand">
+                        <div className="sdv-of-icon-wrap" style={{ background: featuredMeta.bg, color: featuredMeta.color }}>
+                          <StoreBrandIcon storeId={featuredOffer.storeId} storeName={featuredOffer.storeName} size={28} />
+                        </div>
+                        <div className="sdv-of-info">
+                          <div className="sdv-offer-store-row">
+                            <strong>{featuredOffer.storeName}</strong>
+                            {isFeaturedCheapest && <span className="sdv-best-tag">Menor preço</span>}
+                            {matchedFilter && activeFilter !== 'best' && !isFeaturedCheapest && (
+                              <span className="sdv-filter-tag">Loja selecionada</span>
+                            )}
+                            {featuredOffer.isPromo && (
+                              <span className="sdv-discount-badge">-{featuredOffer.discountPercent}%</span>
+                            )}
+                          </div>
+                          <small>
+                            {featuredOffer.isEstimatedBrl
+                              ? 'Internacional · conversão aproximada USD → BRL'
+                              : 'Preço oficial no Brasil (BRL)'}
+                          </small>
+                        </div>
+                      </div>
+
+                      <div className="sdv-of-price">
+                        {featuredOffer.isPromo && featuredOffer.originalPriceBrl > featuredOffer.priceBrl && (
+                          <del>{featuredOffer.originalLabel}</del>
+                        )}
+                        <strong className={isFeaturedCheapest ? 'is-cheapest' : ''}>
+                          {featuredOffer.priceLabel}
+                        </strong>
+                        <span className="sdv-of-cta">Abrir na {featuredOffer.storeName} ↗</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {otherOffers.length > 0 && (
+                    <div className="sdv-offers-secondary-wrap">
+                      <div className="sdv-secondary-label">Outras lojas ({otherOffers.length})</div>
+                      <div className="sdv-offers-secondary">
+                        {otherOffers.map((off, si) => {
+                          const listIdx = si + 1;
+                          const meta = getStoreBrandMeta(off.storeId, off.storeName);
+                          const isCheapest = Boolean(
+                            cheapestOffer && Math.abs(off.priceBrl - cheapestOffer.priceBrl) < 0.01
+                          );
+                          const isFocused = detailFocus === 'offers' && offerIdx === listIdx;
+                          return (
+                            <button
+                              key={`${off.storeId}-${off.url}-${si}`}
+                              ref={(el) => {
+                                offerRefs.current[listIdx] = el;
+                              }}
+                              type="button"
+                              className={`sdv-offer-row ${isCheapest ? 'is-cheapest' : ''} ${
+                                isFocused ? 'focused' : ''
+                              }`}
+                              style={{ ['--store-accent' as string]: meta.color }}
+                              onMouseEnter={() => {
+                                setDetailFocus('offers');
+                                setOfferIdx(listIdx);
+                              }}
+                              onClick={() => onOpenOfferUrl(off.url)}
+                            >
+                              <div className="sdv-or-left">
+                                <span className="sdv-or-icon" style={{ background: meta.bg, color: meta.color }}>
+                                  <StoreBrandIcon storeId={off.storeId} storeName={off.storeName} size={18} />
+                                </span>
+                                <div>
+                                  <div className="sdv-offer-store-row">
+                                    <strong>{off.storeName}</strong>
+                                    {isCheapest && <span className="sdv-best-tag">Menor preço</span>}
+                                    {off.isPromo && (
+                                      <span className="sdv-discount-badge">-{off.discountPercent}%</span>
+                                    )}
+                                  </div>
+                                  <small>
+                                    {off.isEstimatedBrl ? 'Internacional (aprox. USD → BRL)' : 'Oficial BR (BRL)'}
+                                  </small>
+                                </div>
+                              </div>
+                              <div className="sdv-or-right">
+                                {off.isPromo && off.originalPriceBrl > off.priceBrl && (
+                                  <del>{off.originalLabel}</del>
+                                )}
+                                <strong className={isCheapest ? 'is-cheapest' : ''}>{off.priceLabel}</strong>
+                                <span className="sdv-offer-cta">Abrir ↗</span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Column: Steam Ratings & Reviews Summary Card */}
+                <button
+                  type="button"
+                  className={`sdv-reviews-summary-card tone-${getReviewTone(
+                    detailReviews?.summary?.score,
+                    detailReviews?.summary?.percentPositive
+                  )} ${detailFocus === 'review-card' ? 'focused' : ''}`}
+                  onMouseEnter={() => setDetailFocus('review-card')}
+                  onClick={() => setDetailTab('reviews')}
+                >
+                  <div className="sdv-rsc-top">
+                    <span className="sdv-rsc-kicker">
+                      <StoreBrandIcon storeId="steam" size={14} />
+                      Avaliações na Steam
+                    </span>
+                    <span className="sdv-rsc-open">Ver análises ›</span>
+                  </div>
+
+                  {loadingReviews ? (
+                    <div className="sdv-rsc-loading">
+                      <div className="update-spinner" />
+                      <span>Consultando notas...</span>
+                    </div>
+                  ) : detailReviews?.summary?.label ? (
+                    <>
+                      <div className="sdv-rsc-verdict">
+                        <strong>{detailReviews.summary.label}</strong>
+                        <span>{detailReviews.summary.percentPositive}% positivas</span>
+                      </div>
+                      <div className="sdv-rev-bar">
+                        <div
+                          style={{
+                            width: `${Math.min(100, Math.max(0, detailReviews.summary.percentPositive))}%`,
+                          }}
+                        />
+                      </div>
+                      <small className="sdv-rsc-count">
+                        {formatReviewCount(detailReviews.summary.reviewCount)} avaliações globais
+                        {detailReviews.summary.ptbrReviewCount > 0
+                          ? ` · ${formatReviewCount(detailReviews.summary.ptbrReviewCount)} em PT-BR`
+                          : ''}
+                      </small>
+
+                      {detailReviews.reviews?.[0] && (
+                        <div className="sdv-rsc-excerpt">
+                          <span className={`sdv-rsc-excerpt-head ${detailReviews.reviews[0].recommended ? 'is-pos' : 'is-neg'}`}>
+                            <ThumbIcon up={detailReviews.reviews[0].recommended} size={12} />
+                            <span>
+                              {detailReviews.reviews[0].recommended ? 'Recomendado' : 'Não recomendado'}
+                              {detailReviews.reviews[0].hoursLabel
+                                ? ` · ${detailReviews.reviews[0].hoursLabel}`
+                                : ''}
+                            </span>
+                          </span>
+                          <p>“{detailReviews.reviews[0].content}”</p>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="sdv-rsc-empty">
+                      <strong>Sem avaliação disponível</strong>
+                      <span>Clique para verificar na aba de avaliações.</span>
+                    </div>
+                  )}
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="sdv-footer-hints">
           <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+          <PromptItem mode={inputMode} action="prev-tab" label="Mídia / Preços (L1/R1)" />
           <PromptItem
             mode={inputMode}
             action="confirm"
-            label={
-              detailFocus === 'offers'
-                ? 'Abrir oferta'
-                : detailActionIdx === 1
-                ? wishlisted
-                  ? 'Remover da lista'
-                  : 'Adicionar à lista'
-                : 'Selecionar'
-            }
+            label={detailTab === 'media' ? 'Assistir / Ver' : detailFocus === 'offers' ? 'Abrir oferta' : 'Selecionar'}
           />
           <PromptItem mode={inputMode} action="back" label="Voltar" />
         </div>
@@ -813,19 +1913,17 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     );
   }
 
-  // ── PS4 STORE VIEW (arqu/ps4/LOJA.png, whatshot.png, image.png) ──
+  // ── PS4 STORE VIEW ──
   if (isPs4Theme) {
     const spotlight = ps4SpotlightDeals[ps4SpotlightIdx] || ps4SpotlightDeals[0] || null;
-    const ps4SectionLabel =
-      PS4_NAV_ITEMS.find((it) => it.id === ps4Section)?.label || 'Loja';
+    const spotlightDisplay = spotlight ? resolveDealDisplay(spotlight, ps4EffectiveFilter) : null;
+    const ps4SectionLabel = PS4_NAV_ITEMS.find((it) => it.id === ps4Section)?.label || 'Loja';
 
     return (
       <section className="sdv-root ps4-store-root sdv-theme-ps4" aria-label="Loja Pixelnite PS4">
         <header className="ps4-store-topbar">
           <div className="ps4-store-brand">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M18 6h-2c0-2.21-1.79-4-4-4S8 3.79 8 6H6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6-2c1.1 0 2 .9 2 2h-4c0-1.1.9-2 2-2zm0 9c-2.21 0-4-1.79-4-4h2c0 1.1.9 2 2 2s2-.9 2-2h2c0 2.21-1.79 4-4 4z" />
-            </svg>
+            <StoreBrandIcon size={22} />
             <span>Loja Pixelnite</span>
           </div>
 
@@ -858,7 +1956,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             type="button"
             className="ps4-store-topbtn"
             disabled={loading}
-            onClick={() => (activeQuery ? runSearch(activeQuery) : loadFeatured())}
+            onClick={() => (activeQuery ? runSearch(activeQuery) : loadCategory(activeCategory, true))}
           >
             <span>{loading ? 'Atualizando...' : '↻ Atualizar'}</span>
           </button>
@@ -882,10 +1980,11 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     }}
                     onClick={() => selectPs4Section(item.id, false)}
                   >
-                    <span>{item.label}</span>
-                    {item.id === 'wishlist' && wishlist.length > 0 && (
-                      <small>{wishlist.length}</small>
-                    )}
+                    <span className="ps4-nav-label-wrap">
+                      {item.storeIcon && <StoreBrandIcon storeId={item.storeIcon} size={15} />}
+                      {item.label}
+                    </span>
+                    {item.id === 'wishlist' && wishlist.length > 0 && <small>{wishlist.length}</small>}
                   </button>
                   {item.dividerAfter && <div className="ps4-store-divider" aria-hidden="true" />}
                 </React.Fragment>
@@ -894,6 +1993,21 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           </aside>
 
           <main className="ps4-store-stage">
+            {ps4Section !== 'wishlist' && ps4Section !== 'search' && (
+              <div className="sdv-category-bar ps4-cat-strip" role="group" aria-label="Gêneros e categorias">
+                {CATEGORY_FILTERS.map((cf) => (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    className={`sdv-cat-chip ${activeCategory === cf.id ? 'active' : ''}`}
+                    onClick={() => loadCategory(cf.id)}
+                  >
+                    {cf.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {errorMsg && <div className="sdv-error">{errorMsg}</div>}
 
             {ps4Section === 'featured' && (
@@ -903,29 +2017,30 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     <div className="update-spinner" />
                     <span>Carregando destaques...</span>
                   </div>
-                ) : spotlight ? (
+                ) : spotlight && spotlightDisplay?.featuredOffer ? (
                   <>
                     <div
                       className={`ps4-store-spotlight ${ps4PaneFocus === 'content' ? 'focused' : ''}`}
                       onClick={() => openDetail(spotlight)}
                     >
-                      {(spotlight.heroUrl || spotlight.coverUrl) && (
-                        <img
-                          src={spotlight.heroUrl || spotlight.coverUrl}
-                          alt={spotlight.title}
-                        />
-                      )}
+                      <DealCoverImg
+                        src={spotlight.heroUrl || spotlight.coverUrl}
+                        steamAppId={spotlight.steamAppId}
+                        alt={spotlight.title}
+                      />
                       <div className="ps4-store-spotlight-scrim" />
                       <div className="ps4-store-spotlight-content">
-                        {spotlight.hasDiscount && (
+                        {spotlightDisplay.featuredOffer.isPromo && (
                           <div className="ps4-store-spotlight-ribbon">
-                            -{spotlight.maxDiscountPercent}% · {spotlight.bestStoreName}
+                            <StoreBrandIcon storeId={spotlightDisplay.featuredOffer.storeId} size={13} />
+                            -{spotlightDisplay.featuredOffer.discountPercent}% · {spotlightDisplay.featuredOffer.storeName}
                           </div>
                         )}
                         <h1>{spotlight.title}</h1>
                         <p>
-                          Menor preço encontrado: <strong>{shortPrice(spotlight.bestPriceLabel)}</strong>{' '}
-                          na loja {spotlight.bestStoreName}
+                          Menor preço encontrado:{' '}
+                          <strong>{shortPrice(spotlightDisplay.featuredOffer.priceLabel)}</strong> na loja{' '}
+                          {spotlightDisplay.featuredOffer.storeName}
                         </p>
                         <div className="ps4-store-spotlight-actions">
                           <button
@@ -936,13 +2051,11 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                               openDetail(spotlight);
                             }}
                           >
-                            Ver ofertas · {shortPrice(spotlight.bestPriceLabel)}
+                            Ver ofertas · {shortPrice(spotlightDisplay.featuredOffer.priceLabel)}
                           </button>
                           <button
                             type="button"
-                            className={`ps4-store-cta secondary ${
-                              isWishlisted(spotlight) ? 'saved' : ''
-                            }`}
+                            className={`ps4-store-cta secondary ${isWishlisted(spotlight) ? 'saved' : ''}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleToggleWishlistClick(spotlight);
@@ -971,39 +2084,43 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     <div className="ps4-store-mini-strip">
                       <div className="ps4-store-section-bar">
                         <span>Em Alta</span>
-                        <button
-                          type="button"
-                          onClick={() => selectPs4Section('whatshot', true)}
-                        >
+                        <button type="button" onClick={() => selectPs4Section('whatshot', true)}>
                           VER TODOS ›
                         </button>
                       </div>
                       <div className="ps4-store-mini-row">
-                        {deals.slice(0, 5).map((game) => (
-                          <button
-                            key={`ps4-mini-${game.id}`}
-                            type="button"
-                            className="ps4-store-tile"
-                            onClick={() => openDetail(game)}
-                          >
-                            {game.coverUrl ? (
-                              <img src={game.coverUrl} alt={game.title} loading="lazy" />
-                            ) : (
-                              <div className="sdv-tile-fallback">
-                                <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                        {deals.slice(0, 5).map((game) => {
+                          const d = resolveDealDisplay(game, ps4EffectiveFilter);
+                          const off = d.featuredOffer;
+                          return (
+                            <button
+                              key={`ps4-mini-${game.id}`}
+                              type="button"
+                              className="ps4-store-tile"
+                              onClick={() => openDetail(game)}
+                            >
+                              <DealCoverImg
+                    src={game.portraitCoverUrl || game.coverUrl}
+                    fallbackSrc={game.coverUrl}
+                    secondaryFallbackSrc={game.fallbackCoverUrl}
+                    steamAppId={game.steamAppId}
+                    alt={game.title}
+                  />
+                              {off?.isPromo && (
+                                <div className="ps4-store-ribbon">
+                                  -{off.discountPercent}% · {off.storeName}
+                                </div>
+                              )}
+                              <div className="ps4-store-tile-footer">
+                                <strong>{game.title}</strong>
+                                <span className="sdv-price-with-icon">
+                                  {off && <StoreBrandIcon storeId={off.storeId} storeName={off.storeName} size={12} />}
+                                  {off ? shortPrice(off.priceLabel) : 'Ver preço'}
+                                </span>
                               </div>
-                            )}
-                            {game.hasDiscount && (
-                              <div className="ps4-store-ribbon">
-                                -{game.maxDiscountPercent}% · {game.bestStoreName}
-                              </div>
-                            )}
-                            <div className="ps4-store-tile-footer">
-                              <strong>{game.title}</strong>
-                              <span>{shortPrice(game.bestPriceLabel)}</span>
-                            </div>
-                          </button>
-                        ))}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </>
@@ -1047,7 +2164,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                           className="sdv-clear-btn"
                           onClick={() => {
                             setQuery('');
-                            loadFeatured();
+                            loadCategory('featured');
                           }}
                         >
                           Limpar
@@ -1081,7 +2198,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                       ? `Resultados para "${activeQuery}"`
                       : ps4SectionLabel}
                   </span>
-                  <small>{activePs4List.length} JOGO(S) ›</small>
+                  <small>{ps4VisibleDeals.length} JOGO(S) ›</small>
                 </div>
 
                 {loading ? (
@@ -1089,7 +2206,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     <div className="update-spinner" />
                     <span>Consultando preços nas lojas...</span>
                   </div>
-                ) : activePs4List.length === 0 ? (
+                ) : ps4VisibleDeals.length === 0 ? (
                   <div className="sdv-empty sdv-empty-tall">
                     <strong>
                       {ps4Section === 'wishlist'
@@ -1108,10 +2225,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                       ps4Section === 'whatshot' ? 'ps4-store-whatshot-grid' : 'ps4-store-square-grid'
                     }
                   >
-                    {activePs4List.map((game, idx) => {
+                    {ps4VisibleDeals.map((game, idx) => {
                       const isSelected = ps4PaneFocus === 'content' && idx === selectedIdx;
                       const isLarge = ps4Section === 'whatshot' && idx === 0;
                       const saved = isWishlisted(game);
+                      const d = resolveDealDisplay(game, ps4EffectiveFilter);
+                      const off = d.featuredOffer;
                       return (
                         <button
                           key={`ps4-${ps4Section}-${game.id}-${idx}`}
@@ -1128,16 +2247,16 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                           }}
                           onClick={() => openDetail(game)}
                         >
-                          {game.coverUrl ? (
-                            <img src={game.coverUrl} alt={game.title} loading="lazy" />
-                          ) : (
-                            <div className="sdv-tile-fallback">
-                              <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                            </div>
-                          )}
-                          {game.hasDiscount && (
+                          <DealCoverImg
+                    src={game.portraitCoverUrl || game.coverUrl}
+                    fallbackSrc={game.coverUrl}
+                    secondaryFallbackSrc={game.fallbackCoverUrl}
+                    steamAppId={game.steamAppId}
+                    alt={game.title}
+                  />
+                          {off?.isPromo && (
                             <div className="ps4-store-ribbon">
-                              -{game.maxDiscountPercent}% · {game.bestStoreName}
+                              -{off.discountPercent}% · {off.storeName}
                             </div>
                           )}
                           {saved && (
@@ -1147,9 +2266,9 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                           )}
                           <div className="ps4-store-tile-footer">
                             <strong>{game.title}</strong>
-                            <span>
-                              {shortPrice(game.bestPriceLabel)}
-                              {!game.hasDiscount && ` · ${game.bestStoreName}`}
+                            <span className="sdv-price-with-icon">
+                              {off && <StoreBrandIcon storeId={off.storeId} storeName={off.storeName} size={13} />}
+                              {off ? shortPrice(off.priceLabel) : 'Ver preço'}
                             </span>
                           </div>
                         </button>
@@ -1164,6 +2283,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
         <div className="sdv-footer-hints">
           <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+          <PromptItem mode={inputMode} action="prev-tab" label="Seção" />
           <PromptItem
             mode={inputMode}
             action="confirm"
@@ -1179,26 +2299,23 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     );
   }
 
-  // ── STORE HOME / MOSAIC VIEW (PS5 loja.png style) ──
-  const showMosaic = activeTab !== 'wishlist' && visibleDeals.length >= 3;
-
+  // ── STORE HOME / MOSAIC VIEW (PS5 / Pixelnite / Xbox) ──
   return (
     <section className={`sdv-root sdv-ps5-store sdv-theme-${theme}`} aria-label="Loja Pixelnite">
       <header className="sdv-store-header">
         <div className="sdv-store-brand-row">
+          <button type="button" className="sdv-back-circle" onClick={onBack} title="Voltar (○ / Esc)" aria-label="Voltar">
+            ←
+          </button>
           <div className="sdv-store-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-              <path d="M3 6h18" />
-              <path d="M16 10a4 4 0 0 1-8 0" />
-            </svg>
+            <StoreBrandIcon size={20} />
           </div>
           <div className="sdv-store-titles">
             <h2>Loja Pixelnite</h2>
             <span>
               {activeQuery
                 ? `Resultados para "${activeQuery}"`
-                : 'Compare preços em Steam, Nuuvem, Epic, GOG e mais'}
+                : 'Compare preços em Steam, Nuuvem, Epic Games, GOG e mais'}
             </span>
           </div>
         </div>
@@ -1214,6 +2331,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
               onClick={() => {
                 setActiveTab(tab.id);
                 setSelectedIdx(0);
+                setHomeZone('mosaic');
                 if (tab.id === 'search') {
                   setSearchOpen(true);
                   setTimeout(() => inputRef.current?.focus(), 40);
@@ -1253,6 +2371,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             onClick={() => {
               setActiveTab('wishlist');
               setSelectedIdx(0);
+              setHomeZone('mosaic');
             }}
           >
             <svg viewBox="0 0 24 24" fill={activeTab === 'wishlist' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1267,7 +2386,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             title="Atualizar destaques"
             aria-label="Atualizar destaques"
             disabled={loading}
-            onClick={() => (activeQuery ? runSearch(activeQuery) : loadFeatured())}
+            onClick={() => (activeQuery ? runSearch(activeQuery) : loadCategory(activeCategory, true))}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
@@ -1276,6 +2395,78 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           </button>
         </div>
       </header>
+
+      {/* Zone 1: VISÃO por loja */}
+      {activeTab !== 'wishlist' && (
+        <div className="sdv-vision-bar" role="group" aria-label="Visão por loja">
+          <span className="sdv-vision-label">Visão:</span>
+          {VISION_FILTERS.map((vf, idx) => {
+            const count = storeViewCounts[vf.id];
+            const disabled = vf.id !== 'best' && count === 0 && !loading;
+            const meta = vf.icon ? getStoreBrandMeta(vf.icon) : null;
+            const isNavFocused = homeZone === 'vision' && visionIdx === idx;
+            return (
+              <button
+                key={vf.id}
+                ref={(el) => {
+                  visionRefs.current[idx] = el;
+                }}
+                type="button"
+                disabled={disabled}
+                className={`sdv-vision-chip ${storeView === vf.id ? 'active' : ''} ${
+                  isNavFocused ? 'is-nav-focused' : ''
+                }`}
+                style={
+                  storeView === vf.id && meta
+                    ? { borderColor: meta.color, boxShadow: `0 0 0 1px ${meta.color}` }
+                    : undefined
+                }
+                onMouseEnter={() => {
+                  setVisionIdx(idx);
+                }}
+                onClick={() => {
+                  setStoreView(vf.id);
+                  setVisionIdx(idx);
+                  setSelectedIdx(0);
+                }}
+              >
+                {vf.icon && <StoreBrandIcon storeId={vf.icon} size={14} />}
+                <span>{vf.label}</span>
+                {count > 0 && <small>{count}</small>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Zone 2: Steam & Epic-inspired Categories / Genres */}
+      {showCategoryBar && (
+        <div className="sdv-category-bar" role="group" aria-label="Categorias e gêneros">
+          <span className="sdv-vision-label">Categorias:</span>
+          {CATEGORY_FILTERS.map((cf, idx) => {
+            const isNavFocused = homeZone === 'category' && categoryIdx === idx;
+            return (
+              <button
+                key={cf.id}
+                ref={(el) => {
+                  categoryRefs.current[idx] = el;
+                }}
+                type="button"
+                className={`sdv-cat-chip ${activeCategory === cf.id ? 'active' : ''} ${
+                  isNavFocused ? 'is-nav-focused' : ''
+                }`}
+                onMouseEnter={() => setCategoryIdx(idx)}
+                onClick={() => {
+                  setCategoryIdx(idx);
+                  loadCategory(cf.id);
+                }}
+              >
+                {cf.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {(searchOpen || activeTab === 'search') && (
         <div className="sdv-search-drawer">
@@ -1290,7 +2481,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
               ref={inputRef}
               type="search"
               className="sdv-search-input"
-              placeholder="Buscar jogo (ex.: Elden Ring, Cyberpunk, FC 25)..."
+              placeholder="Buscar jogo (ex.: Elden Ring, Cyberpunk, Baldur's Gate 3)..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -1304,7 +2495,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                 onClick={() => {
                   setQuery('');
                   setActiveTab('featured');
-                  loadFeatured();
+                  loadCategory('featured');
                 }}
               >
                 Limpar
@@ -1312,37 +2503,20 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             )}
           </form>
 
-          <div className="sdv-filters-row">
-            <div className="sdv-filter-chips">
-              {STORE_FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`sdv-chip ${storeFilter === f.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setStoreFilter(f.id);
-                    setSelectedIdx(0);
-                  }}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <div className="sdv-suggestions">
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className="sdv-sugg-btn"
-                  onClick={() => {
-                    setQuery(s);
-                    runSearch(s);
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+          <div className="sdv-suggestions">
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="sdv-sugg-btn"
+                onClick={() => {
+                  setQuery(s);
+                  runSearch(s);
+                }}
+              >
+                {s}
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -1354,11 +2528,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           <h3>
             {activeTab === 'wishlist'
               ? 'Sua Lista de Desejos'
-              : activeTab === 'promos'
-              ? 'Promoções em destaque'
               : activeQuery
               ? `Resultados para "${activeQuery}"`
-              : 'Em destaque'}
+              : `${CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label || 'Em Destaque'}${
+                  storeView !== 'best'
+                    ? ` · ${VISION_FILTERS.find((v) => v.id === storeView)?.label || ''}`
+                    : ''
+                }`}
           </h3>
           <span>{visibleDeals.length} jogo(s)</span>
         </div>
@@ -1378,14 +2554,10 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             <span>
               {activeTab === 'wishlist'
                 ? 'Abra qualquer jogo na Loja e pressione "Lista de Desejos" para receber avisos quando entrar em promoção.'
-                : 'Tente buscar outro nome ou mude o filtro de loja.'}
+                : 'Tente mudar a visão de loja ou a categoria acima.'}
             </span>
             {activeTab === 'wishlist' && (
-              <button
-                type="button"
-                className="sdv-search-btn"
-                onClick={() => setActiveTab('featured')}
-              >
+              <button type="button" className="sdv-search-btn" onClick={() => setActiveTab('featured')}>
                 Explorar Destaques
               </button>
             )}
@@ -1393,9 +2565,11 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         ) : (
           <div className={showMosaic ? 'sdv-mosaic-grid' : 'sdv-square-grid'}>
             {visibleDeals.map((game, idx) => {
-              const isSelected = idx === selectedIdx;
+              const isSelected = homeZone === 'mosaic' && idx === selectedIdx;
               const isLarge = showMosaic && idx % 3 === 0;
               const saved = isWishlisted(game);
+              const { featuredOffer, isFeaturedCheapest } = resolveDealDisplay(game, storeView);
+              const meta = getStoreBrandMeta(featuredOffer?.storeId, featuredOffer?.storeName);
               return (
                 <button
                   key={`${game.id}-${idx}`}
@@ -1404,21 +2578,24 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                   }}
                   type="button"
                   className={`sdv-tile ${isLarge ? 'is-large' : 'is-small'} ${isSelected ? 'selected' : ''}`}
-                  onMouseEnter={() => setSelectedIdx(idx)}
+                  onMouseEnter={() => {
+                    setHomeZone('mosaic');
+                    setSelectedIdx(idx);
+                  }}
                   onClick={() => openDetail(game)}
                 >
-                  {game.coverUrl ? (
-                    <img src={game.coverUrl} alt={game.title} loading="lazy" />
-                  ) : (
-                    <div className="sdv-tile-fallback">
-                      <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                    </div>
-                  )}
+                  <DealCoverImg
+                    src={game.portraitCoverUrl || game.coverUrl}
+                    fallbackSrc={game.coverUrl}
+                    secondaryFallbackSrc={game.fallbackCoverUrl}
+                    steamAppId={game.steamAppId}
+                    alt={game.title}
+                  />
                   <div className="sdv-tile-scrim" />
 
                   <div className="sdv-tile-top">
-                    {game.hasDiscount ? (
-                      <span className="sdv-discount-badge">-{game.maxDiscountPercent}%</span>
+                    {featuredOffer?.isPromo ? (
+                      <span className="sdv-discount-badge">-{featuredOffer.discountPercent}%</span>
                     ) : (
                       <span />
                     )}
@@ -1434,8 +2611,15 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                   <div className="sdv-tile-bottom">
                     <strong className="sdv-tile-title">{game.title}</strong>
                     <div className="sdv-tile-meta">
-                      <span className="sdv-tile-price">{shortPrice(game.bestPriceLabel)}</span>
-                      <span className="sdv-tile-store">{game.bestStoreName}</span>
+                      <span className={`sdv-tile-price ${isFeaturedCheapest && featuredOffer?.isPromo ? 'is-cheapest' : ''}`}>
+                        {featuredOffer ? shortPrice(featuredOffer.priceLabel) : 'Ver preço'}
+                      </span>
+                      {featuredOffer && (
+                        <span className="sdv-tile-store-pill" style={{ color: meta.color }}>
+                          <StoreBrandIcon storeId={featuredOffer.storeId} storeName={featuredOffer.storeName} size={12} />
+                          <span>{featuredOffer.storeName}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </button>
@@ -1451,40 +2635,64 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
               <span>{promoShelfDeals.length} oferta(s)</span>
             </div>
             <div className="sdv-promo-row">
-              {promoShelfDeals.map((game) => (
-                <button
-                  key={`promo-${game.id}`}
-                  type="button"
-                  className="sdv-promo-card"
-                  onClick={() => openDetail(game)}
-                >
-                  <div className="sdv-promo-art">
-                    {game.coverUrl ? (
-                      <img src={game.coverUrl} alt={game.title} loading="lazy" />
-                    ) : (
-                      <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                    )}
-                    <span className="sdv-discount-badge">-{game.maxDiscountPercent}%</span>
-                  </div>
-                  <div className="sdv-promo-info">
-                    <strong>{game.title}</strong>
-                    <small>
-                      {shortPrice(game.bestPriceLabel)} · {game.bestStoreName}
-                    </small>
-                  </div>
-                </button>
-              ))}
+              {promoShelfDeals.map((game, pIdx) => {
+                const { featuredOffer } = resolveDealDisplay(game, storeView);
+                const meta = getStoreBrandMeta(featuredOffer?.storeId, featuredOffer?.storeName);
+                const isSelected = homeZone === 'promos' && promoIdx === pIdx;
+                return (
+                  <button
+                    key={`promo-${game.id}-${pIdx}`}
+                    ref={(el) => {
+                      promoRefs.current[pIdx] = el;
+                    }}
+                    type="button"
+                    className={`sdv-promo-card ${isSelected ? 'selected' : ''}`}
+                    onMouseEnter={() => {
+                      setHomeZone('promos');
+                      setPromoIdx(pIdx);
+                    }}
+                    onClick={() => openDetail(game)}
+                  >
+                    <div className="sdv-promo-art">
+                      <DealCoverImg
+                        src={game.coverUrl}
+                        fallbackSrc={game.fallbackCoverUrl}
+                        steamAppId={game.steamAppId}
+                        alt={game.title}
+                      />
+                      {featuredOffer?.isPromo && (
+                        <span className="sdv-discount-badge">-{featuredOffer.discountPercent}%</span>
+                      )}
+                    </div>
+                    <div className="sdv-promo-info">
+                      <strong>{game.title}</strong>
+                      <small className="sdv-price-with-icon">
+                        {featuredOffer && (
+                          <span style={{ color: meta.color, display: 'inline-flex' }}>
+                            <StoreBrandIcon storeId={featuredOffer.storeId} storeName={featuredOffer.storeName} size={12} />
+                          </span>
+                        )}
+                        {featuredOffer ? shortPrice(featuredOffer.priceLabel) : ''} · {featuredOffer?.storeName}
+                      </small>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
       </div>
 
       <div className="sdv-footer-hints">
-        <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-        <PromptItem mode={inputMode} action="prev-tab" label="Abas" />
-        <PromptItem mode={inputMode} action="confirm" label="Ver detalhes" />
+        <PromptItem mode={inputMode} action="dpad" label="Navegar (Visão / Categorias / Jogos)" />
+        <PromptItem mode={inputMode} action="prev-tab" label="Abas (L1/R1)" />
+        <PromptItem mode={inputMode} action="confirm" label={homeZone === 'vision' || homeZone === 'category' ? 'Aplicar filtro' : 'Ver detalhes'} />
         <PromptItem mode={inputMode} action="back" label="Voltar" />
       </div>
     </section>
   );
 };
+
+function isPs4ThemeMode(theme: UITheme): boolean {
+  return theme === 'ps4';
+}

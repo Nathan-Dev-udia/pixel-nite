@@ -32,7 +32,13 @@ interface UpdateModalProps {
   onClearNotifications?: () => void;
 }
 
+function isDevVersion(v: string | undefined): boolean {
+  const clean = (v || '').trim().toLowerCase();
+  return clean === 'dev' || clean === 'local';
+}
+
 function formatVersion(v: string | undefined): string {
+  if (isDevVersion(v)) return 'Dev (local)';
   const clean = (v || '').trim().replace(/^v/i, '');
   return clean ? `v${clean}` : 'v1.0.0';
 }
@@ -56,15 +62,124 @@ function formatMB(bytes: number): string {
 function getThemeLabel(theme: UITheme): string {
   switch (theme) {
     case 'ps5':
-      return 'Software do Sistema';
+      return 'Centro de Controle · Notificações';
     case 'ps4':
-      return 'Atualização do Software do Sistema';
+      return 'Notificações';
     case 'xbox':
-      return 'Atualização do Pixelnite';
+      return 'Guia · Notificações';
     default:
       return 'Central de Notificações';
   }
 }
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      parts.push(text.slice(lastIdx, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      parts.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      parts.push(
+        <code key={key++} className="un-code">
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    lastIdx = match.index + token.length;
+  }
+  if (lastIdx < text.length) {
+    parts.push(text.slice(lastIdx));
+  }
+  return parts;
+}
+
+const ReleaseNotesView: React.FC<{ notes: string; onOpenUrl: () => void }> = ({
+  notes,
+  onOpenUrl,
+}) => {
+  const lines = notes
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return <p className="un-para">Melhorias gerais, correções e ajustes de desempenho.</p>;
+  }
+
+  const blocks: React.ReactNode[] = [];
+  let bullets: string[] = [];
+  let changelogUrl = '';
+
+  const flushBullets = (keyPrefix: number) => {
+    if (bullets.length === 0) return;
+    blocks.push(
+      <ul key={`ul-${keyPrefix}`} className="un-list">
+        {bullets.map((b, bi) => (
+          <li key={bi} className="un-item">
+            {renderInlineMarkdown(b)}
+          </li>
+        ))}
+      </ul>
+    );
+    bullets = [];
+  };
+
+  lines.forEach((line, idx) => {
+    const changelogMatch = line.match(/full changelog\*?\*?:\s*(https:\/\/\S+)/i);
+    if (changelogMatch) {
+      changelogUrl = changelogMatch[1];
+      return;
+    }
+    if (line.startsWith('### ') || line.startsWith('## ') || line.startsWith('# ')) {
+      flushBullets(idx);
+      const cleanHeading = line.replace(/^#{1,3}\s+/, '');
+      blocks.push(
+        <h4 key={`h-${idx}`} className="un-heading">
+          {renderInlineMarkdown(cleanHeading)}
+        </h4>
+      );
+      return;
+    }
+    if (line.startsWith('- ') || line.startsWith('* ')) {
+      bullets.push(line.slice(2).trim());
+      return;
+    }
+    flushBullets(idx);
+    blocks.push(
+      <p key={`p-${idx}`} className="un-para">
+        {renderInlineMarkdown(line)}
+      </p>
+    );
+  });
+  flushBullets(lines.length);
+
+  if (blocks.length === 0 && changelogUrl) {
+    blocks.push(
+      <p key="fallback" className="un-para">
+        Melhorias gerais, correções e ajustes de desempenho nesta versão.
+      </p>
+    );
+  }
+
+  return (
+    <div className="un-root">
+      {blocks}
+      {changelogUrl && (
+        <button type="button" className="un-changelog-link" onClick={onOpenUrl}>
+          Ver comparativo completo no GitHub ↗
+        </button>
+      )}
+    </div>
+  );
+};
 
 export const UpdateModal: React.FC<UpdateModalProps> = ({
   isOpen,
@@ -92,7 +207,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const promoRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const hasUpdate = Boolean(updateInfo?.hasUpdate);
+  const devMode = isDevVersion(updateInfo?.currentVersion || appVersion);
+  const hasUpdate = !devMode && Boolean(updateInfo?.hasUpdate);
   const hasPromos = promoNotifications.length > 0;
   const totalNotifs = (hasUpdate ? 1 : 0) + promoNotifications.length;
   const currentVer = formatVersion(updateInfo?.currentVersion || appVersion);
@@ -126,7 +242,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       if (canUpdateDirectly && updateInfo?.releaseUrl) {
         list.push({
           id: 'open-release',
-          label: 'Ver no GitHub',
+          label: 'GitHub',
           onSelect: onOpenReleaseUrl,
         });
       }
@@ -148,14 +264,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       });
     }
 
-    if (hasUpdate) {
-      list.push({
-        id: 'recheck',
-        label: checking ? 'Verificando...' : 'Verificar novamente',
-        disabled: checking,
-        onSelect: onCheckUpdates,
-      });
-    } else {
+    if (!hasUpdate) {
       list.push({
         id: 'open-release',
         label: 'Releases',
@@ -246,7 +355,6 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         return;
       }
 
-      // actions section
       if (action === 'left') {
         setFocusedIdx((prev) => (prev > 0 ? prev - 1 : actions.length - 1));
       } else if (action === 'right') {
@@ -426,11 +534,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
                 <div>
                   <div className="update-modal-kicker">
-                    {totalNotifs > 0 ? `${getThemeLabel(theme)} · ${totalNotifs} aviso(s)` : 'Notificações'}
+                    {totalNotifs > 0 ? `${getThemeLabel(theme)} · ${totalNotifs} aviso(s)` : getThemeLabel(theme)}
                   </div>
-                  <h2 className="update-modal-title">
-                    {totalNotifs > 0 ? 'Notificações' : 'Tudo em dia'}
-                  </h2>
+                  <h2 className="update-modal-title">Notificações</h2>
                 </div>
               </div>
 
@@ -441,13 +547,18 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   <span className="uvp-new">{latestVer}</span>
                 </div>
               )}
+              {!hasUpdate && (
+                <button type="button" className="update-close-x" onClick={onClose} aria-label="Fechar">
+                  ×
+                </button>
+              )}
             </header>
 
             <div className="update-modal-body">
               {hasPromos && (
                 <div className="notif-promos-section">
                   <div className="notif-section-label">
-                    Promoções da sua Lista de Desejos ({promoNotifications.length})
+                    Promoções da Lista de Desejos ({promoNotifications.length})
                   </div>
                   <div className="notif-promos-list">
                     {promoNotifications.map((notif, idx) => {
@@ -476,7 +587,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                           <div className="notif-promo-info">
                             <strong>{notif.title}</strong>
                             <span>
-                              Em promoção na loja <b>{notif.storeName}</b>
+                              Em promoção na <b>{notif.storeName}</b>
                             </span>
                           </div>
                           <div className="notif-promo-price">
@@ -494,21 +605,21 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               )}
 
               {hasUpdate ? (
-                <>
+                <div className="update-card-stack">
                   <div className="notif-section-label">Atualização do sistema</div>
                   <p className="update-modal-lead">
                     {publishedText
-                      ? `Nova versão ${latestVer} publicada em ${publishedText}. Pressione "Atualizar agora" para instalar sem sair do controle.`
-                      : `Nova versão ${latestVer} publicada no GitHub Releases. Pressione "Atualizar agora" para instalar sem sair do controle.`}
+                      ? `Nova versão ${latestVer} publicada em ${publishedText}.`
+                      : `Nova versão ${latestVer} publicada no GitHub Releases.`}
                   </p>
 
                   <div className="update-notes-card">
                     <div className="update-notes-label">Notas da versão ({latestVer})</div>
                     <div className="update-notes-content">
-                      {releaseNotes || 'Melhorias gerais, correções e ajustes de desempenho.'}
+                      <ReleaseNotesView notes={releaseNotes} onOpenUrl={onOpenReleaseUrl} />
                     </div>
                   </div>
-                </>
+                </div>
               ) : (
                 <div className="update-uptodate-card">
                   <div className="update-uptodate-icon" aria-hidden="true">
@@ -518,11 +629,15 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                     </svg>
                   </div>
                   <div>
-                    <strong>Sistema atualizado ({currentVer})</strong>
+                    <strong>
+                      {devMode ? 'Modo de desenvolvimento (local)' : `Sistema atualizado (${currentVer})`}
+                    </strong>
                     <p>
-                      {hasPromos
+                      {devMode
+                        ? 'Você está executando o Pixelnite pelo wails dev. O aviso automático de atualização fica desativado no modo local.'
+                        : hasPromos
                         ? 'Nenhuma atualização do Pixelnite pendente no momento.'
-                        : 'Nenhuma notificação ou atualização pendente. Quando um jogo da sua Lista de Desejos entrar em promoção ou uma nova Release sair, ela aparecerá aqui.'}
+                        : 'Nenhuma notificação ou atualização pendente. Alertas de promoção da sua Lista de Desejos e novas Releases aparecerão aqui.'}
                     </p>
                   </div>
                 </div>

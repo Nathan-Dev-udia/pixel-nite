@@ -24,10 +24,1131 @@ var (
 	rateMu        sync.Mutex
 	cachedUSDBRL  float64
 	cachedRateAt  time.Time
-	nonAlphaNumRe = regexp.MustCompile(`[^a-z0-9]+`)
-	nuuvemAttrRe  = regexp.MustCompile(`data-default-tracker-product-tracking-data-param="([^"]+)"`)
-	nuuvemGAAttr  = regexp.MustCompile(`data-ga-events-product-data-param="([^"]+)"`)
+	nonAlphaNumRe     = regexp.MustCompile(`[^a-z0-9]+`)
+	nuuvemAttrRe      = regexp.MustCompile(`data-default-tracker-product-tracking-data-param="([^"]+)"`)
+	nuuvemGAAttr      = regexp.MustCompile(`data-ga-events-product-data-param="([^"]+)"`)
+	steamSearchRowRe  = regexp.MustCompile(`(?s)data-ds-appid="(\d+)"[^>]*>.*?<span class="title">([^<]+)</span>`)
+	editionSuffixRe   = regexp.MustCompile(`(?i)\s*[-:–—]?\s*(reloaded|deluxe|ultimate|sunset|definitive|enhanced|complete|goty|game of the year|remastered|collector'?s?|gold|standard|legendary|anniversary|director'?s?\s*cut|elite|royal|special|digital|bundle|collection|pack|edition|edição).*$`)
+	mediaCacheMu      sync.RWMutex
+	mediaCache        = map[string]GameMediaInfo{}
+	reviewsCacheMu    sync.RWMutex
+	reviewsCache      = map[string]GameReviewsInfo{}
+	steamSearchRowRe2 = regexp.MustCompile(`(?s)data-ds-appid="(\d+)"[^>]*>.*?<div class="search_capsule"><img src="([^"]+)"[^>]*>.*?<span class="title">([^<]+)</span>`)
+	steamRevCardRe    = regexp.MustCompile(`(?s)<div class="apphub_CardContentMain">(.*?)<div class="apphub_UserReviewCardStats">`)
+	steamRevTitleRe   = regexp.MustCompile(`(?s)<div class="title">([^<]+)</div>`)
+	steamRevHoursRe   = regexp.MustCompile(`(?s)<div class="hours">([^<]+)</div>`)
+	steamRevDateRe    = regexp.MustCompile(`(?s)<div class="date_posted">([^<]+)</div>`)
+	steamRevHelpfulRe = regexp.MustCompile(`(?s)<div class="found_helpful">\s*([^<]+)`)
+	steamRevTextRe    = regexp.MustCompile(`(?s)<div class="apphub_CardTextContent">.*?<div class="date_posted">[^<]*</div>(.*?)</div>\s*</div>\s*<div class="UserReviewCardContent_Footer">`)
+	steamRevAuthorRe  = regexp.MustCompile(`(?s)<div class="apphub_CardContentAuthorName[^"]*">\s*(?:<a[^>]*>)?([^<]+)`)
+	htmlTagStripRe    = regexp.MustCompile(`<[^>]+>`)
 )
+
+// SteamReviewSummary represents official Steam review verdict & approval stats in PT-BR.
+type SteamReviewSummary struct {
+	Label               string `json:"label"`
+	PercentPositive     int    `json:"percentPositive"`
+	ReviewCount         int    `json:"reviewCount"`
+	Score               int    `json:"score"`
+	PTBRLabel           string `json:"ptbrLabel"`
+	PTBRPercentPositive int    `json:"ptbrPercentPositive"`
+	PTBRReviewCount     int    `json:"ptbrReviewCount"`
+}
+
+// SteamUserReview represents a single Steam community user review.
+type SteamUserReview struct {
+	Author      string `json:"author"`
+	Recommended bool   `json:"recommended"`
+	HoursLabel  string `json:"hoursLabel"`
+	DatePosted  string `json:"datePosted"`
+	HelpfulText string `json:"helpfulText"`
+	Content     string `json:"content"`
+}
+
+// GameReviewsInfo bundles the Steam rating summary and top user reviews for a game.
+type GameReviewsInfo struct {
+	SteamAppID int                `json:"steamAppId"`
+	Summary    SteamReviewSummary `json:"summary"`
+	Reviews    []SteamUserReview  `json:"reviews"`
+}
+
+type steamBrowseAsset struct {
+	CoverURL    string
+	PortraitURL string
+	FallbackURL string
+	HeroURL     string
+}
+
+func resolveSteamAssetURL(format, filename string) string {
+	f := strings.TrimSpace(filename)
+	if f == "" {
+		return ""
+	}
+	if strings.HasPrefix(f, "https://") || strings.HasPrefix(f, "http://") {
+		return f
+	}
+	tpl := strings.TrimSpace(format)
+	if tpl == "" {
+		return ""
+	}
+	return "https://shared.akamai.steamstatic.com/store_item_assets/" + strings.ReplaceAll(tpl, "${FILENAME}", f)
+}
+
+func fetchSteamBrowseAssets(appIDs []int) map[int]steamBrowseAsset {
+	result := make(map[int]steamBrowseAsset)
+	seen := map[int]bool{}
+	unique := make([]int, 0, len(appIDs))
+	for _, id := range appIDs {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	if len(unique) == 0 {
+		return result
+	}
+
+	const batchSize = 30
+	for start := 0; start < len(unique); start += batchSize {
+		end := start + batchSize
+		if end > len(unique) {
+			end = len(unique)
+		}
+		idObjs := make([]map[string]int, 0, end-start)
+		for _, id := range unique[start:end] {
+			idObjs = append(idObjs, map[string]int{"appid": id})
+		}
+		payload := map[string]any{
+			"ids": idObjs,
+			"context": map[string]string{
+				"language":     "brazilian",
+				"country_code": "BR",
+			},
+			"data_request": map[string]bool{
+				"include_assets": true,
+			},
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			continue
+		}
+		endpoint := "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + url.QueryEscape(string(encoded))
+		body, err := httpGetBytes(endpoint)
+		if err != nil {
+			continue
+		}
+		var resp struct {
+			Response struct {
+				StoreItems []struct {
+					AppID  int `json:"appid"`
+					Assets struct {
+						Format           string `json:"asset_url_format"`
+						MainCapsule      string `json:"main_capsule"`
+						LibraryCapsule   string `json:"library_capsule"`
+						LibraryCapsule2x string `json:"library_capsule_2x"`
+						Header           string `json:"header"`
+						Hero             string `json:"library_hero"`
+					} `json:"assets"`
+				} `json:"store_items"`
+			} `json:"response"`
+		}
+		if json.Unmarshal(body, &resp) != nil {
+			continue
+		}
+		for _, it := range resp.Response.StoreItems {
+			if it.AppID <= 0 {
+				continue
+			}
+			mainURL := resolveSteamAssetURL(it.Assets.Format, it.Assets.MainCapsule)
+			portraitURL := resolveSteamAssetURL(it.Assets.Format, it.Assets.LibraryCapsule2x)
+			if portraitURL == "" {
+				portraitURL = resolveSteamAssetURL(it.Assets.Format, it.Assets.LibraryCapsule)
+			}
+			headerURL := resolveSteamAssetURL(it.Assets.Format, it.Assets.Header)
+			heroURL := resolveSteamAssetURL(it.Assets.Format, it.Assets.Hero)
+			cover := mainURL
+			fallback := headerURL
+			if cover == "" {
+				cover = headerURL
+				fallback = ""
+			}
+			if cover != "" || portraitURL != "" || heroURL != "" {
+				result[it.AppID] = steamBrowseAsset{
+					CoverURL:    cover,
+					PortraitURL: portraitURL,
+					FallbackURL: fallback,
+					HeroURL:     heroURL,
+				}
+			}
+		}
+	}
+	return result
+}
+
+func httpGetBytesBrowserUA(target string) ([]byte, error) {
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36")
+	req.Header.Set("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
+	req.Header.Set("Cookie", "birthtime=568022401; wants_mature_content=1; mature_content=1")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+}
+
+func normalizeReviewFilter(filter string) string {
+	switch strings.ToLower(strings.TrimSpace(filter)) {
+	case "positive":
+		return "positive"
+	case "negative":
+		return "negative"
+	default:
+		return "all"
+	}
+}
+
+func parseSteamCommunityReviewsHTML(rawHTML string) []SteamUserReview {
+	if strings.TrimSpace(rawHTML) == "" {
+		return nil
+	}
+	blocks := steamRevCardRe.FindAllStringSubmatch(rawHTML, -1)
+	out := make([]SteamUserReview, 0, len(blocks))
+	for _, b := range blocks {
+		if len(b) < 2 {
+			continue
+		}
+		card := b[1]
+		title := ""
+		if m := steamRevTitleRe.FindStringSubmatch(card); len(m) >= 2 {
+			title = strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+		recommended := !strings.Contains(strings.ToLower(title), "não") && !strings.Contains(strings.ToLower(title), "not ")
+		hours := ""
+		if m := steamRevHoursRe.FindStringSubmatch(card); len(m) >= 2 {
+			hours = strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+		datePosted := ""
+		if m := steamRevDateRe.FindStringSubmatch(card); len(m) >= 2 {
+			datePosted = strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+		helpful := ""
+		if m := steamRevHelpfulRe.FindStringSubmatch(card); len(m) >= 2 {
+			helpful = strings.TrimSpace(html.UnescapeString(m[1]))
+		}
+		content := ""
+		if m := steamRevTextRe.FindStringSubmatch(card); len(m) >= 2 {
+			c := strings.ReplaceAll(m[1], "<br>", "\n")
+			c = strings.ReplaceAll(c, "<br/>", "\n")
+			c = strings.ReplaceAll(c, "<br />", "\n")
+			c = htmlTagStripRe.ReplaceAllString(c, "")
+			content = strings.TrimSpace(html.UnescapeString(c))
+		}
+		if content == "" {
+			continue
+		}
+		author := "Usuário Steam"
+		if m := steamRevAuthorRe.FindStringSubmatch(card); len(m) >= 2 {
+			a := strings.TrimSpace(html.UnescapeString(m[1]))
+			if a != "" {
+				author = a
+			}
+		}
+		out = append(out, SteamUserReview{
+			Author:      author,
+			Recommended: recommended,
+			HoursLabel:  hours,
+			DatePosted:  datePosted,
+			HelpfulText: helpful,
+			Content:     content,
+		})
+		if len(out) >= 10 {
+			break
+		}
+	}
+	return out
+}
+
+// GetGameReviews fetches official Steam PT-BR review summary and top user reviews filtered by "all", "positive", or "negative".
+func GetGameReviews(steamAppID int, title string, filter string) (GameReviewsInfo, error) {
+	normFilter := normalizeReviewFilter(filter)
+	appID := steamAppID
+	cacheKey := ""
+	if appID > 0 {
+		cacheKey = fmt.Sprintf("app-%d-%s", appID, normFilter)
+	} else {
+		cacheKey = fmt.Sprintf("title-%s-%s", normalizeKey(CleanTitleForSearch(title)), normFilter)
+	}
+
+	reviewsCacheMu.RLock()
+	if cached, ok := reviewsCache[cacheKey]; ok {
+		reviewsCacheMu.RUnlock()
+		return cached, nil
+	}
+	reviewsCacheMu.RUnlock()
+
+	if appID <= 0 {
+		q := CleanTitleForSearch(title)
+		if q == "" {
+			return GameReviewsInfo{Reviews: []SteamUserReview{}}, nil
+		}
+		hits := searchSteamBR(q)
+		if len(hits) == 0 && q != title {
+			hits = searchSteamBR(title)
+		}
+		if len(hits) == 0 {
+			return GameReviewsInfo{Reviews: []SteamUserReview{}}, nil
+		}
+		normQ := normalizeKey(q)
+		appID = hits[0].SteamAppID
+		for _, h := range hits {
+			if normalizeKey(CleanTitleForSearch(h.Title)) == normQ || normalizeKey(h.Title) == normalizeKey(title) {
+				appID = h.SteamAppID
+				break
+			}
+		}
+	}
+	if appID <= 0 {
+		return GameReviewsInfo{Reviews: []SteamUserReview{}}, nil
+	}
+
+	var (
+		summary SteamReviewSummary
+		reviews []SteamUserReview
+		wg      sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		payload := map[string]any{
+			"ids": []map[string]int{{"appid": appID}},
+			"context": map[string]string{
+				"language":     "brazilian",
+				"country_code": "BR",
+			},
+			"data_request": map[string]bool{
+				"include_reviews": true,
+			},
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		endpoint := "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + url.QueryEscape(string(encoded))
+		body, err := httpGetBytes(endpoint)
+		if err != nil {
+			return
+		}
+		var resp struct {
+			Response struct {
+				StoreItems []struct {
+					Reviews struct {
+						Filtered *struct {
+							ReviewCount     int    `json:"review_count"`
+							PercentPositive int    `json:"percent_positive"`
+							ReviewScore     int    `json:"review_score"`
+							Label           string `json:"review_score_label"`
+						} `json:"summary_filtered"`
+						Lang *struct {
+							ReviewCount     int    `json:"review_count"`
+							PercentPositive int    `json:"percent_positive"`
+							ReviewScore     int    `json:"review_score"`
+							Label           string `json:"review_score_label"`
+						} `json:"summary_language_specific"`
+					} `json:"reviews"`
+				} `json:"store_items"`
+			} `json:"response"`
+		}
+		if json.Unmarshal(body, &resp) != nil || len(resp.Response.StoreItems) == 0 {
+			return
+		}
+		rv := resp.Response.StoreItems[0].Reviews
+		if rv.Filtered != nil {
+			summary.Label = strings.TrimSpace(rv.Filtered.Label)
+			summary.PercentPositive = rv.Filtered.PercentPositive
+			summary.ReviewCount = rv.Filtered.ReviewCount
+			summary.Score = rv.Filtered.ReviewScore
+		}
+		if rv.Lang != nil {
+			summary.PTBRLabel = strings.TrimSpace(rv.Lang.Label)
+			summary.PTBRPercentPositive = rv.Lang.PercentPositive
+			summary.PTBRReviewCount = rv.Lang.ReviewCount
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		buildURL := func(lang string) string {
+			switch normFilter {
+			case "positive":
+				return fmt.Sprintf("https://steamcommunity.com/app/%d/positivereviews/homecontent/?userreviewsoffset=0&p=1&numperpage=10&browsefilter=toprated&l=brazilian&filterLanguage=%s", appID, lang)
+			case "negative":
+				return fmt.Sprintf("https://steamcommunity.com/app/%d/negativereviews/homecontent/?userreviewsoffset=0&p=1&numperpage=10&browsefilter=toprated&l=brazilian&filterLanguage=%s", appID, lang)
+			default:
+				return fmt.Sprintf("https://steamcommunity.com/app/%d/homecontent/?userreviewsoffset=0&p=1&numperpage=10&browsefilter=toprated&l=brazilian&appHubSubSection=10&filterLanguage=%s", appID, lang)
+			}
+		}
+		filterBySentiment := func(in []SteamUserReview) []SteamUserReview {
+			if normFilter == "all" {
+				return in
+			}
+			wantPos := normFilter == "positive"
+			filtered := make([]SteamUserReview, 0, len(in))
+			for _, r := range in {
+				if r.Recommended == wantPos {
+					filtered = append(filtered, r)
+				}
+			}
+			return filtered
+		}
+		if body, err := httpGetBytesBrowserUA(buildURL("brazilian")); err == nil {
+			reviews = filterBySentiment(parseSteamCommunityReviewsHTML(string(body)))
+		}
+		if len(reviews) == 0 {
+			if body, err := httpGetBytesBrowserUA(buildURL("all")); err == nil {
+				reviews = filterBySentiment(parseSteamCommunityReviewsHTML(string(body)))
+			}
+		}
+	}()
+	wg.Wait()
+
+	if reviews == nil {
+		reviews = []SteamUserReview{}
+	}
+	info := GameReviewsInfo{
+		SteamAppID: appID,
+		Summary:    summary,
+		Reviews:    reviews,
+	}
+	reviewsCacheMu.Lock()
+	reviewsCache[cacheKey] = info
+	reviewsCache[fmt.Sprintf("app-%d-%s", appID, normFilter)] = info
+	reviewsCacheMu.Unlock()
+	return info, nil
+}
+
+// MediaScreenshot represents a Steam store screenshot for a game.
+type MediaScreenshot struct {
+	ID       int    `json:"id"`
+	ThumbURL string `json:"thumbUrl"`
+	FullURL  string `json:"fullUrl"`
+}
+
+// MediaTrailer represents a Steam store video trailer for a game.
+type MediaTrailer struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	ThumbURL string `json:"thumbUrl"`
+	HLSURL   string `json:"hlsUrl"`
+	MP4URL   string `json:"mp4Url"`
+	WebMURL  string `json:"webmUrl"`
+}
+
+// GameMediaInfo contains PT-BR description, genres, screenshots, and trailers for a game.
+type GameMediaInfo struct {
+	SteamAppID       int               `json:"steamAppId"`
+	Title            string            `json:"title"`
+	ShortDescription string            `json:"shortDescription"`
+	ReleaseDate      string            `json:"releaseDate"`
+	Developers       []string          `json:"developers"`
+	Publishers       []string          `json:"publishers"`
+	Genres           []string          `json:"genres"`
+	HeaderImage      string            `json:"headerImage"`
+	HeroImage        string            `json:"heroImage"`
+	Screenshots      []MediaScreenshot `json:"screenshots"`
+	Trailers         []MediaTrailer    `json:"trailers"`
+}
+
+// CleanTitleForSearch strips trademarks and edition/bundle suffixes so multi-store searches match reliably.
+func CleanTitleForSearch(title string) string {
+	t := strings.TrimSpace(title)
+	if t == "" {
+		return ""
+	}
+	t = strings.NewReplacer("™", "", "®", "", "©", "").Replace(t)
+	cleaned := strings.TrimSpace(editionSuffixRe.ReplaceAllString(t, ""))
+	cleaned = strings.TrimSpace(regexp.MustCompile(`(?i)\s*[-:–—]?\s*vers[ãa]o\s+do\s+diretor.*$`).ReplaceAllString(cleaned, ""))
+	cleaned = strings.Trim(cleaned, "-:–— ")
+	if len(cleaned) >= 3 {
+		return cleaned
+	}
+	return strings.TrimSpace(t)
+}
+
+func fetchCheapSharkBySteamAppID(appID int, usdToBRL float64) []StoreOffer {
+	if appID <= 0 {
+		return nil
+	}
+	endpoint := fmt.Sprintf("https://www.cheapshark.com/api/1.0/deals?steamAppID=%d", appID)
+	body, err := httpGetBytes(endpoint)
+	if err != nil {
+		return nil
+	}
+	var dealsList []struct {
+		StoreID     string `json:"storeID"`
+		DealID      string `json:"dealID"`
+		SalePrice   string `json:"salePrice"`
+		NormalPrice string `json:"normalPrice"`
+		Savings     string `json:"savings"`
+	}
+	if json.Unmarshal(body, &dealsList) != nil {
+		return nil
+	}
+	out := make([]StoreOffer, 0, len(dealsList))
+	seen := map[string]bool{}
+	for _, d := range dealsList {
+		sid, sname := cheapSharkStoreMeta(d.StoreID)
+		if sid == "" || seen[sid] {
+			continue
+		}
+		saleUSD, _ := strconv.ParseFloat(d.SalePrice, 64)
+		normUSD, _ := strconv.ParseFloat(d.NormalPrice, 64)
+		savings, _ := strconv.ParseFloat(d.Savings, 64)
+		if saleUSD < 0 || normUSD <= 0 {
+			continue
+		}
+		seen[sid] = true
+		saleBRL := saleUSD * usdToBRL
+		origBRL := normUSD * usdToBRL
+		disc := int(math.Round(savings))
+		if disc == 0 && origBRL > 0 && saleBRL < origBRL {
+			disc = int(math.Round(((origBRL - saleBRL) / origBRL) * 100))
+		}
+		priceLabel := formatBRL(saleBRL, true)
+		if saleUSD > 0 {
+			priceLabel = fmt.Sprintf("%s (US$ %.2f)", priceLabel, saleUSD)
+		}
+		out = append(out, StoreOffer{
+			StoreID:          sid,
+			StoreName:        sname,
+			PriceBRL:         saleBRL,
+			OriginalPriceBRL: origBRL,
+			DiscountPercent:  disc,
+			IsPromo:          disc > 0,
+			PriceLabel:       priceLabel,
+			OriginalLabel:    formatBRL(origBRL, true),
+			IsEstimatedBRL:   true,
+			URL:              fmt.Sprintf("https://www.cheapshark.com/redirect?dealID=%s", url.QueryEscape(d.DealID)),
+			Currency:         "USD",
+		})
+	}
+	return out
+}
+
+// CompareGameOffers fetches ALL matching store offers for a single game using direct SteamAppID lookup
+// (CheapShark steamAppID + Steam BR official + Nuuvem BR official) so every store shows up immediately.
+func CompareGameOffers(steamAppID int, title string) (GameDealGroup, error) {
+	cleaned := CleanTitleForSearch(title)
+	if cleaned == "" {
+		cleaned = strings.TrimSpace(title)
+	}
+	usdToBRL := getUSDBRLRate()
+
+	var (
+		raw        []GameDealGroup
+		mu         sync.Mutex
+		wg         sync.WaitGroup
+		resolvedID = steamAppID
+	)
+	add := func(g GameDealGroup) {
+		mu.Lock()
+		raw = append(raw, g)
+		mu.Unlock()
+	}
+
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		if steamAppID > 0 {
+			offers := fetchCheapSharkBySteamAppID(steamAppID, usdToBRL)
+			if len(offers) > 0 {
+				add(GameDealGroup{
+					ID:         fmt.Sprintf("steam-%d", steamAppID),
+					Title:      title,
+					SteamAppID: steamAppID,
+					Offers:     offers,
+				})
+				return
+			}
+		}
+		for _, g := range searchCheapShark(cleaned, usdToBRL) {
+			add(g)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if steamAppID > 0 {
+			if p := FetchSteamPricesBR([]int{steamAppID}); len(p) > 0 {
+				if off, ok := p[steamAppID]; ok {
+					add(GameDealGroup{
+						ID:         fmt.Sprintf("steam-%d", steamAppID),
+						Title:      title,
+						SteamAppID: steamAppID,
+						Offers:     []StoreOffer{off},
+					})
+					return
+				}
+			}
+		}
+		for _, g := range searchSteamBR(cleaned) {
+			add(g)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for _, g := range searchNuuvemBR(cleaned) {
+			add(g)
+		}
+	}()
+	wg.Wait()
+
+	merged := mergeDealGroups(raw, cleaned)
+	if len(merged) == 0 {
+		return GameDealGroup{ID: fmt.Sprintf("steam-%d", steamAppID), Title: title, SteamAppID: steamAppID, Offers: []StoreOffer{}}, nil
+	}
+
+	normExact := normalizeKey(title)
+	normClean := normalizeKey(cleaned)
+	var chosen *GameDealGroup
+	for i := range merged {
+		if steamAppID > 0 && merged[i].SteamAppID == steamAppID {
+			chosen = &merged[i]
+			break
+		}
+	}
+	if chosen == nil {
+		for i := range merged {
+			if normalizeKey(merged[i].Title) == normExact || normalizeKey(CleanTitleForSearch(merged[i].Title)) == normClean {
+				chosen = &merged[i]
+				break
+			}
+		}
+	}
+	if chosen == nil {
+		chosen = &merged[0]
+	}
+
+	if chosen.SteamAppID > 0 {
+		resolvedID = chosen.SteamAppID
+	}
+	if resolvedID > 0 {
+		if asts := fetchSteamBrowseAssets([]int{resolvedID}); len(asts) > 0 {
+			if ast, ok := asts[resolvedID]; ok {
+				if ast.CoverURL != "" {
+					chosen.FallbackCoverURL = chosen.CoverURL
+					chosen.CoverURL = ast.CoverURL
+				}
+				if ast.PortraitURL != "" {
+					chosen.PortraitCoverURL = ast.PortraitURL
+				}
+				if ast.HeroURL != "" {
+					chosen.HeroURL = ast.HeroURL
+				}
+			}
+		}
+	}
+	return *chosen, nil
+}
+
+// GetGameMedia fetches PT-BR details, screenshots, and trailers from Steam Store API with caching.
+func GetGameMedia(steamAppID int, title string) (GameMediaInfo, error) {
+	appID := steamAppID
+	cacheKey := ""
+	if appID > 0 {
+		cacheKey = fmt.Sprintf("app-%d", appID)
+	} else {
+		cacheKey = "title-" + normalizeKey(CleanTitleForSearch(title))
+	}
+
+	mediaCacheMu.RLock()
+	if cached, ok := mediaCache[cacheKey]; ok {
+		mediaCacheMu.RUnlock()
+		return cached, nil
+	}
+	mediaCacheMu.RUnlock()
+
+	if appID <= 0 {
+		q := CleanTitleForSearch(title)
+		if q == "" {
+			return GameMediaInfo{Title: title}, nil
+		}
+		hits := searchSteamBR(q)
+		if len(hits) == 0 && q != title {
+			hits = searchSteamBR(title)
+		}
+		if len(hits) == 0 {
+			return GameMediaInfo{Title: title}, nil
+		}
+		normQ := normalizeKey(q)
+		appID = hits[0].SteamAppID
+		for _, h := range hits {
+			if normalizeKey(CleanTitleForSearch(h.Title)) == normQ || normalizeKey(h.Title) == normalizeKey(title) {
+				appID = h.SteamAppID
+				break
+			}
+		}
+		if appID <= 0 {
+			return GameMediaInfo{Title: title}, nil
+		}
+		mediaCacheMu.RLock()
+		if cached, ok := mediaCache[fmt.Sprintf("app-%d", appID)]; ok {
+			mediaCacheMu.RUnlock()
+			return cached, nil
+		}
+		mediaCacheMu.RUnlock()
+	}
+
+	endpoint := fmt.Sprintf("https://store.steampowered.com/api/appdetails?appids=%d&l=brazilian&cc=br", appID)
+	body, err := httpGetBytes(endpoint)
+	if err != nil {
+		return GameMediaInfo{SteamAppID: appID, Title: title}, err
+	}
+	var raw map[string]struct {
+		Success bool            `json:"success"`
+		Data    json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(body, &raw) != nil {
+		return GameMediaInfo{SteamAppID: appID, Title: title}, nil
+	}
+	entry, ok := raw[strconv.Itoa(appID)]
+	if !ok || !entry.Success || len(entry.Data) == 0 || !strings.HasPrefix(strings.TrimSpace(string(entry.Data)), "{") {
+		return GameMediaInfo{SteamAppID: appID, Title: title}, nil
+	}
+
+	var data struct {
+		Name             string   `json:"name"`
+		ShortDescription string   `json:"short_description"`
+		HeaderImage      string   `json:"header_image"`
+		Developers       []string `json:"developers"`
+		Publishers       []string `json:"publishers"`
+		ReleaseDate      struct {
+			Date string `json:"date"`
+		} `json:"release_date"`
+		Genres []struct {
+			Description string `json:"description"`
+		} `json:"genres"`
+		Screenshots []struct {
+			ID            int    `json:"id"`
+			PathThumbnail string `json:"path_thumbnail"`
+			PathFull      string `json:"path_full"`
+		} `json:"screenshots"`
+		Movies []struct {
+			ID        int    `json:"id"`
+			Name      string `json:"name"`
+			Thumbnail string `json:"thumbnail"`
+			HLSH264   string `json:"hls_h264"`
+			MP4       struct {
+				R480 string `json:"480"`
+				Max  string `json:"max"`
+			} `json:"mp4"`
+			WebM struct {
+				R480 string `json:"480"`
+				Max  string `json:"max"`
+			} `json:"webm"`
+		} `json:"movies"`
+	}
+	if json.Unmarshal(entry.Data, &data) != nil {
+		return GameMediaInfo{SteamAppID: appID, Title: title}, nil
+	}
+
+	genres := make([]string, 0, len(data.Genres))
+	for _, g := range data.Genres {
+		if strings.TrimSpace(g.Description) != "" {
+			genres = append(genres, strings.TrimSpace(g.Description))
+		}
+	}
+
+	shots := make([]MediaScreenshot, 0, 12)
+	for _, s := range data.Screenshots {
+		if len(shots) >= 12 {
+			break
+		}
+		if s.PathFull == "" && s.PathThumbnail == "" {
+			continue
+		}
+		shots = append(shots, MediaScreenshot{
+			ID:       s.ID,
+			ThumbURL: strings.TrimSpace(s.PathThumbnail),
+			FullURL:  strings.TrimSpace(s.PathFull),
+		})
+	}
+
+	trailers := make([]MediaTrailer, 0, 6)
+	for _, m := range data.Movies {
+		if len(trailers) >= 6 {
+			break
+		}
+		mp4URL := strings.TrimSpace(m.MP4.Max)
+		if mp4URL == "" {
+			mp4URL = strings.TrimSpace(m.MP4.R480)
+		}
+		webmURL := strings.TrimSpace(m.WebM.Max)
+		if webmURL == "" {
+			webmURL = strings.TrimSpace(m.WebM.R480)
+		}
+		hlsURL := strings.TrimSpace(m.HLSH264)
+		if hlsURL == "" && mp4URL == "" && webmURL == "" {
+			continue
+		}
+		trailers = append(trailers, MediaTrailer{
+			ID:       m.ID,
+			Name:     strings.TrimSpace(m.Name),
+			ThumbURL: strings.TrimSpace(m.Thumbnail),
+			HLSURL:   hlsURL,
+			MP4URL:   mp4URL,
+			WebMURL:  webmURL,
+		})
+	}
+
+	info := GameMediaInfo{
+		SteamAppID:       appID,
+		Title:            strings.TrimSpace(data.Name),
+		ShortDescription: html.UnescapeString(strings.TrimSpace(data.ShortDescription)),
+		ReleaseDate:      strings.TrimSpace(data.ReleaseDate.Date),
+		Developers:       data.Developers,
+		Publishers:       data.Publishers,
+		Genres:           genres,
+		HeaderImage:      strings.TrimSpace(data.HeaderImage),
+		HeroImage:        steamHeroURL(appID),
+		Screenshots:      shots,
+		Trailers:         trailers,
+	}
+
+	mediaCacheMu.Lock()
+	mediaCache[cacheKey] = info
+	mediaCache[fmt.Sprintf("app-%d", appID)] = info
+	mediaCacheMu.Unlock()
+	return info, nil
+}
+
+type steamSearchHit struct {
+	AppID    int
+	Title    string
+	ThumbURL string
+}
+
+func parseSteamSearchResultsHTML(rawHTML string) []steamSearchHit {
+	if strings.TrimSpace(rawHTML) == "" {
+		return nil
+	}
+	matches := steamSearchRowRe2.FindAllStringSubmatch(rawHTML, -1)
+	if len(matches) > 0 {
+		seen := map[int]bool{}
+		out := make([]steamSearchHit, 0, len(matches))
+		for _, m := range matches {
+			if len(m) < 4 {
+				continue
+			}
+			id, err := strconv.Atoi(strings.TrimSpace(m[1]))
+			if err != nil || id <= 0 || seen[id] {
+				continue
+			}
+			seen[id] = true
+			out = append(out, steamSearchHit{
+				AppID:    id,
+				ThumbURL: html.UnescapeString(strings.TrimSpace(m[2])),
+				Title:    html.UnescapeString(strings.TrimSpace(m[3])),
+			})
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	fallback := steamSearchRowRe.FindAllStringSubmatch(rawHTML, -1)
+	seen := map[int]bool{}
+	out := make([]steamSearchHit, 0, len(fallback))
+	for _, m := range fallback {
+		if len(m) < 3 {
+			continue
+		}
+		id, err := strconv.Atoi(strings.TrimSpace(m[1]))
+		if err != nil || id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, steamSearchHit{
+			AppID: id,
+			Title: html.UnescapeString(strings.TrimSpace(m[2])),
+		})
+	}
+	return out
+}
+
+func fetchSteamTagDeals(extraQuery string, isFreeOnly bool) []GameDealGroup {
+	endpoint := fmt.Sprintf("https://store.steampowered.com/search/results/?query&start=0&count=24&%s&infinite=1&cc=br&l=brazilian", extraQuery)
+	body, err := httpGetBytes(endpoint)
+	if err != nil {
+		return nil
+	}
+	var resp struct {
+		ResultsHTML string `json:"results_html"`
+	}
+	if json.Unmarshal(body, &resp) != nil {
+		return nil
+	}
+	hits := parseSteamSearchResultsHTML(resp.ResultsHTML)
+	if len(hits) == 0 {
+		return nil
+	}
+	appIDs := make([]int, 0, len(hits))
+	for _, h := range hits {
+		appIDs = append(appIDs, h.AppID)
+	}
+	var (
+		prices = map[int]StoreOffer{}
+		assets = map[int]steamBrowseAsset{}
+		wg     sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if !isFreeOnly {
+			prices = FetchSteamPricesBR(appIDs)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		assets = fetchSteamBrowseAssets(appIDs)
+	}()
+	wg.Wait()
+
+	out := make([]GameDealGroup, 0, len(hits))
+	for _, h := range hits {
+		off, ok := prices[h.AppID]
+		if isFreeOnly {
+			off = StoreOffer{
+				StoreID:        "steam",
+				StoreName:      "Steam",
+				PriceBRL:       0,
+				PriceLabel:     "Grátis",
+				IsEstimatedBRL: false,
+				URL:            fmt.Sprintf("https://store.steampowered.com/app/%d/", h.AppID),
+				Currency:       "BRL",
+			}
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		cover := steamCoverURL(h.AppID)
+		portrait := ""
+		fallback := h.ThumbURL
+		hero := steamHeroURL(h.AppID)
+		if ast, hasAst := assets[h.AppID]; hasAst {
+			if ast.CoverURL != "" {
+				cover = ast.CoverURL
+			}
+			if ast.PortraitURL != "" {
+				portrait = ast.PortraitURL
+			}
+			if ast.FallbackURL != "" {
+				fallback = ast.FallbackURL
+			} else if h.ThumbURL != "" {
+				fallback = h.ThumbURL
+			}
+			if ast.HeroURL != "" {
+				hero = ast.HeroURL
+			}
+		}
+		out = append(out, GameDealGroup{
+			ID:               fmt.Sprintf("steam-%d", h.AppID),
+			Title:            h.Title,
+			CoverURL:         cover,
+			PortraitCoverURL: portrait,
+			FallbackCoverURL: fallback,
+			HeroURL:          hero,
+			SteamAppID:       h.AppID,
+			Offers:           []StoreOffer{off},
+		})
+	}
+	return out
+}
+
+func fetchCheapSharkFiltered(query string, usdToBRL float64) []GameDealGroup {
+	endpoint := fmt.Sprintf("https://www.cheapshark.com/api/1.0/deals?%s", query)
+	body, err := httpGetBytes(endpoint)
+	if err != nil {
+		return nil
+	}
+	var items []struct {
+		StoreID     string `json:"storeID"`
+		Title       string `json:"title"`
+		DealID      string `json:"dealID"`
+		SalePrice   string `json:"salePrice"`
+		NormalPrice string `json:"normalPrice"`
+		Savings     string `json:"savings"`
+		SteamAppID  string `json:"steamAppID"`
+		Thumb       string `json:"thumb"`
+	}
+	if json.Unmarshal(body, &items) != nil {
+		return nil
+	}
+	out := make([]GameDealGroup, 0, len(items))
+	for _, it := range items {
+		sid, sname := cheapSharkStoreMeta(it.StoreID)
+		title := strings.TrimSpace(it.Title)
+		if sid == "" || title == "" || it.DealID == "" {
+			continue
+		}
+		saleUSD, _ := strconv.ParseFloat(it.SalePrice, 64)
+		normUSD, _ := strconv.ParseFloat(it.NormalPrice, 64)
+		savings, _ := strconv.ParseFloat(it.Savings, 64)
+		if saleUSD < 0 || normUSD <= 0 {
+			continue
+		}
+		saleBRL := saleUSD * usdToBRL
+		origBRL := normUSD * usdToBRL
+		disc := int(math.Round(savings))
+		if disc == 0 && origBRL > 0 && saleBRL < origBRL {
+			disc = int(math.Round(((origBRL - saleBRL) / origBRL) * 100))
+		}
+		appID, _ := strconv.Atoi(strings.TrimSpace(it.SteamAppID))
+		cover := strings.TrimSpace(it.Thumb)
+		hero := cover
+		if appID > 0 {
+			cover = steamCoverURL(appID)
+			hero = steamHeroURL(appID)
+		}
+		priceLabel := formatBRL(saleBRL, true)
+		if saleUSD > 0 {
+			priceLabel = fmt.Sprintf("%s (US$ %.2f)", priceLabel, saleUSD)
+		}
+		out = append(out, GameDealGroup{
+			ID:         fmt.Sprintf("%s-%s", sid, normalizeKey(title)),
+			Title:      title,
+			CoverURL:   cover,
+			HeroURL:    hero,
+			SteamAppID: appID,
+			Offers: []StoreOffer{{
+				StoreID:          sid,
+				StoreName:        sname,
+				PriceBRL:         saleBRL,
+				OriginalPriceBRL: origBRL,
+				DiscountPercent:  disc,
+				IsPromo:          disc > 0,
+				PriceLabel:       priceLabel,
+				OriginalLabel:    formatBRL(origBRL, true),
+				IsEstimatedBRL:   true,
+				URL:              fmt.Sprintf("https://www.cheapshark.com/redirect?dealID=%s", url.QueryEscape(it.DealID)),
+				Currency:         "USD",
+			}},
+		})
+	}
+	return out
+}
+
+// GetDealsByCategory returns curated live offers inspired by Steam & Epic Store filters.
+func GetDealsByCategory(category string) ([]GameDealGroup, error) {
+	cat := strings.ToLower(strings.TrimSpace(category))
+	if cat == "" || cat == "featured" {
+		return GetFeaturedDeals()
+	}
+
+	usdToBRL := getUSDBRLRate()
+	var (
+		raw []GameDealGroup
+		mu  sync.Mutex
+		wg  sync.WaitGroup
+	)
+	add := func(list []GameDealGroup) {
+		mu.Lock()
+		raw = append(raw, list...)
+		mu.Unlock()
+	}
+
+	switch cat {
+	case "free":
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			add(fetchCheapSharkFiltered("upperPrice=0&pageSize=24", usdToBRL))
+		}()
+		go func() {
+			defer wg.Done()
+			add(fetchSteamTagDeals("maxprice=free&sort_by=Reviews_DESC", true))
+		}()
+		wg.Wait()
+	case "under50":
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			add(fetchSteamTagDeals("specials=1&maxprice=50&sort_by=Reviews_DESC", false))
+		}()
+		go func() {
+			defer wg.Done()
+			add(fetchCheapSharkFiltered("upperPrice=9&onSale=1&sortBy=DealRating&pageSize=20", usdToBRL))
+		}()
+		wg.Wait()
+	case "toprated":
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			add(fetchSteamTagDeals("specials=1&sort_by=Reviews_DESC", false))
+		}()
+		go func() {
+			defer wg.Done()
+			add(fetchNuuvemPromosBR())
+		}()
+		wg.Wait()
+	default:
+		tagMap := map[string]string{
+			"indie":         "492",
+			"action":        "19",
+			"rpg":           "122",
+			"adventure":     "21",
+			"horror":        "1667",
+			"strategy":      "9",
+			"racing_sports": "699",
+			"simulation":    "599",
+		}
+		tagID, ok := tagMap[cat]
+		if !ok {
+			return GetFeaturedDeals()
+		}
+		add(fetchSteamTagDeals(fmt.Sprintf("tags=%s&specials=1&sort_by=Reviews_DESC", tagID), false))
+	}
+
+	merged := mergeDealGroups(raw, "")
+	if cat == "under50" {
+		filtered := make([]GameDealGroup, 0, len(merged))
+		for _, g := range merged {
+			if g.BestPriceBRL > 0 && g.BestPriceBRL <= 50.99 {
+				filtered = append(filtered, g)
+			}
+		}
+		merged = filtered
+	}
+	if cat == "free" {
+		filtered := make([]GameDealGroup, 0, len(merged))
+		for _, g := range merged {
+			if g.BestPriceBRL <= 0.01 {
+				filtered = append(filtered, g)
+			}
+		}
+		merged = filtered
+	}
+	if cat != "free" && cat != "toprated" {
+		sort.SliceStable(merged, func(i, j int) bool {
+			if merged[i].HasDiscount != merged[j].HasDiscount {
+				return merged[i].HasDiscount
+			}
+			if merged[i].MaxDiscountPercent != merged[j].MaxDiscountPercent {
+				return merged[i].MaxDiscountPercent > merged[j].MaxDiscountPercent
+			}
+			return merged[i].BestPriceBRL < merged[j].BestPriceBRL
+		})
+	}
+	if len(merged) > 36 {
+		merged = merged[:36]
+	}
+	return merged, nil
+}
 
 // StoreOffer represents a single storefront's current price for a game.
 type StoreOffer struct {
@@ -49,6 +1170,8 @@ type GameDealGroup struct {
 	ID                 string       `json:"id"`
 	Title              string       `json:"title"`
 	CoverURL           string       `json:"coverUrl"`
+	PortraitCoverURL   string       `json:"portraitCoverUrl"`
+	FallbackCoverURL   string       `json:"fallbackCoverUrl"`
 	HeroURL            string       `json:"heroUrl"`
 	SteamAppID         int          `json:"steamAppId"`
 	BestPriceBRL       float64      `json:"bestPriceBrl"`
@@ -64,6 +1187,13 @@ func steamHeroURL(appID int) string {
 		return ""
 	}
 	return fmt.Sprintf("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/%d/library_hero.jpg", appID)
+}
+
+func steamCoverURL(appID int) string {
+	if appID <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/%d/capsule_616x353.jpg", appID)
 }
 
 // FetchSteamPricesBR fetches exact BRL Steam pricing for up to 30 appIDs per batch.
@@ -317,26 +1447,77 @@ func SearchDeals(query string) ([]GameDealGroup, error) {
 	return merged, nil
 }
 
-// GetFeaturedDeals returns current live BR promotions from Steam BR and Nuuvem BR.
+// GetFeaturedDeals returns a balanced set of live promotions from Steam BR, Nuuvem BR, Epic Games, and GOG.
 func GetFeaturedDeals() ([]GameDealGroup, error) {
+	usdToBRL := getUSDBRLRate()
 	var (
 		steamGroups  []GameDealGroup
+		steamExtra   []GameDealGroup
 		nuuvemGroups []GameDealGroup
+		epicGroups   []GameDealGroup
+		gogGroups    []GameDealGroup
 		wg           sync.WaitGroup
 	)
-	wg.Add(2)
+	wg.Add(5)
 	go func() {
 		defer wg.Done()
 		steamGroups = fetchSteamFeaturedBR()
 	}()
 	go func() {
 		defer wg.Done()
+		steamExtra = fetchSteamTagDeals("specials=1&sort_by=Reviews_DESC", false)
+	}()
+	go func() {
+		defer wg.Done()
 		nuuvemGroups = fetchNuuvemPromosBR()
+	}()
+	go func() {
+		defer wg.Done()
+		epicGroups = fetchCheapSharkFeaturedStore("25", usdToBRL)
+	}()
+	go func() {
+		defer wg.Done()
+		gogGroups = fetchCheapSharkFeaturedStore("7", usdToBRL)
 	}()
 	wg.Wait()
 
-	merged := mergeDealGroups(append(steamGroups, nuuvemGroups...), "")
-	// Prioritize discounted titles first in featured view.
+	all := make([]GameDealGroup, 0, len(steamGroups)+len(steamExtra)+len(nuuvemGroups)+len(epicGroups)+len(gogGroups))
+	all = append(all, steamGroups...)
+	all = append(all, steamExtra...)
+	all = append(all, nuuvemGroups...)
+	all = append(all, epicGroups...)
+	all = append(all, gogGroups...)
+
+	merged := mergeDealGroups(all, "")
+	// Enrich Steam items with exact hashed CDN asset URLs (16:9 + portrait + hero) so covers never crop or break.
+	steamIDs := make([]int, 0, len(merged))
+	for _, g := range merged {
+		if g.SteamAppID > 0 {
+			steamIDs = append(steamIDs, g.SteamAppID)
+		}
+	}
+	if len(steamIDs) > 0 {
+		if assets := fetchSteamBrowseAssets(steamIDs); len(assets) > 0 {
+			for i := range merged {
+				if ast, ok := assets[merged[i].SteamAppID]; ok {
+					if ast.CoverURL != "" {
+						merged[i].FallbackCoverURL = merged[i].CoverURL
+						merged[i].CoverURL = ast.CoverURL
+					}
+					if ast.PortraitURL != "" {
+						merged[i].PortraitCoverURL = ast.PortraitURL
+					}
+					if ast.FallbackURL != "" {
+						merged[i].FallbackCoverURL = ast.FallbackURL
+					}
+					if ast.HeroURL != "" {
+						merged[i].HeroURL = ast.HeroURL
+					}
+				}
+			}
+		}
+	}
+	// Prioritize discounted titles first while preserving rich Steam + Nuuvem + Epic + GOG counts.
 	sort.SliceStable(merged, func(i, j int) bool {
 		if merged[i].HasDiscount != merged[j].HasDiscount {
 			return merged[i].HasDiscount
@@ -346,10 +1527,84 @@ func GetFeaturedDeals() ([]GameDealGroup, error) {
 		}
 		return merged[i].BestPriceBRL < merged[j].BestPriceBRL
 	})
-	if len(merged) > 24 {
-		merged = merged[:24]
+	if len(merged) > 56 {
+		merged = merged[:56]
 	}
 	return merged, nil
+}
+
+func fetchCheapSharkFeaturedStore(csStoreID string, usdToBRL float64) []GameDealGroup {
+	sid, sname := cheapSharkStoreMeta(csStoreID)
+	if sid == "" {
+		return nil
+	}
+	endpoint := fmt.Sprintf(
+		"https://www.cheapshark.com/api/1.0/deals?storeID=%s&onSale=1&sortBy=DealRating&pageSize=12",
+		url.QueryEscape(csStoreID),
+	)
+	body, err := httpGetBytes(endpoint)
+	if err != nil {
+		return nil
+	}
+	var items []struct {
+		Title       string `json:"title"`
+		DealID      string `json:"dealID"`
+		SalePrice   string `json:"salePrice"`
+		NormalPrice string `json:"normalPrice"`
+		Savings     string `json:"savings"`
+		SteamAppID  string `json:"steamAppID"`
+		Thumb       string `json:"thumb"`
+	}
+	if json.Unmarshal(body, &items) != nil {
+		return nil
+	}
+	out := make([]GameDealGroup, 0, len(items))
+	for _, it := range items {
+		title := strings.TrimSpace(it.Title)
+		if title == "" || it.DealID == "" {
+			continue
+		}
+		saleUSD, _ := strconv.ParseFloat(it.SalePrice, 64)
+		normUSD, _ := strconv.ParseFloat(it.NormalPrice, 64)
+		savings, _ := strconv.ParseFloat(it.Savings, 64)
+		if saleUSD < 0 || normUSD <= 0 {
+			continue
+		}
+		saleBRL := saleUSD * usdToBRL
+		origBRL := normUSD * usdToBRL
+		disc := int(math.Round(savings))
+		if disc == 0 && origBRL > 0 && saleBRL < origBRL {
+			disc = int(math.Round(((origBRL - saleBRL) / origBRL) * 100))
+		}
+		appID, _ := strconv.Atoi(strings.TrimSpace(it.SteamAppID))
+		cover := strings.TrimSpace(it.Thumb)
+		hero := cover
+		if appID > 0 {
+			cover = steamCoverURL(appID)
+			hero = steamHeroURL(appID)
+		}
+		out = append(out, GameDealGroup{
+			ID:         fmt.Sprintf("%s-%s", sid, normalizeKey(title)),
+			Title:      title,
+			CoverURL:   cover,
+			HeroURL:    hero,
+			SteamAppID: appID,
+			Offers: []StoreOffer{{
+				StoreID:          sid,
+				StoreName:        sname,
+				PriceBRL:         saleBRL,
+				OriginalPriceBRL: origBRL,
+				DiscountPercent:  disc,
+				IsPromo:          disc > 0,
+				PriceLabel:       fmt.Sprintf("%s (US$ %.2f)", formatBRL(saleBRL, true), saleUSD),
+				OriginalLabel:    formatBRL(origBRL, true),
+				IsEstimatedBRL:   true,
+				URL:              fmt.Sprintf("https://www.cheapshark.com/redirect?dealID=%s", url.QueryEscape(it.DealID)),
+				Currency:         "USD",
+			}},
+		})
+	}
+	return out
 }
 
 func searchSteamBR(query string) []GameDealGroup {
@@ -391,9 +1646,9 @@ func searchSteamBR(query string) []GameDealGroup {
 		if orig > 0 && fin < orig {
 			disc = int(math.Round(((orig - fin) / orig) * 100))
 		}
-		cover := fmt.Sprintf("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/%d/header.jpg", it.ID)
+		cover := steamCoverURL(it.ID)
 		if it.TinyImage != "" && strings.Contains(it.TinyImage, "steamstatic.com") && !strings.Contains(it.TinyImage, "header") {
-			// Prefer higher-res header.jpg from Steam CDN.
+			// Prefer higher-res capsule_616x353.jpg from Steam CDN.
 		}
 		offer := StoreOffer{
 			StoreID:          "steam",
@@ -461,12 +1716,12 @@ func fetchSteamFeaturedBR() []GameDealGroup {
 		if disc == 0 && orig > 0 && fin < orig {
 			disc = int(math.Round(((orig - fin) / orig) * 100))
 		}
-		cover := strings.TrimSpace(it.HeaderImage)
+		cover := steamCoverURL(it.ID)
 		if cover == "" {
-			cover = strings.TrimSpace(it.LargeCapsule)
+			cover = strings.TrimSpace(it.HeaderImage)
 		}
 		if cover == "" {
-			cover = fmt.Sprintf("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/%d/header.jpg", it.ID)
+			cover = strings.TrimSpace(it.LargeCapsule)
 		}
 		out = append(out, GameDealGroup{
 			ID:         fmt.Sprintf("steam-%d", it.ID),
@@ -701,7 +1956,7 @@ func searchCheapShark(query string, usdToBRL float64) []GameDealGroup {
 			}
 			hero := ""
 			if appID > 0 {
-				cover = fmt.Sprintf("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/%d/header.jpg", appID)
+				cover = steamCoverURL(appID)
 				hero = steamHeroURL(appID)
 			}
 			results[idx] = &GameDealGroup{
@@ -749,11 +2004,13 @@ func mergeDealGroups(raw []GameDealGroup, query string) []GameDealGroup {
 		if b == nil {
 			b = &bucket{
 				group: GameDealGroup{
-					ID:         g.ID,
-					Title:      g.Title,
-					CoverURL:   g.CoverURL,
-					HeroURL:    g.HeroURL,
-					SteamAppID: g.SteamAppID,
+					ID:               g.ID,
+					Title:            g.Title,
+					CoverURL:         g.CoverURL,
+					PortraitCoverURL: g.PortraitCoverURL,
+					FallbackCoverURL: g.FallbackCoverURL,
+					HeroURL:          g.HeroURL,
+					SteamAppID:       g.SteamAppID,
 				},
 				offers: map[string]StoreOffer{},
 			}
@@ -769,6 +2026,12 @@ func mergeDealGroups(raw []GameDealGroup, query string) []GameDealGroup {
 			}
 			if b.group.CoverURL == "" && g.CoverURL != "" {
 				b.group.CoverURL = g.CoverURL
+			}
+			if b.group.PortraitCoverURL == "" && g.PortraitCoverURL != "" {
+				b.group.PortraitCoverURL = g.PortraitCoverURL
+			}
+			if b.group.FallbackCoverURL == "" && g.FallbackCoverURL != "" {
+				b.group.FallbackCoverURL = g.FallbackCoverURL
 			}
 			if b.group.HeroURL == "" && g.HeroURL != "" {
 				b.group.HeroURL = g.HeroURL

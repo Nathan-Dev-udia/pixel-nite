@@ -96,3 +96,56 @@ func TestMergeDealGroupsPrefersExactBRLAndSortsCheapest(t *testing.T) {
 		t.Fatalf("expected exact BRL Steam offer kept, got %+v", merged[0].Offers[1])
 	}
 }
+
+func TestCleanTitleForSearchAndParseSteamSearch(t *testing.T) {
+	if got := CleanTitleForSearch("Dying Light 2 Stay Human: Reloaded Edition"); got != "Dying Light 2 Stay Human" {
+		t.Fatalf("unexpected cleaned title: %q", got)
+	}
+	if got := CleanTitleForSearch("Need for Speed Heat Deluxe Edition"); got != "Need for Speed Heat" {
+		t.Fatalf("unexpected cleaned title: %q", got)
+	}
+	sampleHTML := `<a href="https://store.steampowered.com/app/227300/" data-ds-appid="227300" class="search_result_row"><div class="responsive_search_name_combined"><div class="search_name"><span class="title">Euro Truck Simulator 2</span></div></div></a>`
+	hits := parseSteamSearchResultsHTML(sampleHTML)
+	if len(hits) != 1 || hits[0].AppID != 227300 || hits[0].Title != "Euro Truck Simulator 2" {
+		t.Fatalf("unexpected parsed hits: %+v", hits)
+	}
+}
+
+func TestParseSteamCommunityReviewsHTML(t *testing.T) {
+	sample := `
+<div class="apphub_CardContentMain">
+	<div class="apphub_UserReviewCardContent">
+		<div class="found_helpful">120 pessoas acharam esta análise útil<br></div>
+		<div class="vote_header"><div class="reviewInfo"><div class="title">Recomendado</div><div class="hours">42.5 horas registradas</div></div></div>
+		<div class="apphub_CardTextContent"><div class="date_posted">Publicada: 10 de maio de 2025</div>Jogo incrível!<br>Super recomendo.</div>
+	</div>
+	<div class="UserReviewCardContent_Footer"></div>
+</div>
+<div class="apphub_CardContentAuthorBlock tall"><div class="apphub_CardContentAuthorName offline"><a href="#">JogadorBR</a></div></div>
+<div class="apphub_UserReviewCardStats">`
+
+	revs := parseSteamCommunityReviewsHTML(sample)
+	if len(revs) != 1 {
+		t.Fatalf("expected 1 review, got %d", len(revs))
+	}
+	if !revs[0].Recommended || revs[0].HoursLabel != "42.5 horas registradas" || revs[0].Content == "" {
+		t.Fatalf("unexpected review: %+v", revs[0])
+	}
+}
+
+func TestNormalizeReviewFilter(t *testing.T) {
+	cases := map[string]string{
+		"positive":   "positive",
+		" POSITIVE ": "positive",
+		"negative":   "negative",
+		"Negative":   "negative",
+		"all":        "all",
+		"":           "all",
+		"unknown":    "all",
+	}
+	for in, want := range cases {
+		if got := normalizeReviewFilter(in); got != want {
+			t.Fatalf("normalizeReviewFilter(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

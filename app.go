@@ -1103,6 +1103,26 @@ func (a *App) SearchStoreDeals(query string) ([]deals.GameDealGroup, error) {
 	return deals.SearchDeals(query)
 }
 
+// GetStoreDealsByCategory returns curated live offers for Steam/Epic-style categories and genres.
+func (a *App) GetStoreDealsByCategory(category string) ([]deals.GameDealGroup, error) {
+	return deals.GetDealsByCategory(category)
+}
+
+// GetStoreGameMedia fetches PT-BR description, genres, screenshots, and trailers for a store game.
+func (a *App) GetStoreGameMedia(steamAppID int, title string) (deals.GameMediaInfo, error) {
+	return deals.GetGameMedia(steamAppID, title)
+}
+
+// GetStoreGameReviews fetches Steam PT-BR rating summary and top user reviews for a store game.
+func (a *App) GetStoreGameReviews(steamAppID int, title string, filter string) (deals.GameReviewsInfo, error) {
+	return deals.GetGameReviews(steamAppID, title, filter)
+}
+
+// CompareStoreGameOffers fetches all matching store offers for a game immediately (CheapShark steamAppID + Steam BR + Nuuvem BR).
+func (a *App) CompareStoreGameOffers(steamAppID int, title string) (deals.GameDealGroup, error) {
+	return deals.CompareGameOffers(steamAppID, title)
+}
+
 // GetWishlist returns all games saved in the user's wishlist.
 func (a *App) GetWishlist() []wishlist.WishlistItem {
 	if a.wishlist == nil {
@@ -1155,14 +1175,32 @@ func (a *App) ClearNotifications() error {
 	return a.wishlist.ClearNotifications()
 }
 
+func (a *App) isDevBuild() bool {
+	if a.ctx == nil {
+		return false
+	}
+	return runtime.Environment(a.ctx).BuildType == "dev"
+}
+
 // GetAppVersion returns the current build version of Pixelnite.
 func (a *App) GetAppVersion() string {
+	if a.isDevBuild() {
+		return "dev"
+	}
 	return AppVersion
 }
 
 // CheckForUpdates queries GitHub Releases for a newer version.
 func (a *App) CheckForUpdates() (updater.UpdateInfo, error) {
-	return updater.CheckLatest(AppVersion)
+	info, err := updater.CheckLatest(AppVersion)
+	if err != nil {
+		return info, err
+	}
+	if a.isDevBuild() {
+		info.CurrentVersion = "dev"
+		info.HasUpdate = false
+	}
+	return info, nil
 }
 
 // OpenUpdateURL opens a GitHub release page in the default browser.

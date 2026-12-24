@@ -4,10 +4,10 @@ import {library} from '../models';
 import {captures} from '../models';
 import {updater} from '../models';
 import {wishlist} from '../models';
+import {deals} from '../models';
 import {steam} from '../models';
 import {settings} from '../models';
 import {inputbridge} from '../models';
-import {deals} from '../models';
 import {stores} from '../models';
 import {scanner} from '../models';
 import {metadata} from '../models';
@@ -29,6 +29,8 @@ export function CheckForUpdates():Promise<updater.UpdateInfo>;
 export function CheckWishlistPromos():Promise<wishlist.PromoCheckResult>;
 
 export function ClearNotifications():Promise<void>;
+
+export function CompareStoreGameOffers(arg1:number,arg2:string):Promise<deals.GameDealGroup>;
 
 export function ConnectSteamAccount(arg1:string,arg2:string):Promise<steam.Profile>;
 
@@ -65,6 +67,12 @@ export function GetRunningGameIDs():Promise<Array<string>>;
 export function GetRunningSessions():Promise<Record<string, number>>;
 
 export function GetSettings():Promise<settings.Settings>;
+
+export function GetStoreDealsByCategory(arg1:string):Promise<Array<deals.GameDealGroup>>;
+
+export function GetStoreGameMedia(arg1:number,arg2:string):Promise<deals.GameMediaInfo>;
+
+export function GetStoreGameReviews(arg1:number,arg2:string,arg3:string):Promise<deals.GameReviewsInfo>;
 
 export function GetStoresOverview():Promise<Array<stores.StoreInfo>>;
 

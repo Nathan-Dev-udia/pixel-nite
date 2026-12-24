@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Go
         uses: actions/setup-go@v7
@@ -100,11 +102,34 @@ jobs:
             dist/Pixelnite-Setup-windows-amd64.exe
             dist/pixelnite-windows-amd64.zip
 
+      - name: Generate release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $prevTag = git describe --tags --abbrev=0 "$tag^" 2>$null
+          if ($prevTag) {
+            $commits = git log "$prevTag..HEAD" --no-merges --pretty=format:"- %s"
+            $compare = "https://github.com/${{ github.repository }}/compare/$prevTag...$tag"
+          } else {
+            $commits = git log -n 10 --no-merges --pretty=format:"- %s"
+            $compare = "https://github.com/${{ github.repository }}/commits/$tag"
+          }
+          $notes = @("## Novidades desta versão ($tag)", "")
+          if ($commits) {
+            $notes += $commits
+          } else {
+            $notes += "- Melhorias gerais, correções e ajustes de desempenho."
+          }
+          $notes += ""
+          $notes += "**Full Changelog**: $compare"
+          $notes -join "`n" | Set-Content -Path dist/release-notes.md -Encoding UTF8
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          generate_release_notes: true
+          body_path: dist/release-notes.md
           files: |
             dist/Pixelnite-Setup-windows-amd64.exe
             dist/pixelnite-windows-amd64.zip

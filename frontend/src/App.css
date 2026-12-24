@@ -10318,8 +10318,92 @@ kbd,
   display: flex;
   flex-direction: column;
   gap: 16px;
-  flex: 1;
   min-height: 0;
+}
+
+.update-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.update-close-x {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.update-close-x:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Formatted release notes */
+.un-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.un-heading {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.un-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.un-item {
+  font-size: 13px;
+  line-height: 1.48;
+  color: rgba(248, 250, 252, 0.9);
+}
+
+.un-para {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(241, 245, 249, 0.85);
+}
+
+.un-code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.un-changelog-link {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.un-changelog-link:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #7dd3fc;
 }
 
 .update-modal-lead {
@@ -10511,8 +10595,38 @@ kbd,
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
 }
 
-/* Skin 2: PS5 (Full-screen System Software Update aesthetic) */
-.update-modal--ps5 {
+/* Skin 2: PS5 (Floating Right-Side Control Center Drawer; full-screen only while installing) */
+.update-overlay--ps5:not(.is-installing) {
+  place-items: stretch;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 24px;
+  background: rgba(3, 6, 14, 0.56);
+  backdrop-filter: blur(10px);
+}
+
+.update-modal--ps5:not(.is-installing) {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  height: auto;
+  align-self: flex-start;
+  margin-left: auto;
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(26, 33, 50, 0.94) 0%, rgba(12, 17, 29, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(28px);
+}
+
+.update-modal--ps5:not(.is-installing) .update-modal-inner {
+  max-width: none;
+  margin: 0;
+  padding: 24px 26px;
+  gap: 18px;
+  justify-content: flex-start;
+}
+
+.update-modal--ps5.is-installing {
   width: 100%;
   height: 100%;
   max-height: none;
@@ -10521,7 +10635,7 @@ kbd,
     linear-gradient(145deg, #0a0f1c 0%, #05070d 55%, #0e1424 100%);
 }
 
-.update-modal--ps5 .update-modal-inner {
+.update-modal--ps5.is-installing .update-modal-inner {
   max-width: 980px;
   width: 100%;
   margin: 0 auto;
@@ -10530,25 +10644,25 @@ kbd,
 }
 
 .update-ps5-badge {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.24);
   color: #ffffff;
 }
 
 .update-ps5-badge svg {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
 }
 
 .update-modal--ps5 .update-notes-card {
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
 }
 
 .update-modal--ps5 .uvp-new {
@@ -10557,7 +10671,8 @@ kbd,
 
 .update-modal--ps5 .update-action-btn {
   border-radius: 999px;
-  padding: 13px 28px;
+  padding: 10px 20px;
+  font-size: 13px;
   background: rgba(255, 255, 255, 0.12);
   border: 2px solid transparent;
 }
@@ -10569,17 +10684,27 @@ kbd,
 
 .update-modal--ps5 .update-action-btn.is-focused {
   border-color: #ffffff;
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25), 0 12px 30px rgba(0, 0, 0, 0.45);
-  transform: scale(1.03);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22);
+  transform: scale(1.02);
 }
 
-/* Skin 3: PS4 (Full-screen Electric Blue Flow Wave Update Screen) */
+/* Skin 3: PS4 (Full-screen Electric Blue Flow Wave Notification Screen) */
 .update-modal--ps4 {
   width: 100%;
   height: 100%;
   max-height: none;
   border-radius: 0;
   background: linear-gradient(155deg, #003b9a 0%, #0058c4 48%, #002c78 100%);
+}
+
+.update-modal--ps4 .update-close-x,
+.update-modal--ps4 .un-changelog-link {
+  border-radius: 0;
+}
+
+.update-modal--ps4:not(.is-installing) .update-modal-inner {
+  justify-content: flex-start;
+  padding-top: clamp(44px, 7vh, 78px);
 }
 
 .update-ps4-waves {
@@ -11429,6 +11554,7 @@ kbd,
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 15%;
   transition: transform 0.25s ease;
 }
 
@@ -12964,8 +13090,1356 @@ kbd,
   border-radius: 0;
 }
 
+/* Library store filter controls */
+.ps5-lib-meta-controls {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.shelf-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shelf-store-select {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Xbox Guide Blade for Notification Center */
+.update-overlay--xbox:not(.is-installing) {
+  place-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.58);
+}
+
+.update-modal--xbox:not(.is-installing) {
+  width: min(500px, 100vw);
+  height: 100vh;
+  max-height: none;
+  border-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1b1e23;
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.55);
+}
+
+.update-modal--xbox:not(.is-installing) .update-action-btn {
+  border-radius: 4px;
+}
+
+.update-modal--xbox:not(.is-installing) .update-action-btn.is-primary {
+  background: #107c10;
+  color: #ffffff;
+}
+
+.update-modal--xbox:not(.is-installing) .update-action-btn.is-focused {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.35);
+}
+
 .sdv-theme-ps4 .sdv-discount-badge {
   border-radius: 0;
   background: #00b8f4;
   color: #00143d;
+}
+
+/* ── Sleek Global Custom Scrollbars (no Windows arrow buttons) ── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.42);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ── Dedicated Full-Screen Store Overlay (clean backdrop, no library bleed) ── */
+.store-screen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 34px 16px;
+  overflow: hidden;
+  color: #f8fafc;
+}
+
+.store-screen--ps5 {
+  background:
+    radial-gradient(circle at 82% 16%, rgba(37, 99, 235, 0.2), transparent 46%),
+    radial-gradient(circle at 12% 85%, rgba(14, 165, 233, 0.12), transparent 42%),
+    linear-gradient(155deg, #0b1020 0%, #060911 60%, #0d1426 100%);
+}
+
+.store-screen--ps4 {
+  padding: 12px 24px 12px;
+  background: linear-gradient(145deg, #003b9a 0%, #0058c4 50%, #002870 100%);
+}
+
+.store-screen--xbox {
+  background:
+    radial-gradient(circle at 85% 15%, rgba(16, 124, 16, 0.25), transparent 48%),
+    linear-gradient(155deg, #131814 0%, #0b0e0c 100%);
+}
+
+.store-screen--pixelnite {
+  background:
+    radial-gradient(circle at 80% 12%, rgba(99, 102, 241, 0.22), transparent 45%),
+    radial-gradient(circle at 15% 88%, rgba(6, 182, 212, 0.16), transparent 42%),
+    linear-gradient(155deg, #0d111d 0%, #070a12 100%);
+}
+
+/* Remove inner rounded frame when Product Detail occupies the dedicated Store screen */
+.store-screen-overlay .sdv-product-root {
+  margin: -22px -34px -16px;
+  border-radius: 0;
+  background: #050811;
+}
+
+.store-screen--ps4 .sdv-product-root {
+  margin: -12px -24px -12px;
+  background: #00154d;
+}
+
+.store-screen-overlay .sdv-product-backdrop img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  opacity: 0.78;
+}
+
+.store-screen-overlay .sdv-product-scrim {
+  background:
+    linear-gradient(90deg, rgba(5, 8, 17, 0.96) 0%, rgba(5, 8, 17, 0.86) 30%, rgba(5, 8, 17, 0.36) 66%, rgba(5, 8, 17, 0.2) 100%),
+    linear-gradient(to top, rgba(5, 8, 17, 0.98) 0%, rgba(5, 8, 17, 0.68) 28%, transparent 58%);
+}
+
+.store-screen--ps4 .sdv-product-scrim {
+  background:
+    linear-gradient(90deg, rgba(0, 18, 68, 0.95) 0%, rgba(0, 22, 82, 0.82) 32%, rgba(0, 22, 82, 0.35) 66%, rgba(0, 22, 82, 0.2) 100%),
+    linear-gradient(to top, rgba(0, 14, 54, 0.98) 0%, rgba(0, 18, 68, 0.65) 28%, transparent 58%);
+}
+
+.store-screen-overlay .sdv-product-scroll {
+  padding: 24px 44px 18px;
+}
+
+.store-screen-overlay .sdv-footer-hints {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.store-screen-overlay .sdv-product-root > .sdv-footer-hints {
+  position: relative;
+  z-index: 2;
+  padding: 8px 44px 14px;
+}
+
+/* Home Ribbon Store Tiles (PS5 & PS4) */
+.console-tile-store {
+  background: linear-gradient(145deg, rgba(22, 46, 98, 0.95), rgba(10, 22, 52, 0.98));
+  border: 1px solid rgba(125, 211, 252, 0.28);
+}
+
+.store-tile-inner {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #e0f2fe;
+}
+
+.store-tile-inner svg {
+  width: 44%;
+  height: 44%;
+}
+
+.ps4-tile-store {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #0070d1, #003791);
+  color: #ffffff;
+}
+
+.ps4-tile-store svg {
+  width: 46%;
+  height: 46%;
+}
+
+/* Back circle button in Store header */
+.sdv-back-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 18px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sdv-back-circle:hover {
+  background: #f8fafc;
+  color: #090d16;
+}
+
+/* Store Vision Filter Bar */
+.sdv-vision-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 6px 4px;
+}
+
+.sdv-vision-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.58);
+  margin-right: 4px;
+}
+
+.sdv-vision-chip {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(248, 250, 252, 0.86);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sdv-vision-chip small {
+  opacity: 0.65;
+  font-size: 11px;
+}
+
+.sdv-vision-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.sdv-vision-chip.active {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.sdv-vision-chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Store brand icon inline helpers */
+.sdv-tile-store-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(9, 13, 24, 0.72);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sdv-tile-price.is-cheapest {
+  color: #4ade80;
+}
+
+.sdv-price-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ps4-nav-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sdv-pic-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sdv-edition-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.sdv-edition-pill.is-cheapest {
+  border-color: rgba(74, 222, 128, 0.7);
+  color: #bbf7d0;
+}
+
+.sdv-price-cta.is-cheapest {
+  background: #4ade80;
+  color: #052e16;
+}
+
+/* Featured Offer Card (ON TOP) + Secondary Stores (BELOW) */
+.sdv-offer-featured {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  border: 2px solid var(--store-accent, rgba(255, 255, 255, 0.28));
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.88) 0%, rgba(10, 16, 30, 0.92) 100%);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sdv-offer-featured.is-cheapest {
+  border-color: #4ade80;
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.42) 0%, rgba(10, 24, 20, 0.9) 100%);
+}
+
+.sdv-offer-featured.focused,
+.sdv-offer-featured:hover {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25), 0 16px 40px rgba(0, 0, 0, 0.45);
+  transform: translateY(-1px);
+}
+
+.sdv-of-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sdv-of-icon-wrap {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.sdv-of-info strong {
+  font-size: 19px;
+}
+
+.sdv-of-info small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: rgba(241, 245, 249, 0.72);
+}
+
+.sdv-filter-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sdv-of-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.sdv-of-price del {
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.52);
+}
+
+.sdv-of-price strong {
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdv-of-price strong.is-cheapest {
+  color: #4ade80;
+}
+
+.sdv-of-cta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.sdv-offers-secondary-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sdv-secondary-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.62);
+}
+
+.sdv-offers-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sdv-offer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.62);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.sdv-offer-row.is-cheapest {
+  border-color: #4ade80;
+  background: rgba(20, 83, 45, 0.28);
+}
+
+.sdv-offer-row.focused,
+.sdv-offer-row:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sdv-or-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sdv-or-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+
+.sdv-or-left strong {
+  font-size: 14.5px;
+}
+
+.sdv-or-left small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.66);
+}
+
+.sdv-or-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.sdv-or-right del {
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.5);
+}
+
+.sdv-or-right strong {
+  font-size: 15.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdv-or-right strong.is-cheapest {
+  color: #4ade80;
+}
+
+.sdv-theme-ps4 .sdv-offer-featured,
+.sdv-theme-ps4 .sdv-of-icon-wrap,
+.sdv-theme-ps4 .sdv-offer-row,
+.sdv-theme-ps4 .sdv-or-icon {
+  border-radius: 0;
+}
+
+/* ── Steam/Epic Category Filter Bar + Controller Zone Focus Rings ── */
+.sdv-category-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 7px 6px 10px;
+}
+
+.sdv-cat-chip {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(241, 245, 249, 0.78);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.sdv-cat-chip:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.sdv-cat-chip.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #090d16;
+  border-color: #ffffff;
+  font-weight: 700;
+}
+
+.sdv-vision-chip.is-nav-focused,
+.sdv-cat-chip.is-nav-focused {
+  outline: 2.5px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: 0 0 16px rgba(255, 255, 255, 0.28);
+}
+
+.sdv-promo-card.selected {
+  border-color: #ffffff;
+  outline: 2.5px solid #ffffff;
+  outline-offset: 2px;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.ps4-cat-strip {
+  margin-bottom: 2px;
+}
+
+.sdv-theme-ps4 .sdv-cat-chip {
+  border-radius: 0;
+  background: rgba(0, 20, 74, 0.55);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.sdv-theme-ps4 .sdv-cat-chip.active {
+  background: #00b8f4;
+  color: #00143d;
+  border-color: #00b8f4;
+}
+
+/* ── Product Detail Tabs, PT-BR Synopsis & Genres ── */
+.sdv-product-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sdv-detail-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.sdv-detail-tab {
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(241, 245, 249, 0.72);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sdv-detail-tab.active {
+  background: #f8fafc;
+  color: #090d16;
+}
+
+.sdv-detail-desc {
+  margin: 0;
+  max-width: 580px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(241, 245, 249, 0.86);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sdv-detail-genres {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.sdv-genre-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11.5px;
+  color: rgba(248, 250, 252, 0.9);
+}
+
+.sdv-meta-date {
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.62);
+  margin-left: 4px;
+}
+
+.sdv-enrich-pill {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-size: 11.5px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* ── Product Detail: Media & Trailers Stage ── */
+.sdv-media-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.sdv-media-viewer {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 54vh;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #02040a;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+}
+
+.sdv-video-el,
+.sdv-media-full-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  display: block;
+}
+
+.sdv-media-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.85);
+}
+
+.sdv-media-caption span {
+  color: rgba(241, 245, 249, 0.55);
+  font-size: 12px;
+}
+
+.sdv-media-thumbs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+}
+
+.sdv-media-thumb {
+  position: relative;
+  flex: 0 0 156px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2.5px solid transparent;
+  padding: 0;
+  background: #0a0f1d;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.sdv-media-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sdv-media-thumb:hover,
+.sdv-media-thumb.active {
+  opacity: 1;
+  border-color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.sdv-thumb-play {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(9, 13, 24, 0.86);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.sdv-theme-ps4 .sdv-detail-tabs,
+.sdv-theme-ps4 .sdv-detail-tab,
+.sdv-theme-ps4 .sdv-media-viewer,
+.sdv-theme-ps4 .sdv-media-thumb,
+.sdv-theme-ps4 .sdv-reviews-summary-card,
+.sdv-theme-ps4 .sdv-rev-verdict,
+.sdv-theme-ps4 .sdv-review-card {
+  border-radius: 0;
+}
+
+/* ── Product Detail 2-Column Split: Offers (left) + Steam Reviews Card (right) ── */
+.sdv-detail-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.85fr);
+  gap: 22px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .sdv-detail-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sdv-reviews-summary-card {
+  width: 100%;
+  margin-top: 38px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 18, 32, 0.82);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.14s ease, transform 0.14s ease, background 0.14s ease;
+}
+
+.sdv-reviews-summary-card:hover,
+.sdv-reviews-summary-card.focused {
+  border-color: #ffffff;
+  background: rgba(20, 29, 48, 0.92);
+  transform: translateY(-2px);
+}
+
+.sdv-rsc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sdv-rsc-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.72);
+}
+
+.sdv-rsc-open {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+.sdv-rsc-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 0;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.7);
+}
+
+.sdv-rsc-verdict {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sdv-rsc-verdict strong {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.sdv-rsc-verdict span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tone-positive .sdv-rsc-verdict strong,
+.tone-positive .sdv-rsc-verdict span,
+.sdv-rev-verdict.tone-positive strong {
+  color: #66c0f4;
+}
+
+.tone-mixed .sdv-rsc-verdict strong,
+.tone-mixed .sdv-rsc-verdict span,
+.sdv-rev-verdict.tone-mixed strong {
+  color: #fbbf24;
+}
+
+.tone-negative .sdv-rsc-verdict strong,
+.tone-negative .sdv-rsc-verdict span,
+.sdv-rev-verdict.tone-negative strong {
+  color: #f87171;
+}
+
+/* ── Console Video Player OSD Bar (Play/Pause, Vol-, Vol+, Mute, Fullscreen) ── */
+.sdv-player-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+}
+
+.sdv-player-shell.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+}
+
+.sdv-player-osd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 16px 12px;
+  background: linear-gradient(to top, rgba(4, 6, 12, 0.94) 0%, rgba(4, 6, 12, 0.55) 60%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sdv-player-scrub {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.sdv-player-scrub-fill {
+  height: 100%;
+  background: #ffffff;
+  border-radius: 999px;
+  transition: width 0.1s linear;
+}
+
+.sdv-player-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sdv-player-left,
+.sdv-player-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sdv-player-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.sdv-player-btn.icon-only {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sdv-player-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sdv-player-btn:hover,
+.sdv-player-btn.focused {
+  background: #ffffff;
+  color: #090d16;
+  border-color: #ffffff;
+}
+
+.sdv-player-time {
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.85);
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+
+.sdv-player-volbar {
+  width: 66px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.sdv-player-volbar > div {
+  height: 100%;
+  background: #ffffff;
+}
+
+/* ── Matte Editorial Steam Reviews (clean, no AI dashboard clutter) ── */
+.sdv-rev-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.sdv-rev-bar > div {
+  height: 100%;
+  border-radius: 2px;
+  background: #66c0f4;
+}
+
+.tone-mixed .sdv-rev-bar > div {
+  background: #e5a93d;
+}
+
+.tone-negative .sdv-rev-bar > div {
+  background: #d9534f;
+}
+
+.sdv-rsc-count {
+  font-size: 12px;
+  color: rgba(241, 245, 249, 0.65);
+}
+
+.sdv-rsc-excerpt {
+  margin-top: 4px;
+  padding: 10px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.sdv-rsc-excerpt-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(241, 245, 249, 0.78);
+  margin-bottom: 5px;
+}
+
+.sdv-rsc-excerpt-head.is-pos,
+.sdv-rev-status.is-pos {
+  color: #66c0f4;
+}
+
+.sdv-rsc-excerpt-head.is-neg,
+.sdv-rev-status.is-neg {
+  color: #e26d6d;
+}
+
+.sdv-reviews-editorial {
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 15, 26, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 4px 24px;
+}
+
+.sdv-rev-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sdv-rev-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 18, 32, 0.72);
+  color: rgba(241, 245, 249, 0.78);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sdv-rev-filter-btn:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #f8fafc;
+}
+
+.sdv-rev-filter-btn.active {
+  background: rgba(248, 250, 252, 0.14);
+  border-color: rgba(248, 250, 252, 0.55);
+  color: #f8fafc;
+}
+
+.sdv-rev-filter-btn.is-pos.active {
+  background: rgba(74, 184, 168, 0.16);
+  border-color: rgba(74, 184, 168, 0.55);
+  color: #79d2c4;
+}
+
+.sdv-rev-filter-btn.is-neg.active {
+  background: rgba(226, 109, 109, 0.16);
+  border-color: rgba(226, 109, 109, 0.55);
+  color: #ee8c8c;
+}
+
+.sdv-rev-filter-btn.is-nav-focused {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+
+.sdv-rev-inline-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 20px;
+  border-radius: 12px;
+  background: rgba(10, 15, 26, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(241, 245, 249, 0.78);
+  font-size: 13.5px;
+}
+
+.sdv-rev-row {
+  padding: 20px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sdv-rev-row:last-child {
+  border-bottom: none;
+}
+
+.sdv-rev-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sdv-rev-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sdv-rev-row-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.62;
+  color: rgba(241, 245, 249, 0.9);
+  white-space: pre-wrap;
+  max-width: 78ch;
+}
+
+.sdv-rev-row-text.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sdv-rev-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sdv-rev-more-btn {
+  border: none;
+  background: transparent;
+  color: #7dd3fc;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.sdv-rev-more-btn:hover {
+  text-decoration: underline;
+}
+
+.sdv-rsc-excerpt p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(241, 245, 249, 0.85);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sdv-rsc-empty {
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.7);
+}
+
+/* ── Product Detail: Full Reviews Tab ── */
+.sdv-reviews-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.sdv-reviews-banner {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sdv-rev-verdict {
+  flex: 1;
+  min-width: 240px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: rgba(12, 18, 32, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sdv-rev-verdict small {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.62);
+}
+
+.sdv-rev-verdict strong {
+  font-size: 22px;
+}
+
+.sdv-rev-verdict span {
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.82);
+}
+
+.sdv-rev-steam-btn {
+  align-self: center;
+}
+
+.sdv-reviews-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 12px;
+}
+
+.sdv-review-card {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(12, 18, 32, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sdv-review-card.is-recommended {
+  border-top: 3px solid #38bdf8;
+}
+
+.sdv-review-card.is-not-recommended {
+  border-top: 3px solid #ef4444;
+}
+
+.sdv-rc-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sdv-rc-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sdv-review-card.is-not-recommended .sdv-rc-badge {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+
+.sdv-rc-author {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sdv-rc-meta {
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.58);
+}
+
+.sdv-rc-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgba(241, 245, 249, 0.88);
+  white-space: pre-wrap;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.sdv-rc-helpful {
+  font-size: 11.5px;
+  color: rgba(241, 245, 249, 0.55);
 }
