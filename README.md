@@ -2,58 +2,73 @@
 
 Launcher de jogos para Windows estilo console/Playnite, construído com **Wails v2.11 (Go 1.23+)**, **React 18 / TypeScript / Vite** e um sidecar em **C# (.NET 10)** para suporte nativo a controles.
 
-A proposta é reunir seus jogos (instalados localmente ou em diferentes lojas) em uma experiência 100% navegável pelo controle, com emulação automática de **DualShock 4 → Xbox 360 virtual (ViGEmBus)**, temas de console, loja comparadora de preços, avaliações da Steam e atualizações automáticas.
+O app separa claramente duas experiências:
+- **Modo Desktop (Janela):** layout completo para gerenciar bibliotecas grandes com mouse e teclado — **Emuladores & ROMs**, **Curadoria de Backlog & Edição em Lote**, **Múltiplas Opções de Execução**, **Plugins & Scripts PowerShell** e configurações avançadas.
+- **Modo Console (Tela Cheia / `F11`):** experiência simplificada para controlar 100% pelo gamepad, com temas **PlayStation 5**, **PlayStation 4**, **Xbox** e **Pixelnite**, sons de interface, ocultação automática do mouse e transições suaves entre jogo e menu.
 
 ---
 
 ## Funcionalidades
 
-### Controles, Emulação & Menu em Jogo
-- **Emulação automática (DS4 → Xbox 360):** ao iniciar um jogo com `Emular controle Xbox 360` ativado, o sidecar converte os inputs HID (USB e Bluetooth) do DualShock 4 em um controle virtual Xbox 360 via **ViGEmBus** e desativa a emulação ao encerrar o jogo.
-- **Preservação de XInput nativo:** controles Xbox/XInput (ex.: GameSir T4 Nova Lite em modo Xbox) não são re-emulados, evitando *double input*.
-- **Detecção e instalação 1-clique:** identifica o driver ViGEmBus independentemente do idioma do Windows e oferece botão **`Instalar ViGEmBus`** direto na interface e no Menu Rápido.
-- **Navegação 100% por controle:** `D-Pad`/analógicos, `A`/`✕`, `B`/`○`, `X`/`□`, `Y`/`△`, `LB`/`RB` (`L1`/`R1`) e `Home`/`PS`/`Guide`, com **ícones SVG dinâmicos** que alternam automaticamente entre **PlayStation**, **Xbox** e **Teclado/Mouse**.
-- **Telemetria e personalização do controle:** nível de bateria (PS4 e Xbox/XInput), **cor do LED (lightbar)** do DualShock 4 (fixa, dinâmica por bateria ou desligada), ajuste de **zona morta (drift)** radial com radar ao vivo, inversão de eixo Y e inversão de botões frontais (`A↔B` / `X↔Y`).
-- **Botão `Home`/`PS` durante o jogo:** toque curto alterna entre o jogo e a Home do Pixelnite; segurar abre o **Menu Rápido** sobreposto.
-- **Modo Jogo de baixo consumo:** reduz o uso de CPU/GPU do launcher em segundo plano enquanto um jogo está em execução.
+### Controles, Emulação & Experiência Console
+- **Emulação automática (DS4 → Xbox 360):** ao iniciar um jogo com `Emular controle Xbox 360` ativado, o sidecar converte os inputs HID (USB e Bluetooth) do DualShock 4 em um controle virtual Xbox 360 via **ViGEmBus** e desativa ao fechar o jogo.
+- **Preservação de XInput nativo:** controles Xbox/XInput não são re-emulados, evitando *double input*.
+- **Instalação 1-clique do ViGEmBus:** detecção independente do idioma do Windows + botão **`Instalar ViGEmBus`** na interface e no Menu Rápido.
+- **Navegação 100% por controle:** `D-Pad`/analógicos, `A`/`✕`, `B`/`○`, `X`/`□`, `Y`/`△`, `LB`/`RB` (`L1`/`R1`) e `Home`/`PS`/`Guide`, com **ícones SVG dinâmicos** (PlayStation, Xbox e Teclado/Mouse).
+- **Ocultação automática do cursor:** ao começar a usar o controle, o ponteiro do mouse some automaticamente e reaparece ao mover/clicar o mouse ou pressionar qualquer tecla.
+- **Sons de interface (`Web Audio API`):** efeitos sonoros sutis e afinados por tema ao navegar, alternar abas, confirmar, voltar, abrir o Menu Rápido, receber notificações e iniciar jogos (com opção **`Sons da interface`** nas Configurações).
+- **Telemetria e calibração:** bateria (PS4 e Xbox/XInput), cor do LED (lightbar) do DualShock 4 (fixa, dinâmica por bateria ou desligada), deadzone radial com radar ao vivo, inversão de eixo Y e troca de botões frontais (`A↔B` / `X↔Y`).
+- **Botão `Home`/`PS` durante o jogo + Retorno confiável:** toque curto alterna entre o jogo e a Home do Pixelnite com **transição suave** (`zoom + fade`); segurar abre o **Menu Rápido** (com `Voltar para o jogo` e `Encerrar`). O backend Windows usa resolvedor em 3 camadas (árvore de PIDs, última janela válida e busca ativa por executável/pasta/título), desbloqueio de foco (`AllowSetForegroundWindow` + `SwitchToThisWindow`) e minimização do Pixelnite via `runtime.WindowMinimise`.
+- **Splash inteligente de abertura (até 25s):** mantém a arte do jogo em tela cheia com zoom suave enquanto o jogo carrega e fecha automaticamente assim que a janela do jogo assume o foco.
+- **Modo Jogo de baixo consumo:** reduz o uso de CPU/GPU do launcher em segundo plano enquanto um jogo está aberto.
 
-### Temas de Console & Telas Adaptativas
-- **4 layouts completos** trocáveis em tempo real: **PlayStation 5**, **PlayStation 4** (com ondas animadas em movimento suave), **Xbox** e **Pixelnite**.
-- **Telas que acompanham o tema ativo:** **Configurações** (agrupadas por categoria), **Biblioteca**, **Troféus** e **Central de Notificações**.
-- **Vídeo de abertura em tela cheia por tema:** permita definir um vídeo distinto para cada layout, com streaming local via HTTP Range e 3 modos Ultrawide (**Ambient Blur**, **Preencher tela** e **Bordas pretas**).
-- **Tela cheia na inicialização:** opção nas Configurações para sempre abrir o app em tela cheia.
+### Modo Desktop (Janela) vs. Modo Console (Tela Cheia)
+- **Modo Janela (`!isFullscreen`):** sempre abre o layout padrão **Desktop** completo, expondo atalhos e configurações avançadas (**Emuladores**, **Plugins & Scripts**, **Edição em lote**, **Opções de Execução**, **Scripts por jogo**).
+- **Modo Tela Cheia (`isFullscreen` / `F11`):** aplica o tema de console selecionado (**PlayStation 5**, **PlayStation 4** com ondas animadas suaves, **Xbox** ou **Pixelnite**) com menus limpos e otimizados para o controle.
+- **Alternância rápida:** botão **`Modo Console`** / **`Modo Desktop`** no topo (ou `F11`).
+- **Telas adaptativas & vídeo de abertura:** Configurações agrupadas, Biblioteca, Troféus e Central de Notificações acompanham o tema ativo; suporta vídeo de abertura em tela cheia distinto por tema (modos Ultrawide: Ambient Blur, Preencher tela e Bordas pretas).
+
+### Emuladores & ROMs
+- **Modelos prontos integrados:** **RetroArch**, **PCSX2 (PS2)**, **RPCS3 (PS3)**, **Dolphin (GameCube / Wii)**, **PPSSPP (PSP)**, **DuckStation (PS1)**, **Cemu (Wii U)**, **Ryujinx (Switch)** e **Personalizado**.
+- **Configuração simples:** executável do emulador, pasta de ROMs, template de argumentos com `{rom}`, extensões aceitas, plataforma e toggle de emulação Xbox 360 (DS4).
+- **Importação automática de ROMs:** scanner recursivo que limpa tags de região/revisão (`(USA)`, `(Europe)`, `[!]`, `(Rev 1)`), ignora ROMs já importadas e permite buscar capas em PT-BR ao importar em lote.
+
+### Curadoria de Backlog & Modo Desktop
+- **Status de conclusão:** `Jogando`, `Na fila (Backlog)`, `Zerado`, `Platinado / 100%`, `Pausado` e `Abandonado`, com badges nos cards e filtro dedicado no topo.
+- **Tags personalizadas & Plataforma:** crie e remova tags livremente por jogo e filtre a biblioteca por tag, status, loja ou gênero.
+- **Edição em lote:** botão **`Editar em lote`** (ou `Ctrl+Click` nos cards) abre barra flutuante para definir status, adicionar tag ou excluir vários jogos de uma só vez.
+- **Múltiplas opções de execução por jogo:** cadastre variantes extras (ex.: `DirectX 12`, `DirectX 11`, `Launcher de Mods`). Ao iniciar o jogo, um seletor navegável por mouse, teclado ou controle permite escolher qual opção abrir.
+
+### Ecossistema de Plugins & Scripts
+- **Plugins da comunidade (`%AppData%\pixelnite\plugins\<pasta>\manifest.json`):** ative/desative, teste, remova e abra a pasta de extensões direto no modal **Plugins & Scripts**.
+- **3 modelos prontos em 1 clique:**
+  - **Backup Automático de Saves** (`onAfterExit`)
+  - **Plano de Energia / Performance** (`onBeforeLaunch` / `onAfterExit`)
+  - **Modelo Personalizado** (`before.ps1` / `after.ps1` documentando todas as variáveis)
+- **Scripts PowerShell globais e por jogo:** executados ocultamente (sem janelas extras de terminal) antes de abrir (`before_launch`) e após encerrar (`after_exit`) cada jogo, com timeout de 25s, variáveis `PIXELNITE_*` e aba de **Logs** com saída e erros.
 
 ### Loja Pixelnite & Lista de Desejos
-- **Tela dedicada em tela cheia:** acessível diretamente na Home (logo após **Biblioteca**), sem interferência do fundo do último jogo selecionado.
-- **Comparação de preços em tempo real:** consulta **Steam BR**, **Nuuvem BR**, **Epic Games**, **GOG** e outras lojas internacionais (com conversão aproximada USD → BRL via cotação atual), destacando a oferta mais barata em verde e fixando no topo a loja da **Visão** selecionada.
-- **Filtros de Visão e Categorias/Gêneros:** filtre por loja (`Melhores preços`, `Steam`, `Nuuvem`, `Epic Games`, `GOG`, `Outras`) e por categoria (`Em Destaque`, `Top Avaliados`, `Grátis`, `Até R$ 50`, `Indie`, `Ação`, `RPG`, `Aventura`, `Terror`, `Estratégia`, `Corrida & Esportes`, `Simulação`).
-- **Página de detalhes com 3 abas (`L1` / `R1`):**
-  - **Visão Geral & Preços:** comparação entre todas as lojas com ícones oficiais, card resumo de avaliações da Steam e botão de Lista de Desejos.
-  - **Mídia & Trailers:** galeria de capturas HD e player de trailers customizado (`hls.js` + fallback MP4/WebM) com controle total pelo gamepad (`↑` foca os controles do player, `✕` pausa/reproduz, volume, mudo e tela cheia).
-  - **Avaliações:** veredito global e em Português (Brasil) da Steam com análises da comunidade e filtro **`Todas` | `Positivas` | `Negativas`** navegável pelo controle.
-- **Lista de Desejos & Alertas de Promoção:** integrada à Biblioteca em todos os layouts, com card de confirmação estilo PS5 ao adicionar e notificações automáticas quando um jogo entra em promoção.
+- **Tela dedicada em tela cheia:** acessível logo após **Biblioteca** na Home, comparando preços em tempo real entre **Steam BR**, **Nuuvem BR**, **Epic Games**, **GOG** e lojas internacionais (USD → BRL).
+- **Filtros de Visão e Categorias/Gêneros:** `Melhores preços`, `Steam`, `Nuuvem`, `Epic Games`, `GOG`, `Outras` + `Em Destaque`, `Top Avaliados`, `Grátis`, `Até R$ 50`, `Indie`, `Ação`, `RPG`, `Aventura`, `Terror`, `Estratégia`, `Corrida & Esportes`, `Simulação`.
+- **Página de detalhes (`L1` / `R1`):**
+  - **Visão Geral & Preços:** destaque por filtro ativo, menor preço em verde e resumo de avaliações da Steam.
+  - **Mídia & Trailers:** capturas HD e player `hls.js` (com fallback MP4/WebM) 100% controlável pelo gamepad (`↑` foca os controles, `✕` pausa/reproduz, volume, mudo e tela cheia).
+  - **Avaliações:** resumo global e PT-BR da Steam com filtro **`Todas` | `Positivas` | `Negativas`**.
+- **Lista de Desejos & Notificações:** integrada à Biblioteca em todos os layouts, com toast estilo PS5 ao adicionar e avisos automáticos de promoção.
 
-### Biblioteca, Integrações & Metadados PT-BR
-- **Sincronização com Steam:** importa jogos, conquistas e horas jogadas (combinando API da Steam e arquivos locais).
-- **Integração com outras lojas:** detecta e importa jogos instalados de **Epic Games**, **GOG**, **Xbox**, **Ubisoft Connect** e **EA App**.
-- **Filtro por loja na Biblioteca:** filtre rapidamente seus jogos por Steam, Epic Games, GOG, Xbox, Ubisoft, EA ou Manual / Local.
-- **Scanner opcional de pastas locais:** analisa pastas escolhidas sob demanda, filtra instaladores/utilitários (`unins*`, `*crash*`, `*redist*`, etc.), sugere o `.exe` principal (incluindo `*-Win64-Shipping.exe`) e abre revisão em lote antes de importar.
-- **Metadados e troféus em PT-BR:** busca automática e manual via Steam (`IStoreBrowseService`) para capas `600x900_2x`, banners `library_hero_2x`, sinopse, gêneros e troféus em destaque; lê conquistas desbloqueadas de arquivos locais (`Goldberg`, `GSE Saves`, `RUNE`, `CODEX`, `OnlineFix`).
-- **Capturas e tempo de jogo ao vivo:** galeria de capturas de tela integrada e cronômetro atualizado segundo a segundo enquanto o jogo está aberto.
-
-### Atualizações Automáticas & Instalador Windows
-- **Verificação automática via GitHub Releases:** exibe aviso no ícone de notificações do topo quando há nova versão publicada (desativado automaticamente em `wails dev` para evitar falsos alertas).
-- **Central de Notificações adaptativa:** exibe notas da versão formatadas, alertas de promoção da Lista de Desejos e botão **`Limpar notificações`**.
-- **Atualização in-place sem sair do controle:** baixa e aplica o pacote de atualização automaticamente e reinicia o Pixelnite sem precisar percorrer o instalador manualmente.
-- **CI/CD com GitHub Actions:** cada tag `v*` gera automaticamente o instalador Windows (**NSIS**) `Pixelnite-Setup-windows-amd64.exe`, o pacote portátil `pixelnite-windows-amd64.zip` e as notas da release a partir dos commits.
+### Biblioteca, Integrações & Atualizações Automáticas
+- **Sincronização com Steam:** importa jogos, conquistas e horas jogadas (API + arquivos locais).
+- **Outras lojas instaladas:** detecta e importa jogos de **Epic Games**, **GOG**, **Xbox**, **Ubisoft Connect** e **EA App**, com filtro por loja na Biblioteca.
+- **Scanner opcional de pastas `.exe`**, metadados PT-BR via Steam (`IStoreBrowseService`), leitura local de conquistas (`Goldberg`, `GSE Saves`, `RUNE`, `CODEX`, `OnlineFix`) e galeria de **Capturas**.
+- **Atualizações automáticas & instalador Windows:** checagem via GitHub Releases (ignorada em `wails dev`), Central de Notificações adaptativa com notas de versão formatadas, **atualização in-place pelo controle** e CI/CD GitHub Actions gerando instalador NSIS + `.zip` portátil.
 
 ---
 
 ## Instalação (Usuários Windows)
 
-1. Acesse a página de [GitHub Releases](https://github.com/Nathan-Dev-udia/pixel-nite/releases).
-2. Baixe **`Pixelnite-Setup-windows-amd64.exe`** (instalador recomendado) ou **`pixelnite-windows-amd64.zip`** (versão portátil).
-3. Seus dados (biblioteca, configurações, lista de desejos e capturas) ficam salvos em **`%AppData%\pixelnite\`** — portanto atualizar ou reinstalar o app **não apaga** nada.
+1. Acesse [GitHub Releases](https://github.com/Nathan-Dev-udia/pixel-nite/releases).
+2. Baixe **`Pixelnite-Setup-windows-amd64.exe`** (instalador recomendado) ou **`pixelnite-windows-amd64.zip`** (portátil).
+3. Todos os dados do usuário ficam em **`%AppData%\pixelnite\`** — atualizar ou reinstalar o app **preserva** biblioteca, emuladores, plugins, lista de desejos e configurações.
 
 ---
 
@@ -61,37 +76,37 @@ A proposta é reunir seus jogos (instalados localmente ou em diferentes lojas) e
 
 ```text
 pixelnite/
-├── app.go                        # Bindings Wails, streaming local de vídeo e detecção de modo dev
+├── app.go                        # Bindings Wails, streaming local de vídeo e foco de janela
 ├── main.go                       # Inicialização Wails e AssetServer Middleware
 ├── .github/workflows/
-│   └── release.yml               # CI/CD: build, testes, NSIS, bundle ZIP e release notes automáticas
+│   └── release.yml               # CI/CD: build, testes, NSIS, bundle ZIP e release notes
 ├── internal/
-│   ├── captures/                 # Galeria de capturas de tela (%AppData%/pixelnite/captures/)
-│   ├── deals/                    # Loja: Steam BR, Nuuvem BR, CheapShark, mídia HLS e reviews Steam
-│   ├── inputbridge/              # Supervisão do sidecar C#, status ViGEmBus e instalador 1-clique
-│   ├── launcher/                 # Execução de jogos, foco de janela, Modo Jogo e tempo ao vivo
-│   ├── library/                  # Persistência da biblioteca (%AppData%/pixelnite/library.json)
-│   ├── metadata/                 # Metadados PT-BR, capas/banners Steam e leitura local de troféus
-│   ├── scanner/                  # Scanner opcional de pastas de jogos com filtros heurísticos
-│   ├── settings/                 # Preferências (%AppData%/pixelnite/settings.json)
-│   ├── steam/                    # Sincronização Steam (API + leitura local de horas/biblioteca)
+│   ├── captures/                 # Galeria de capturas (%AppData%/pixelnite/captures/)
+│   ├── deals/                    # Loja: Steam BR, Nuuvem BR, CheapShark, HLS e reviews
+│   ├── emulators/                # Perfis, presets e scanner de ROMs (emulators.json)
+│   ├── inputbridge/              # Supervisão do sidecar C#, ViGEmBus e instalador 1-clique
+│   ├── launcher/                 # Execução, opções extras, hooks, foco Win32 e tempo ao vivo
+│   ├── library/                  # Biblioteca, status, tags, lote e launchOptions (library.json)
+│   ├── metadata/                 # Metadados PT-BR, capas/banners Steam e troféus locais
+│   ├── plugins/                  # Plugins manifest.json, scripts PowerShell globais e logs
+│   ├── scanner/                  # Scanner opcional de pastas locais de jogos (.exe)
+│   ├── settings/                 # Preferências (settings.json, tema, sons, tela cheia)
+│   ├── steam/                    # Sincronização Steam (API + arquivos locais)
 │   ├── stores/                   # Detecção/importação: Epic, GOG, Xbox, Ubisoft e EA
-│   ├── updater/                  # Checagem de releases, download e atualização in-place
-│   ├── winproc/                  # Helpers de processos Windows sem janelas de console extras
-│   └── wishlist/                 # Lista de desejos e alertas de promoção
+│   ├── updater/                  # Checagem de releases e atualização in-place
+│   ├── winproc/                  # Subprocessos Windows sem janelas extras de console
+│   └── wishlist/                 # Lista de desejos e notificações de promoção
 ├── sidecar/
 │   └── Pixelnite.InputBridge/    # Sidecar C# (.NET 10): HidSharp + ViGEm.Client + XInputMonitor
-├── frontend/
-│   └── src/components/           # UI React/TS (HomeMenu, StoreDealsView, HlsVideoPlayer, etc.)
-├── build/
-│   └── windows/                  # Ícone, manifesto, info.json e assets do instalador NSIS
-├── docs/
-│   └── ARQUITETURA.md            # Guia técnico detalhado de arquitetura e integrações
-└── arqu/
-    └── PENDENCIAS.md             # Roadmap e histórico de entregas
+├── frontend/src/
+│   ├── components/               # HomeMenu, EmulatorsModal, PluginsModal, LaunchOptionModal, StoreDealsView, etc.
+│   └── utils/uiSounds.ts         # Motor de sons de interface via Web Audio API
+├── build/windows/                # Ícone, manifesto, info.json e installer NSIS
+├── docs/ARQUITETURA.md           # Guia técnico detalhado de arquitetura e integrações
+└── arqu/PENDENCIAS.md            # Roadmap e histórico de entregas
 ```
 
-Para detalhes técnicos sobre o fluxo do sidecar, integrações da loja e pipeline de release, consulte [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+Consulte [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) para detalhes técnicos de cada camada e do formato de plugins.
 
 ---
 
@@ -102,40 +117,31 @@ Para detalhes técnicos sobre o fluxo do sidecar, integrações da loja e pipeli
 - **Node.js 22+** e `npm`
 - **.NET SDK 10** (para compilar o sidecar `Pixelnite.InputBridge`)
 - **NSIS (`makensis`)** *(opcional, apenas para gerar o instalador Windows)*
-- Driver **ViGEmBus** no Windows *(pode ser instalado pelo botão 1-clique dentro do app)*
+- Driver **ViGEmBus** no Windows *(instalável em 1 clique dentro do app)*
 
-### 1. Compilar o sidecar C#
 ```powershell
+# 1. Compilar o sidecar C#
 dotnet build .\sidecar\Pixelnite.InputBridge\Pixelnite.InputBridge.csproj -c Release -o .\sidecar\bin
-```
 
-### 2. Rodar em desenvolvimento
-```powershell
+# 2. Rodar em desenvolvimento
 wails dev
-```
 
-### 3. Executar testes e build do frontend
-```powershell
+# 3. Testes e build do frontend
 go test ./...
 Set-Location .\frontend; npm run build
-```
 
-### 4. Gerar o executável (e opcionalmente o instalador NSIS)
-```powershell
-# Apenas executável (não use -clean se wails dev estiver aberto)
+# 4. Gerar executável (não use -clean se wails dev estiver aberto)
 wails build -platform windows/amd64
 
-# Executável + instalador NSIS
+# 5. Executável + instalador NSIS
 wails build -clean -nsis -platform windows/amd64
 ```
-O binário é gerado em `.\build\bin\pixelnite.exe`.
 
-### 5. Publicar uma nova release
+Para publicar uma nova release automática no GitHub Actions:
 ```powershell
 git tag v1.0.x
 git push origin v1.0.x
 ```
-O GitHub Actions executará os testes, compilará o sidecar, gerará o instalador e o `.zip` portátil e publicará a release automaticamente.
 
 ---
 
@@ -144,18 +150,19 @@ O GitHub Actions executará os testes, compilará o sidecar, gerará o instalado
 | Ação | PlayStation | Xbox | Teclado |
 | --- | :---: | :---: | :---: |
 | Navegar | `D-Pad` / Analógico | `D-Pad` / Analógico | `Setas` |
-| Jogar / Confirmar / Pausar trailer | `✕` | `A` | `Enter` |
+| Jogar / Retomar / Confirmar / Pausar trailer | `✕` | `A` | `Enter` |
 | Baixar info PT-BR | `△` | `Y` | Botão na tela |
 | Editar jogo | `□` | `X` | Botão na tela |
-| Voltar / Fechar / Sair de tela cheia | `○` | `B` | `Esc` |
+| Voltar / Fechar / Sair do splash | `○` | `B` | `Esc` |
 | Alternar abas (Biblioteca / Loja / Detalhes) | `L1` / `R1` | `LB` / `RB` | `Shift+Tab` / `Tab` |
+| Seleção em lote (Modo Desktop) | — | — | `Ctrl + Clique` |
 | Focar controles do player de trailer | `↑` | `↑` | `↑` / Mouse |
-| Menu Rápido (toque curto em jogo volta à Home) | `PS` (segurar em jogo) | `Guide` (segurar em jogo) | `Home` |
-| Alternar tela cheia | — | — | `F11` |
+| Home / Voltar ao jogo / Menu Rápido | `PS` (segurar = Menu Rápido) | `Guide` (segurar = Menu Rápido) | `Home` |
+| Alternar Modo Desktop ↔ Modo Console (Tela Cheia) | — | — | `F11` |
 
 ---
 
 ## Documentação adicional
 
-- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — arquitetura técnica, pacotes backend, integrações da Loja e CI/CD.
+- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — arquitetura técnica, pacotes backend, foco Win32, plugins e CI/CD.
 - [`arqu/PENDENCIAS.md`](arqu/PENDENCIAS.md) — roadmap e pendências do projeto.

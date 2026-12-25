@@ -6,15 +6,19 @@ import {
   ApplyMetadataByAppID,
   ApplyUpdate,
   AutoFetchMetadata,
+  BatchUpdateGames,
   CancelSteamLogin,
   CaptureScreen,
   CheckForUpdates,
   CheckWishlistPromos,
   ClearNotifications,
+  ClearScriptLogs,
   CompareStoreGameOffers,
   ConnectSteamAccount,
   DeleteCapture,
+  DeleteEmulator,
   DeleteGame,
+  DeletePlugin,
   DetectLocalSteamAccounts,
   DisconnectSteamAccount,
   DownloadUpdate,
@@ -24,11 +28,16 @@ import {
   GetBridgeStatus,
   GetCaptures,
   GetControllers,
+  GetEmulatorPresets,
+  GetEmulators,
   GetFeaturedStoreDeals,
   GetGames,
+  GetGlobalScripts,
+  GetPlugins,
   GetPromoNotifications,
   GetRunningGameIDs,
   GetRunningSessions,
+  GetScriptLogs,
   GetSettings,
   GetStoreDealsByCategory,
   GetStoreGameMedia,
@@ -37,12 +46,16 @@ import {
   GetWishlist,
   HasReturnableGame,
   ImportCapture,
+  ImportEmulatorRoms,
   ImportScannedGames,
   ImportStoreGames,
+  InstallPluginTemplate,
   InstallViGEmBus,
   IsFullscreen,
   LaunchGame,
+  LaunchGameWithOption,
   OpenCapturesFolder,
+  OpenPluginsFolder,
   OpenUpdateURL,
   PickCoverImage,
   PickDirectory,
@@ -51,26 +64,34 @@ import {
   PreviewControllerConfig,
   RefreshBridgeStatus,
   RemoveFromWishlist,
+  SaveEmulator,
+  SaveGlobalScripts,
   ScanConfiguredFolders,
+  ScanEmulatorRoms,
   ScanFolder,
   ScanStoreGames,
   SearchMetadata,
   SearchStoreDeals,
+  SetPluginEnabled,
   StartSteamLogin,
   StopGame,
   SyncSteamLibrary,
+  TestPluginHook,
   ToggleFullscreen,
   ToggleWishlist,
   UpdateGame,
   UpdateSettings,
 } from '../wailsjs/go/main/App';
 import { EventsOff, EventsOn } from '../wailsjs/runtime/runtime';
-import { settings as settingsModels } from '../wailsjs/go/models';
+import { library as libraryModels, settings as settingsModels } from '../wailsjs/go/models';
 import { ButtonPrompt, PromptItem } from './components/ButtonPrompt';
 import { ControllerModal, DEFAULT_CONTROLLER_SETTINGS } from './components/ControllerModal';
+import { EmulatorsModal } from './components/EmulatorsModal';
 import { GameModal } from './components/GameModal';
 import { formatIntroFitLabel, HomeMenu } from './components/HomeMenu';
 import { IntroPlayer } from './components/IntroPlayer';
+import { LaunchOptionModal } from './components/LaunchOptionModal';
+import { PluginsModal } from './components/PluginsModal';
 import { QuickMenu } from './components/QuickMenu';
 import { ScanModal } from './components/ScanModal';
 import { SteamModal } from './components/SteamModal';
@@ -333,6 +354,15 @@ export default function App() {
   const [canReturnToGame, setCanReturnToGame] = useState(false);
   const [menuTransition, setMenuTransition] = useState<'to-menu' | 'to-game' | null>(null);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
+  const [emulatorsModalOpen, setEmulatorsModalOpen] = useState(false);
+  const [pluginsModalOpen, setPluginsModalOpen] = useState(false);
+  const [launchPickerGame, setLaunchPickerGame] = useState<Game | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [tagFilter, setTagFilter] = useState<string>('all');
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedBatchIds, setSelectedBatchIds] = useState<Set<string>>(new Set());
+  const [batchStatusDraft, setBatchStatusDraft] = useState<string>('');
+  const [batchTagDraft, setBatchTagDraft] = useState<string>('');
   const [installingVigem, setInstallingVigem] = useState(false);
   const [fetchingMetaId, setFetchingMetaId] = useState<string>('');
   const [fetchingAll, setFetchingAll] = useState(false);
@@ -692,7 +722,8 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  const effectiveTheme: UITheme = settings.theme;
+  // Windowed mode always opens the full-featured Desktop layout; Fullscreen uses the simplified console theme.
+  const effectiveTheme: UITheme = isFullscreen ? settings.theme : 'pixelnite';
   const activeTheme = getThemeDefinition(effectiveTheme);
   const isDefaultLayout = activeTheme.layout === 'default';
   const isConsoleRibbon = activeTheme.layout === 'ps5' || activeTheme.layout === 'ps4';
@@ -914,6 +945,22 @@ export default function App() {
       .map(([name]) => name);
   }, [games]);
 
+  const allTags = useMemo(() => {
+    const freq = new Map<string, number>();
+    for (const g of games) {
+      if (!g.tags) continue;
+      for (const raw of g.tags) {
+        const t = raw.trim();
+        if (!t) continue;
+        freq.set(t, (freq.get(t) || 0) + 1);
+      }
+    }
+    return [...freq.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+      .slice(0, 8)
+      .map(([name]) => name);
+  }, [games]);
+
   const filteredGames = useMemo(() => {
     const q = search.trim().toLowerCase();
     let base = q
@@ -921,6 +968,8 @@ export default function App() {
           (g) =>
             g.title.toLowerCase().includes(q) ||
             (g.genres && g.genres.some((genre) => genre.toLowerCase().includes(q))) ||
+            (g.tags && g.tags.some((t) => t.toLowerCase().includes(q))) ||
+            (g.platform && g.platform.toLowerCase().includes(q)) ||
             (g.developer && g.developer.toLowerCase().includes(q))
         )
       : games;
@@ -934,6 +983,16 @@ export default function App() {
 
       if (libraryStoreFilter !== 'all') {
         base = base.filter((g) => getGameStoreKey(g) === libraryStoreFilter);
+      }
+
+      if (statusFilter !== 'all') {
+        base = base.filter((g) => (g.completionStatus || '') === statusFilter);
+      }
+
+      if (tagFilter !== 'all') {
+        base = base.filter(
+          (g) => g.tags && g.tags.some((t) => t.trim().toLowerCase() === tagFilter.toLowerCase())
+        );
       }
 
       if (genreFilter !== 'all') {
@@ -1327,37 +1386,36 @@ export default function App() {
     [showToast]
   );
 
-  const handleLaunchOrStop = useCallback(
-    async (game: Game) => {
+  const executeLaunch = useCallback(
+    async (game: Game, optionId = '') => {
       try {
-        if (runningIds.has(game.id)) {
-          await handleResumeGame();
-        } else {
-          setPs5MoreMenuOpen(false);
-          playSfxRef.current('launch');
-          launchingGameIdRef.current = game.id;
-          setLaunchingGame(game);
-          if (launchSplashTimerRef.current !== null) {
-            window.clearTimeout(launchSplashTimerRef.current);
-          }
-          if (launchBlurTimerRef.current !== null) {
-            window.clearTimeout(launchBlurTimerRef.current);
-            launchBlurTimerRef.current = null;
-          }
-          // Stay on the launch splash for up to 25s while the game finishes booting;
-          // auto-dismisses cleanly once the game window steals focus (onBlur).
-          launchSplashTimerRef.current = window.setTimeout(() => {
-            launchingGameIdRef.current = null;
-            setLaunchingGame(null);
-            launchSplashTimerRef.current = null;
-          }, 25000);
-          await LaunchGame(game.id);
-          showToast(
-            game.emulateXInput
-              ? `Abrindo ${game.title} (emulação XInput ativa se disponível)`
-              : `Abrindo ${game.title}`
-          );
+        setLaunchPickerGame(null);
+        setPs5MoreMenuOpen(false);
+        playSfxRef.current('launch');
+        launchingGameIdRef.current = game.id;
+        setLaunchingGame(game);
+        if (launchSplashTimerRef.current !== null) {
+          window.clearTimeout(launchSplashTimerRef.current);
         }
+        if (launchBlurTimerRef.current !== null) {
+          window.clearTimeout(launchBlurTimerRef.current);
+          launchBlurTimerRef.current = null;
+        }
+        launchSplashTimerRef.current = window.setTimeout(() => {
+          launchingGameIdRef.current = null;
+          setLaunchingGame(null);
+          launchSplashTimerRef.current = null;
+        }, 25000);
+        if (optionId) {
+          await LaunchGameWithOption(game.id, optionId);
+        } else {
+          await LaunchGame(game.id);
+        }
+        showToast(
+          game.emulateXInput
+            ? `Abrindo ${game.title} (emulação XInput ativa se disponível)`
+            : `Abrindo ${game.title}`
+        );
       } catch (err) {
         if (launchSplashTimerRef.current !== null) {
           window.clearTimeout(launchSplashTimerRef.current);
@@ -1372,7 +1430,22 @@ export default function App() {
         showToast(String(err));
       }
     },
-    [handleResumeGame, runningIds, showToast]
+    [showToast]
+  );
+
+  const handleLaunchOrStop = useCallback(
+    async (game: Game) => {
+      if (runningIds.has(game.id)) {
+        await handleResumeGame();
+        return;
+      }
+      if (game.launchOptions && game.launchOptions.length > 0) {
+        setLaunchPickerGame(game);
+        return;
+      }
+      await executeLaunch(game, '');
+    },
+    [executeLaunch, handleResumeGame, runningIds]
   );
 
   const dismissLaunchSplash = useCallback(() => {
@@ -1941,7 +2014,9 @@ export default function App() {
 
   const handleImportScannedGames = useCallback(
     async (inputs: GameInput[]) => {
-      const added = (await ImportScannedGames(inputs)) as Game[];
+      const added = (await ImportScannedGames(
+        inputs.map((inp) => libraryModels.GameInput.createFrom(inp))
+      )) as Game[];
       const count = Array.isArray(added) ? added.length : 0;
       const list = await GetGames();
       setGames((list as Game[]) || []);
@@ -3502,11 +3577,12 @@ export default function App() {
   ]);
 
   const handleSaveGame = async (input: GameInput, id?: string) => {
+    const payload = libraryModels.GameInput.createFrom(input);
     if (id) {
-      await UpdateGame(id, input);
+      await UpdateGame(id, payload);
       showToast('Jogo atualizado.');
     } else {
-      await AddGame(input);
+      await AddGame(payload);
       showToast('Jogo adicionado à biblioteca!');
     }
     const list = await GetGames();
@@ -3672,6 +3748,20 @@ export default function App() {
                 <button
                   type="button"
                   className="nx-nav-btn"
+                  onClick={() => setEmulatorsModalOpen(true)}
+                >
+                  EMULADORES
+                </button>
+                <button
+                  type="button"
+                  className="nx-nav-btn"
+                  onClick={() => setPluginsModalOpen(true)}
+                >
+                  PLUGINS
+                </button>
+                <button
+                  type="button"
+                  className="nx-nav-btn"
                   onClick={handleOpenControllerSettings}
                 >
                   CONTROLE
@@ -3747,6 +3837,21 @@ export default function App() {
                   <circle cx="12" cy="12" r="3" />
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
+              </button>
+
+              <button
+                type="button"
+                className="nx-console-mode-btn"
+                onClick={handleToggleFullscreen}
+                title={
+                  isFullscreen
+                    ? 'Voltar para o Modo Desktop completo (F11)'
+                    : `Entrar no Modo Console ${getThemeDefinition(settings.theme).label} em tela cheia (F11)`
+                }
+              >
+                {isFullscreen
+                  ? 'Modo Desktop'
+                  : `Modo Console (${getThemeDefinition(settings.theme).label.replace('PlayStation ', 'PS')})`}
               </button>
 
               <button
@@ -4344,6 +4449,48 @@ export default function App() {
                           {genre}
                         </button>
                       ))}
+                      <select
+                        className="nx-sort-select"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        aria-label="Filtrar por status de conclusão"
+                      >
+                        <option value="all">Status: Todos</option>
+                        <option value="playing">Jogando</option>
+                        <option value="backlog">Na fila</option>
+                        <option value="completed">Zerado</option>
+                        <option value="beaten_100">Platinado / 100%</option>
+                        <option value="on_hold">Pausado</option>
+                        <option value="dropped">Abandonado</option>
+                        <option value="">Sem status</option>
+                      </select>
+                      {allTags.length > 0 && (
+                        <select
+                          className="nx-sort-select"
+                          value={tagFilter}
+                          onChange={(e) => setTagFilter(e.target.value)}
+                          aria-label="Filtrar por tag"
+                        >
+                          <option value="all">Tag: Todas</option>
+                          {allTags.map((t) => (
+                            <option key={t} value={t}>
+                              #{t}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <button
+                        type="button"
+                        className={`nx-filter-pill ${batchMode ? 'active' : ''}`}
+                        onClick={() => {
+                          setBatchMode((prev) => {
+                            if (prev) setSelectedBatchIds(new Set());
+                            return !prev;
+                          });
+                        }}
+                      >
+                        {batchMode ? `Lote (${selectedBatchIds.size})` : 'Editar em lote'}
+                      </button>
                     </div>
 
                     <div className="nx-controls-right">
@@ -4462,8 +4609,19 @@ export default function App() {
                             }}
                             className={`nx-game-card ${isSelected ? 'selected' : ''} ${
                               isRunning ? 'running' : ''
-                            }`}
-                            onClick={() => setSelectedIndex(idx)}
+                            } ${selectedBatchIds.has(game.id) ? 'is-batch-selected' : ''}`}
+                            onClick={(e) => {
+                              if (batchMode || e.ctrlKey) {
+                                setSelectedBatchIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(game.id)) next.delete(game.id);
+                                  else next.add(game.id);
+                                  return next;
+                                });
+                                return;
+                              }
+                              setSelectedIndex(idx);
+                            }}
                             onDoubleClick={() => handleLaunchOrStop(game)}
                           >
                             <div className="nx-card-media">
@@ -4475,6 +4633,16 @@ export default function App() {
                                 </div>
                               )}
                               <div className="nx-card-scrim" aria-hidden="true" />
+                              {(batchMode || selectedBatchIds.has(game.id)) && (
+                                <span
+                                  className={`nx-batch-check ${
+                                    selectedBatchIds.has(game.id) ? 'checked' : ''
+                                  }`}
+                                  aria-hidden="true"
+                                >
+                                  {selectedBatchIds.has(game.id) ? '✓' : ''}
+                                </span>
+                              )}
                               <span
                                 className={`nx-card-badge ${
                                   isRunning ? 'is-running' : game.emulateXInput ? 'is-xinput' : ''
@@ -4482,6 +4650,18 @@ export default function App() {
                               >
                                 {isRunning
                                   ? `▶ RODANDO`
+                                  : game.completionStatus === 'playing'
+                                  ? 'JOGANDO'
+                                  : game.completionStatus === 'completed'
+                                  ? 'ZERADO'
+                                  : game.completionStatus === 'beaten_100'
+                                  ? 'PLATINADO'
+                                  : game.completionStatus === 'backlog'
+                                  ? 'NA FILA'
+                                  : game.completionStatus === 'on_hold'
+                                  ? 'PAUSADO'
+                                  : game.completionStatus === 'dropped'
+                                  ? 'ABANDONADO'
                                   : game.emulateXInput
                                   ? 'XINPUT'
                                   : 'PRONTO'}
@@ -7408,6 +7588,14 @@ export default function App() {
         onOpenControllerSettings={handleOpenControllerSettings}
         onOpenScanner={handleOpenScanner}
         onOpenSteamSync={handleOpenSteamSync}
+        onOpenEmulators={() => {
+          setHomeMenuOpen(false);
+          setEmulatorsModalOpen(true);
+        }}
+        onOpenPlugins={() => {
+          setHomeMenuOpen(false);
+          setPluginsModalOpen(true);
+        }}
         storesOverview={storesOverview}
         onOpenStoreSync={handleOpenStoreSync}
         appVersion={appVersion}
@@ -7431,6 +7619,7 @@ export default function App() {
         isOpen={modalOpen}
         editingGame={editingGame}
         inputMode={inputMode}
+        isDesktopMode={!isFullscreen}
         navHandlerRef={gameModalNavRef}
         onClose={() => setModalOpen(false)}
         onSave={handleSaveGame}
@@ -7440,6 +7629,124 @@ export default function App() {
         onSearchOnline={handleSearchOnline}
         onApplyOnline={handleApplyOnline}
       />
+
+      <EmulatorsModal
+        isOpen={emulatorsModalOpen}
+        onClose={() => setEmulatorsModalOpen(false)}
+        onGetPresets={async () => ((await GetEmulatorPresets()) || []) as any}
+        onGetEmulators={async () => ((await GetEmulators()) || []) as any}
+        onSaveEmulator={async (p) => (await SaveEmulator(p as any)) as any}
+        onDeleteEmulator={async (id) => {
+          await DeleteEmulator(id);
+        }}
+        onScanRoms={async (id) => ((await ScanEmulatorRoms(id)) || []) as any}
+        onImportRoms={async (id, roms, fetchMeta) =>
+          await ImportEmulatorRoms(id, roms as any, fetchMeta)
+        }
+        onPickExecutable={PickExecutable}
+        onPickDirectory={() => PickDirectory('Escolher pasta de ROMs')}
+        onImported={async () => {
+          const list = await GetGames();
+          setGames((list as Game[]) || []);
+        }}
+      />
+
+      <PluginsModal
+        isOpen={pluginsModalOpen}
+        onClose={() => setPluginsModalOpen(false)}
+        onGetPlugins={async () => ((await GetPlugins()) || []) as any}
+        onSetPluginEnabled={async (id, enabled) => {
+          await SetPluginEnabled(id, enabled);
+        }}
+        onInstallTemplate={async (tid) => (await InstallPluginTemplate(tid)) as any}
+        onDeletePlugin={async (id) => {
+          await DeletePlugin(id);
+        }}
+        onTestPlugin={async (id, hook) => (await TestPluginHook(id, hook)) as any}
+        onOpenPluginsFolder={async () => {
+          await OpenPluginsFolder();
+        }}
+        onGetGlobalScripts={async () => (await GetGlobalScripts()) as any}
+        onSaveGlobalScripts={async (s) => (await SaveGlobalScripts(s as any)) as any}
+        onGetLogs={async () => ((await GetScriptLogs()) || []) as any}
+        onClearLogs={async () => {
+          await ClearScriptLogs();
+        }}
+      />
+
+      <LaunchOptionModal
+        game={launchPickerGame}
+        onClose={() => setLaunchPickerGame(null)}
+        onSelect={(g, optId) => executeLaunch(g, optId)}
+      />
+
+      {isDefaultLayout && selectedBatchIds.size > 0 && (
+        <aside className="nx-batch-bar" role="region" aria-label="Edição em lote">
+          <strong>{selectedBatchIds.size} selecionado(s)</strong>
+          <select
+            value={batchStatusDraft}
+            onChange={(e) => setBatchStatusDraft(e.target.value)}
+            aria-label="Status em lote"
+          >
+            <option value="">Definir status...</option>
+            <option value="playing">Jogando</option>
+            <option value="backlog">Na fila</option>
+            <option value="completed">Zerado</option>
+            <option value="beaten_100">Platinado / 100%</option>
+            <option value="on_hold">Pausado</option>
+            <option value="dropped">Abandonado</option>
+          </select>
+          <input
+            type="text"
+            placeholder="Adicionar tag..."
+            value={batchTagDraft}
+            onChange={(e) => setBatchTagDraft(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={async () => {
+              const ids = [...selectedBatchIds];
+              const payload: Record<string, unknown> = { gameIds: ids };
+              if (batchStatusDraft) payload.setCompletionStatus = batchStatusDraft;
+              if (batchTagDraft.trim()) payload.addTags = [batchTagDraft.trim()];
+              const next = (await BatchUpdateGames(payload as any)) as Game[];
+              setGames(next || []);
+              setBatchStatusDraft('');
+              setBatchTagDraft('');
+              setSelectedBatchIds(new Set());
+              setBatchMode(false);
+              showToast(`${ids.length} jogo(s) atualizado(s) em lote!`);
+            }}
+          >
+            Aplicar
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={async () => {
+              const ids = [...selectedBatchIds];
+              const next = (await BatchUpdateGames({ gameIds: ids, deleteGames: true } as any)) as Game[];
+              setGames(next || []);
+              setSelectedBatchIds(new Set());
+              setBatchMode(false);
+              showToast(`${ids.length} jogo(s) removido(s).`);
+            }}
+          >
+            Excluir
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setSelectedBatchIds(new Set());
+              setBatchMode(false);
+            }}
+          >
+            Cancelar
+          </button>
+        </aside>
+      )}
 
       <ScanModal
         isOpen={scanModalOpen}

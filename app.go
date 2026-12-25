@@ -16,10 +16,12 @@ import (
 
 	"pixelnite/internal/captures"
 	"pixelnite/internal/deals"
+	"pixelnite/internal/emulators"
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
 	"pixelnite/internal/metadata"
+	"pixelnite/internal/plugins"
 	"pixelnite/internal/scanner"
 	"pixelnite/internal/settings"
 	"pixelnite/internal/steam"
@@ -37,6 +39,8 @@ type App struct {
 	settings        *settings.Store
 	captures        *captures.Store
 	wishlist        *wishlist.Store
+	emulators       *emulators.Store
+	plugins         *plugins.Manager
 	bridge          *inputbridge.Manager
 	launcher        *launcher.Manager
 	stopHotkey       func()
@@ -44,6 +48,9 @@ type App struct {
 	steamAuthCancel          context.CancelFunc
 	windowMu                 sync.Mutex
 	lastExternalHwnd         uintptr
+	lastLaunchedTitle        string
+	lastLaunchedExec         string
+	lastLaunchedDir          string
 	lastLaunchAt             time.Time
 	wasFullscreenBeforeYield bool
 	stopFocusWatch           context.CancelFunc
@@ -68,8 +75,23 @@ func NewApp() *App {
 	if err != nil {
 		panic(fmt.Sprintf("falha ao inicializar lista de desejos: %v", err))
 	}
+	emulatorsStore, err := emulators.NewStore()
+	if err != nil {
+		panic(fmt.Sprintf("falha ao inicializar emuladores: %v", err))
+	}
+	pluginsMgr, err := plugins.NewManager()
+	if err != nil {
+		panic(fmt.Sprintf("falha ao inicializar plugins: %v", err))
+	}
 
-	app := &App{store: store, settings: settingsStore, captures: capturesStore, wishlist: wishlistStore}
+	app := &App{
+		store:     store,
+		settings:  settingsStore,
+		captures:  capturesStore,
+		wishlist:  wishlistStore,
+		emulators: emulatorsStore,
+		plugins:   pluginsMgr,
+	}
 	app.bridge = inputbridge.NewManager(
 		func(st inputbridge.Status) {
 			if app.ctx != nil {
@@ -89,7 +111,12 @@ func NewApp() *App {
 			if !selfFocused {
 				if fg := launcher.GetForegroundWindowHandle(); fg != 0 && launcher.IsReturnableExternalWindow(fg) {
 					app.windowMu.Lock()
-					app.lastExternalHwnd = fg
+					prevAlive := app.lastExternalHwnd != 0 && launcher.IsReturnableWindowAlive(app.lastExternalHwnd)
+					if !launcher.IsNonGameAppWindow(fg) || !prevAlive {
+						if !launcher.IsNonGameAppWindow(fg) {
+							app.lastExternalHwnd = fg
+						}
+					}
 					app.windowMu.Unlock()
 				}
 				app.windowMu.Lock()
@@ -122,6 +149,8 @@ func NewApp() *App {
 			runtime.EventsEmit(app.ctx, "game:state", evt)
 		}
 	})
+	app.launcher.SetEmulators(emulatorsStore)
+	app.launcher.SetPlugins(pluginsMgr)
 	app.bridge.ApplyControllerConfig(toBridgeControllerConfig(settingsStore.Get().Controller))
 	app.bridge.StartBackgroundMonitor()
 	return app
@@ -230,7 +259,7 @@ func (a *App) runFocusWatcher(ctx context.Context) {
 				continue
 			}
 			fg := launcher.GetForegroundWindowHandle()
-			if fg == 0 || !launcher.IsReturnableExternalWindow(fg) {
+			if fg == 0 || !launcher.IsReturnableExternalWindow(fg) || launcher.IsNonGameAppWindow(fg) {
 				continue
 			}
 			var activePID uint32
@@ -244,8 +273,7 @@ func (a *App) runFocusWatcher(ctx context.Context) {
 			a.windowMu.Lock()
 			prev := a.lastExternalHwnd
 			prevAlive := prev != 0 && launcher.IsReturnableWindowAlive(prev)
-			recentlyLaunched := !a.lastLaunchAt.IsZero() && time.Since(a.lastLaunchAt) < 15*time.Minute
-			if !prevAlive || matchesRunning || isFsLike || recentlyLaunched {
+			if !prevAlive || matchesRunning || isFsLike {
 				a.lastExternalHwnd = fg
 			}
 			a.windowMu.Unlock()
@@ -285,13 +313,55 @@ func (a *App) DeleteGame(id string) error {
 }
 
 func (a *App) LaunchGame(id string) error {
-	err := a.launcher.Launch(id)
+	return a.LaunchGameWithOption(id, "")
+}
+
+// LaunchGameWithOption starts a game using an optional LaunchOption ID and records hints for window resume.
+func (a *App) LaunchGameWithOption(id, optionID string) error {
+	g, _ := a.store.Get(id)
+	err := a.launcher.LaunchWithOption(id, optionID)
 	if err == nil {
 		a.windowMu.Lock()
 		a.lastLaunchAt = time.Now()
+		a.lastLaunchedTitle = g.Title
+		a.lastLaunchedExec = g.ExecutablePath
+		a.lastLaunchedDir = g.WorkingDir
+		if g.EmulatorID != "" && a.emulators != nil {
+			if prof, pErr := a.emulators.Get(g.EmulatorID); pErr == nil {
+				a.lastLaunchedExec = prof.ExecutablePath
+				a.lastLaunchedDir = filepath.Dir(prof.ExecutablePath)
+			}
+		}
 		a.windowMu.Unlock()
 	}
 	return err
+}
+
+func (a *App) resolveReturnableGameHwnd() uintptr {
+	if a.launcher != nil {
+		if pid := a.launcher.ActiveGamePID(); pid > 0 {
+			if hwnd := launcher.FindMainWindowByPIDTree(pid); hwnd != 0 {
+				return hwnd
+			}
+		}
+	}
+	a.windowMu.Lock()
+	hwnd := a.lastExternalHwnd
+	title := a.lastLaunchedTitle
+	execPath := a.lastLaunchedExec
+	workDir := a.lastLaunchedDir
+	a.windowMu.Unlock()
+
+	if hwnd != 0 && launcher.IsReturnableWindowAlive(hwnd) && !launcher.IsNonGameAppWindow(hwnd) {
+		return hwnd
+	}
+	if hinted := launcher.FindGameWindowByHint(title, execPath, workDir); hinted != 0 {
+		return hinted
+	}
+	if hwnd != 0 && launcher.IsReturnableWindowAlive(hwnd) {
+		return hwnd
+	}
+	return 0
 }
 
 func (a *App) StopGame(id string) error {
@@ -307,28 +377,12 @@ func (a *App) HasReturnableGame() bool {
 	if a.launcher != nil && a.launcher.ActiveGamePID() > 0 {
 		return true
 	}
-	a.windowMu.Lock()
-	hwnd := a.lastExternalHwnd
-	a.windowMu.Unlock()
-	return hwnd != 0 && launcher.IsReturnableWindowAlive(hwnd)
+	return a.resolveReturnableGameHwnd() != 0
 }
 
 // FocusActiveGame restores and focuses the currently running game window (or the last external window).
 func (a *App) FocusActiveGame() bool {
-	var targetHwnd uintptr
-	if a.launcher != nil {
-		if pid := a.launcher.ActiveGamePID(); pid > 0 {
-			targetHwnd = launcher.FindMainWindowByPIDTree(pid)
-		}
-	}
-	if targetHwnd == 0 {
-		a.windowMu.Lock()
-		hwnd := a.lastExternalHwnd
-		a.windowMu.Unlock()
-		if hwnd != 0 && launcher.IsReturnableWindowAlive(hwnd) {
-			targetHwnd = hwnd
-		}
-	}
+	targetHwnd := a.resolveReturnableGameHwnd()
 	if targetHwnd == 0 {
 		a.windowMu.Lock()
 		a.lastExternalHwnd = 0
@@ -342,7 +396,19 @@ func (a *App) FocusActiveGame() bool {
 	a.lastExternalHwnd = targetHwnd
 	a.windowMu.Unlock()
 
-	return launcher.FocusExternalWindowAndYieldSelf(targetHwnd)
+	// 1. Bring game up FIRST while Pixelnite holds foreground lock.
+	launcher.BringWindowToForeground(targetHwnd)
+	// 2. Minimize Pixelnite through Wails (exact WebView2 HWND) AND Win32 fallback.
+	if a.ctx != nil {
+		runtime.WindowMinimise(a.ctx)
+	}
+	ok := launcher.FocusExternalWindowAndYieldSelf(targetHwnd)
+	// 3. Final focus nudge after window minimize animation settles.
+	time.Sleep(60 * time.Millisecond)
+	if launcher.GetForegroundWindowHandle() != targetHwnd {
+		ok = launcher.BringWindowToForeground(targetHwnd) || ok
+	}
+	return ok
 }
 
 func (a *App) GetRunningSessions() map[string]int64 {
@@ -1307,4 +1373,181 @@ func (a *App) ApplyUpdate(packageURL string) error {
 		}
 	}()
 	return nil
+}
+
+// BatchUpdateGames updates status, tags, platform, XInput, or deletes multiple selected games.
+func (a *App) BatchUpdateGames(input library.BatchUpdateInput) ([]library.Game, error) {
+	return a.store.BatchUpdate(input)
+}
+
+// GetEmulatorPresets returns built-in templates for popular emulators.
+func (a *App) GetEmulatorPresets() []emulators.EmulatorPreset {
+	return emulators.ListPresets()
+}
+
+// GetEmulators returns all saved emulator profiles.
+func (a *App) GetEmulators() []emulators.EmulatorProfile {
+	if a.emulators == nil {
+		return []emulators.EmulatorProfile{}
+	}
+	return a.emulators.List()
+}
+
+// SaveEmulator creates or updates an emulator profile.
+func (a *App) SaveEmulator(p emulators.EmulatorProfile) (emulators.EmulatorProfile, error) {
+	if a.emulators == nil {
+		return emulators.EmulatorProfile{}, errors.New("gerenciador de emuladores indisponível")
+	}
+	return a.emulators.Save(p)
+}
+
+// DeleteEmulator removes an emulator profile by ID.
+func (a *App) DeleteEmulator(id string) error {
+	if a.emulators == nil {
+		return errors.New("gerenciador de emuladores indisponível")
+	}
+	return a.emulators.Delete(id)
+}
+
+// ScanEmulatorRoms scans the ROMs folder configured on an emulator profile.
+func (a *App) ScanEmulatorRoms(emulatorID string) ([]emulators.RomCandidate, error) {
+	if a.emulators == nil {
+		return []emulators.RomCandidate{}, errors.New("gerenciador de emuladores indisponível")
+	}
+	existing := map[string]bool{}
+	for _, g := range a.store.List() {
+		if rp := strings.TrimSpace(g.RomPath); rp != "" {
+			existing[strings.ToLower(filepath.Clean(rp))] = true
+		}
+	}
+	return a.emulators.ScanRoms(emulatorID, existing)
+}
+
+// ImportEmulatorRoms imports selected ROMs into the library linked to the emulator profile.
+func (a *App) ImportEmulatorRoms(emulatorID string, roms []emulators.RomCandidate, fetchMetadata bool) (int, error) {
+	if a.emulators == nil {
+		return 0, errors.New("gerenciador de emuladores indisponível")
+	}
+	prof, err := a.emulators.Get(emulatorID)
+	if err != nil {
+		return 0, err
+	}
+	existing := map[string]bool{}
+	for _, g := range a.store.List() {
+		if rp := strings.TrimSpace(g.RomPath); rp != "" {
+			existing[strings.ToLower(filepath.Clean(rp))] = true
+		}
+	}
+	added := 0
+	for _, r := range roms {
+		romPath := filepath.Clean(strings.TrimSpace(r.RomPath))
+		if romPath == "" || existing[strings.ToLower(romPath)] {
+			continue
+		}
+		existing[strings.ToLower(romPath)] = true
+		title := strings.TrimSpace(r.Title)
+		if title == "" {
+			title = emulators.CleanRomTitle(filepath.Base(romPath))
+		}
+		g, aErr := a.store.Add(library.GameInput{
+			Title:          title,
+			ExecutablePath: prof.ExecutablePath,
+			WorkingDir:     filepath.Dir(prof.ExecutablePath),
+			Args:           emulators.BuildLaunchArgs(prof.ArgsTemplate, romPath),
+			EmulateXInput:  prof.EmulateXInput,
+			Platform:       prof.Platform,
+			EmulatorID:     prof.ID,
+			RomPath:        romPath,
+			Tags:           []string{"Emulador", prof.Platform},
+		})
+		if aErr != nil {
+			continue
+		}
+		added++
+		if fetchMetadata {
+			if meta, mErr := metadata.AutoFetchPTBR(g.Title); mErr == nil {
+				_, _ = a.store.ApplyMetadata(g.ID, meta)
+			}
+		}
+	}
+	return added, nil
+}
+
+// GetPlugins returns all discovered community plugins.
+func (a *App) GetPlugins() []plugins.PluginInfo {
+	if a.plugins == nil {
+		return []plugins.PluginInfo{}
+	}
+	return a.plugins.ListPlugins()
+}
+
+// SetPluginEnabled enables or disables a plugin manifest.
+func (a *App) SetPluginEnabled(id string, enabled bool) error {
+	if a.plugins == nil {
+		return errors.New("gerenciador de plugins indisponível")
+	}
+	return a.plugins.SetPluginEnabled(id, enabled)
+}
+
+// InstallPluginTemplate installs a starter plugin template into the plugins folder.
+func (a *App) InstallPluginTemplate(templateID string) (plugins.PluginInfo, error) {
+	if a.plugins == nil {
+		return plugins.PluginInfo{}, errors.New("gerenciador de plugins indisponível")
+	}
+	return a.plugins.InstallTemplate(templateID)
+}
+
+// DeletePlugin deletes a plugin folder from disk.
+func (a *App) DeletePlugin(id string) error {
+	if a.plugins == nil {
+		return errors.New("gerenciador de plugins indisponível")
+	}
+	return a.plugins.DeletePlugin(id)
+}
+
+// TestPluginHook executes a plugin hook with sample context to verify output.
+func (a *App) TestPluginHook(id, hook string) (plugins.ScriptLogEntry, error) {
+	if a.plugins == nil {
+		return plugins.ScriptLogEntry{}, errors.New("gerenciador de plugins indisponível")
+	}
+	return a.plugins.TestPlugin(id, hook)
+}
+
+// OpenPluginsFolder opens the plugins folder in Windows Explorer.
+func (a *App) OpenPluginsFolder() error {
+	if a.plugins == nil {
+		return errors.New("gerenciador de plugins indisponível")
+	}
+	return captures.OpenFolderInExplorer(a.plugins.Dir())
+}
+
+// GetGlobalScripts returns global pre/post-launch PowerShell scripts.
+func (a *App) GetGlobalScripts() plugins.GlobalScripts {
+	if a.plugins == nil {
+		return plugins.GlobalScripts{}
+	}
+	return a.plugins.GetGlobalScripts()
+}
+
+// SaveGlobalScripts persists global pre/post-launch PowerShell scripts.
+func (a *App) SaveGlobalScripts(s plugins.GlobalScripts) (plugins.GlobalScripts, error) {
+	if a.plugins == nil {
+		return plugins.GlobalScripts{}, errors.New("gerenciador de plugins indisponível")
+	}
+	return a.plugins.SaveGlobalScripts(s)
+}
+
+// GetScriptLogs returns recent plugin and script execution logs.
+func (a *App) GetScriptLogs() []plugins.ScriptLogEntry {
+	if a.plugins == nil {
+		return []plugins.ScriptLogEntry{}
+	}
+	return a.plugins.GetLogs()
+}
+
+// ClearScriptLogs clears the in-memory script log buffer.
+func (a *App) ClearScriptLogs() {
+	if a.plugins != nil {
+		a.plugins.ClearLogs()
+	}
 }

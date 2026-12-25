@@ -101,6 +101,8 @@ export interface HomeMenuProps {
   onOpenControllerSettings: () => void;
   onOpenScanner: () => void;
   onOpenSteamSync: () => void;
+  onOpenEmulators?: () => void;
+  onOpenPlugins?: () => void;
   storesOverview?: StoreInfo[];
   onOpenStoreSync: (storeId: StoreID) => void;
   appVersion?: string;
@@ -414,6 +416,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onOpenControllerSettings,
   onOpenScanner,
   onOpenSteamSync,
+  onOpenEmulators,
+  onOpenPlugins,
   storesOverview = [],
   onOpenStoreSync,
   appVersion = '1.0.0',
@@ -478,6 +482,30 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             icon: 'scan',
             onSelect: onOpenScanner,
           },
+          ...(!isFullscreen && onOpenEmulators
+            ? [
+                {
+                  id: 'emulators-roms',
+                  label: 'Emuladores e ROMs',
+                  sublabel: 'Configurar RetroArch, PCSX2, RPCS3, Dolphin e importar ROMs',
+                  badge: 'Desktop',
+                  icon: 'controller' as SettingsIconName,
+                  onSelect: onOpenEmulators,
+                },
+              ]
+            : []),
+          ...(!isFullscreen && onOpenPlugins
+            ? [
+                {
+                  id: 'plugins-scripts',
+                  label: 'Plugins e Scripts',
+                  sublabel: 'Extensões locais e scripts PowerShell antes/depois de abrir jogos',
+                  badge: 'Desktop',
+                  icon: 'sparkle' as SettingsIconName,
+                  onSelect: onOpenPlugins,
+                },
+              ]
+            : []),
           {
             id: 'fetch-all',
             label: fetchingAll
@@ -832,6 +860,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     onInstallVigem,
     onOpenCapturesFolder,
     onOpenControllerSettings,
+    onOpenEmulators,
+    onOpenPlugins,
     onOpenScanner,
     onOpenSteamSync,
     onOpenStoreSync,

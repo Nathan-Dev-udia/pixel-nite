@@ -9,9 +9,11 @@ import (
 	"sync"
 	"time"
 
+	"pixelnite/internal/emulators"
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/library"
 	"pixelnite/internal/metadata"
+	"pixelnite/internal/plugins"
 )
 
 // StateEvent is emitted when a launched game starts or exits.
@@ -27,6 +29,8 @@ type Manager struct {
 	mu        sync.Mutex
 	store     *library.Store
 	bridge    *inputbridge.Manager
+	emulators *emulators.Store
+	plugins   *plugins.Manager
 	running   map[string]*exec.Cmd
 	startedAt map[string]time.Time
 	onState   func(StateEvent)
@@ -43,16 +47,84 @@ func NewManager(store *library.Store, bridge *inputbridge.Manager, onState func(
 	}
 }
 
-// Launch starts a game executable and optionally activates controller emulation.
+// SetEmulators attaches the emulator profile store used to resolve ROM launch commands.
+func (m *Manager) SetEmulators(s *emulators.Store) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.emulators = s
+}
+
+// SetPlugins attaches the plugins/scripts manager for before/after game hooks.
+func (m *Manager) SetPlugins(p *plugins.Manager) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.plugins = p
+}
+
+// Launch starts a game using its default launch configuration.
 func (m *Manager) Launch(gameID string) error {
+	return m.LaunchWithOption(gameID, "")
+}
+
+// LaunchWithOption starts a game using an optional alternate LaunchOption ID, emulator profile, and pre/post hooks.
+func (m *Manager) LaunchWithOption(gameID, optionID string) error {
 	game, err := m.store.Get(gameID)
 	if err != nil {
 		return err
 	}
 
 	execPath := strings.TrimSpace(game.ExecutablePath)
+	rawArgs := strings.TrimSpace(game.Args)
+	workDir := strings.TrimSpace(game.WorkingDir)
+
+	m.mu.Lock()
+	emuStore := m.emulators
+	plugMgr := m.plugins
+	m.mu.Unlock()
+
+	optID := strings.TrimSpace(optionID)
+	if optID != "" {
+		for _, opt := range game.LaunchOptions {
+			if opt.ID == optID {
+				if strings.TrimSpace(opt.ExecutablePath) != "" {
+					execPath = strings.TrimSpace(opt.ExecutablePath)
+				}
+				rawArgs = strings.TrimSpace(opt.Args)
+				if strings.TrimSpace(opt.WorkingDir) != "" {
+					workDir = strings.TrimSpace(opt.WorkingDir)
+				}
+				break
+			}
+		}
+	} else if game.EmulatorID != "" && game.RomPath != "" && emuStore != nil {
+		if prof, pErr := emuStore.Get(game.EmulatorID); pErr == nil {
+			if strings.TrimSpace(prof.ExecutablePath) != "" {
+				execPath = strings.TrimSpace(prof.ExecutablePath)
+			}
+			rawArgs = emulators.BuildLaunchArgs(prof.ArgsTemplate, game.RomPath)
+			if workDir == "" && execPath != "" {
+				workDir = filepath.Dir(execPath)
+			}
+		}
+	}
+
+	if workDir == "" && execPath != "" && !strings.Contains(execPath, "://") && !strings.HasPrefix(strings.ToLower(execPath), "shell:") {
+		workDir = filepath.Dir(execPath)
+	}
+
+	hookCtx := plugins.HookContext{
+		GameID:         game.ID,
+		GameTitle:      game.Title,
+		ExecutablePath: execPath,
+		WorkingDir:     workDir,
+		Platform:       game.Platform,
+	}
+
 	lowerExec := strings.ToLower(execPath)
 	if strings.HasPrefix(lowerExec, "shell:") {
+		if plugMgr != nil {
+			plugMgr.RunHook("before_launch", hookCtx, game.PreLaunchScript)
+		}
 		if err := exec.Command("explorer.exe", execPath).Start(); err != nil {
 			return err
 		}
@@ -64,6 +136,9 @@ func (m *Manager) Launch(gameID string) error {
 		strings.HasPrefix(lowerExec, "uplay://") ||
 		strings.HasPrefix(lowerExec, "origin2://") ||
 		strings.HasPrefix(lowerExec, "goggalaxy://") {
+		if plugMgr != nil {
+			plugMgr.RunHook("before_launch", hookCtx, game.PreLaunchScript)
+		}
 		if err := exec.Command("rundll32", "url.dll,FileProtocolHandler", execPath).Start(); err != nil {
 			return err
 		}
@@ -80,21 +155,21 @@ func (m *Manager) Launch(gameID string) error {
 		m.mu.Unlock()
 		return errors.New("este jogo já está em execução")
 	}
+	m.mu.Unlock()
 
-	workDir := strings.TrimSpace(game.WorkingDir)
-	if workDir == "" {
-		workDir = filepath.Dir(game.ExecutablePath)
+	if plugMgr != nil {
+		plugMgr.RunHook("before_launch", hookCtx, game.PreLaunchScript)
 	}
 
-	args := splitArgs(game.Args)
-	cmd := exec.Command(game.ExecutablePath, args...)
+	args := splitArgs(rawArgs)
+	cmd := exec.Command(execPath, args...)
 	cmd.Dir = workDir
 
 	if err := cmd.Start(); err != nil {
-		m.mu.Unlock()
 		return err
 	}
 
+	m.mu.Lock()
 	startTime := time.Now()
 	m.running[game.ID] = cmd
 	m.startedAt[game.ID] = startTime
@@ -130,6 +205,12 @@ func (m *Manager) Launch(gameID string) error {
 		if latest, gErr := m.store.Get(game.ID); gErr == nil && latest.SteamAppID > 0 {
 			unlockedIDs, unlocked := metadata.LoadLocalUnlockedAchievementIDs(latest.SteamAppID)
 			_, _ = m.store.UpdateUnlockedAchievements(game.ID, unlocked, unlockedIDs)
+		}
+
+		if plugMgr != nil {
+			exitCtx := hookCtx
+			exitCtx.DurationSeconds = duration
+			plugMgr.RunHook("after_exit", exitCtx, game.PostExitScript)
 		}
 
 		if m.onState != nil {

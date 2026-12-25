@@ -13,6 +13,91 @@ export interface SearchResult {
   tinyImage: string;
 }
 
+export type CompletionStatus =
+  | ''
+  | 'backlog'
+  | 'playing'
+  | 'completed'
+  | 'beaten_100'
+  | 'on_hold'
+  | 'dropped';
+
+export interface LaunchOption {
+  id: string;
+  name: string;
+  executablePath?: string;
+  args?: string;
+  workingDir?: string;
+}
+
+export interface BatchUpdateInput {
+  gameIds: string[];
+  setCompletionStatus?: string;
+  addTags?: string[];
+  removeTags?: string[];
+  setEmulateXInput?: boolean;
+  setPlatform?: string;
+  deleteGames?: boolean;
+}
+
+export interface EmulatorPreset {
+  id: string;
+  name: string;
+  platform: string;
+  argsTemplate: string;
+  extensions: string[];
+  exeHints: string[];
+}
+
+export interface EmulatorProfile {
+  id: string;
+  name: string;
+  platform: string;
+  executablePath: string;
+  argsTemplate: string;
+  romsFolder: string;
+  extensions: string[];
+  emulateXInput: boolean;
+}
+
+export interface RomCandidate {
+  title: string;
+  romPath: string;
+  fileName: string;
+  sizeBytes: number;
+  alreadyAdded: boolean;
+}
+
+export interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  enabled: boolean;
+  dir: string;
+  hooks?: {
+    onBeforeLaunch?: string;
+    onAfterExit?: string;
+  };
+}
+
+export interface GlobalScripts {
+  preLaunchScript: string;
+  postExitScript: string;
+}
+
+export interface ScriptLogEntry {
+  timestamp: string;
+  event: string;
+  source: string;
+  gameTitle: string;
+  success: boolean;
+  durationMs: number;
+  output: string;
+  error?: string;
+}
+
 export interface Game {
   id: string;
   title: string;
@@ -36,6 +121,14 @@ export interface Game {
   achievementsTotal?: number;
   achievementsUnlocked?: number;
   achievements?: Achievement[];
+  completionStatus?: CompletionStatus | string;
+  tags?: string[];
+  platform?: string;
+  emulatorId?: string;
+  romPath?: string;
+  launchOptions?: LaunchOption[];
+  preLaunchScript?: string;
+  postExitScript?: string;
 }
 
 export interface GameInput {
@@ -46,6 +139,14 @@ export interface GameInput {
   coverDataUrl: string;
   heroDataUrl?: string;
   emulateXInput: boolean;
+  completionStatus?: CompletionStatus | string;
+  tags?: string[];
+  platform?: string;
+  emulatorId?: string;
+  romPath?: string;
+  launchOptions?: LaunchOption[];
+  preLaunchScript?: string;
+  postExitScript?: string;
 }
 
 export interface BridgeStatus {

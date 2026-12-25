@@ -1,13 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Game, GameInput, InputMode, SearchResult } from '../types';
+import { CompletionStatus, Game, GameInput, InputMode, LaunchOption, SearchResult } from '../types';
 import { PromptItem } from './ButtonPrompt';
 
 type FocusRowId = 'name' | 'xinput' | 'artwork' | 'advanced' | 'pick-exe' | 'footer';
+
+const STATUS_CHOICES: Array<{ value: CompletionStatus; label: string }> = [
+  { value: '', label: 'Não definido' },
+  { value: 'playing', label: 'Jogando' },
+  { value: 'backlog', label: 'Na fila (Backlog)' },
+  { value: 'completed', label: 'Zerado' },
+  { value: 'beaten_100', label: 'Platinado / 100%' },
+  { value: 'on_hold', label: 'Pausado' },
+  { value: 'dropped', label: 'Abandonado' },
+];
 
 interface GameModalProps {
   isOpen: boolean;
   editingGame: Game | null;
   inputMode?: InputMode;
+  isDesktopMode?: boolean;
   navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
   onClose: () => void;
   onSave: (input: GameInput, id?: string) => Promise<void>;
@@ -30,6 +41,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   isOpen,
   editingGame,
   inputMode = 'keyboard',
+  isDesktopMode = true,
   navHandlerRef,
   onClose,
   onSave,
@@ -48,6 +60,16 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [onlineCoverUrl, setOnlineCoverUrl] = useState('');
   const [onlineHeroUrl, setOnlineHeroUrl] = useState('');
   const [emulateXInput, setEmulateXInput] = useState(true);
+  const [completionStatus, setCompletionStatus] = useState<CompletionStatus>('');
+  const [platform, setPlatform] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState('');
+  const [emulatorId, setEmulatorId] = useState('');
+  const [romPath, setRomPath] = useState('');
+  const [launchOptions, setLaunchOptions] = useState<LaunchOption[]>([]);
+  const [preLaunchScript, setPreLaunchScript] = useState('');
+  const [postExitScript, setPostExitScript] = useState('');
+  const [desktopSection, setDesktopSection] = useState<'general' | 'launch' | 'scripts'>('general');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
@@ -95,6 +117,16 @@ export const GameModal: React.FC<GameModalProps> = ({
       setOnlineHeroUrl(editingGame.heroUrl || '');
       setOnlineQuery(editingGame.title);
       setEmulateXInput(editingGame.emulateXInput);
+      setCompletionStatus((editingGame.completionStatus as CompletionStatus) || '');
+      setPlatform(editingGame.platform || '');
+      setTags(Array.isArray(editingGame.tags) ? [...editingGame.tags] : []);
+      setTagDraft('');
+      setEmulatorId(editingGame.emulatorId || '');
+      setRomPath(editingGame.romPath || '');
+      setLaunchOptions(Array.isArray(editingGame.launchOptions) ? editingGame.launchOptions.map((o) => ({ ...o })) : []);
+      setPreLaunchScript(editingGame.preLaunchScript || '');
+      setPostExitScript(editingGame.postExitScript || '');
+      setDesktopSection('general');
       setAdvancedOpen(false);
       setFocusRow('xinput');
       setFooterBtnIdx(onDelete ? 2 : 1);
@@ -109,6 +141,16 @@ export const GameModal: React.FC<GameModalProps> = ({
       setOnlineHeroUrl('');
       setOnlineQuery('');
       setEmulateXInput(true);
+      setCompletionStatus('');
+      setPlatform('');
+      setTags([]);
+      setTagDraft('');
+      setEmulatorId('');
+      setRomPath('');
+      setLaunchOptions([]);
+      setPreLaunchScript('');
+      setPostExitScript('');
+      setDesktopSection('general');
       setAdvancedOpen(true);
       setFocusRow('pick-exe');
       setFooterBtnIdx(1);
@@ -238,6 +280,14 @@ export const GameModal: React.FC<GameModalProps> = ({
           coverDataUrl,
           heroDataUrl,
           emulateXInput,
+          completionStatus,
+          platform: platform.trim(),
+          tags,
+          emulatorId,
+          romPath,
+          launchOptions: launchOptions.filter((o) => o.name.trim() !== ''),
+          preLaunchScript: preLaunchScript.trim(),
+          postExitScript: postExitScript.trim(),
         },
         editingGame?.id
       );
@@ -256,6 +306,14 @@ export const GameModal: React.FC<GameModalProps> = ({
     coverDataUrl,
     heroDataUrl,
     emulateXInput,
+    completionStatus,
+    platform,
+    tags,
+    emulatorId,
+    romPath,
+    launchOptions,
+    preLaunchScript,
+    postExitScript,
     editingGame,
     onSave,
     onClose,
@@ -708,6 +766,198 @@ export const GameModal: React.FC<GameModalProps> = ({
                   ))
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Desktop-only Curation: Status, Platform, Tags, Multi Launch Options & Scripts */}
+          {isDesktopMode && (
+            <div className="gm-desktop-panel">
+              <div className="dm-tabs gm-desktop-tabs">
+                <button
+                  type="button"
+                  className={desktopSection === 'general' ? 'active' : ''}
+                  onClick={() => setDesktopSection('general')}
+                >
+                  Organização &amp; Tags
+                </button>
+                <button
+                  type="button"
+                  className={desktopSection === 'launch' ? 'active' : ''}
+                  onClick={() => setDesktopSection('launch')}
+                >
+                  Opções de Execução ({launchOptions.length})
+                </button>
+                <button
+                  type="button"
+                  className={desktopSection === 'scripts' ? 'active' : ''}
+                  onClick={() => setDesktopSection('scripts')}
+                >
+                  Scripts PowerShell
+                </button>
+              </div>
+
+              {desktopSection === 'general' && (
+                <div className="gm-desktop-body">
+                  <div className="field-grid">
+                    <label className="field">
+                      <span>Status de conclusão</span>
+                      <select
+                        value={completionStatus}
+                        onChange={(e) => setCompletionStatus(e.target.value as CompletionStatus)}
+                      >
+                        {STATUS_CHOICES.map((ch) => (
+                          <option key={ch.value || 'none'} value={ch.value}>
+                            {ch.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>Plataforma</span>
+                      <input
+                        type="text"
+                        value={platform}
+                        placeholder="Ex.: PC, PlayStation 2, Switch..."
+                        onChange={(e) => setPlatform(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="field">
+                    <span>Tags personalizadas</span>
+                    <div className="dm-input-row">
+                      <input
+                        type="text"
+                        value={tagDraft}
+                        placeholder="Ex.: Co-op, Favorito, Mods (Enter para adicionar)"
+                        onChange={(e) => setTagDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const t = tagDraft.trim();
+                            if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) {
+                              setTags((prev) => [...prev, t]);
+                            }
+                            setTagDraft('');
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          const t = tagDraft.trim();
+                          if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) {
+                            setTags((prev) => [...prev, t]);
+                          }
+                          setTagDraft('');
+                        }}
+                      >
+                        + Tag
+                      </button>
+                    </div>
+                    {tags.length > 0 && (
+                      <div className="gm-tag-chips">
+                        {tags.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            className="gm-tag-chip"
+                            onClick={() => setTags((prev) => prev.filter((x) => x !== t))}
+                            title="Clique para remover"
+                          >
+                            {t} ✕
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {desktopSection === 'launch' && (
+                <div className="gm-desktop-body">
+                  <small className="dm-sub">
+                    Adicione opções extras (ex.: DirectX 12, DirectX 11, Launcher de Mods). Ao iniciar o jogo, você poderá escolher qual opção executar.
+                  </small>
+                  {launchOptions.map((opt, idx) => (
+                    <div key={opt.id || idx} className="gm-launch-opt-row">
+                      <input
+                        type="text"
+                        placeholder="Nome (ex.: DirectX 12)"
+                        value={opt.name}
+                        onChange={(e) =>
+                          setLaunchOptions((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <input
+                        type="text"
+                        placeholder="Argumentos (ex.: -dx12)"
+                        value={opt.args || ''}
+                        onChange={(e) =>
+                          setLaunchOptions((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, args: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <input
+                        type="text"
+                        placeholder="Executável opcional (.exe)"
+                        value={opt.executablePath || ''}
+                        onChange={(e) =>
+                          setLaunchOptions((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, executablePath: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => setLaunchOptions((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      setLaunchOptions((prev) => [
+                        ...prev,
+                        { id: `opt-${Date.now()}`, name: '', args: '', executablePath: '' },
+                      ])
+                    }
+                  >
+                    + Adicionar opção de execução
+                  </button>
+                </div>
+              )}
+
+              {desktopSection === 'scripts' && (
+                <div className="gm-desktop-body">
+                  <label className="field">
+                    <span>Script antes de abrir este jogo (PowerShell)</span>
+                    <textarea
+                      rows={3}
+                      value={preLaunchScript}
+                      placeholder="# Ex.: iniciar launcher de mods, trocar resolução/HDR..."
+                      onChange={(e) => setPreLaunchScript(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Script depois de fechar este jogo (PowerShell)</span>
+                    <textarea
+                      rows={3}
+                      value={postExitScript}
+                      placeholder="# Ex.: backup de saves, restaurar resolução..."
+                      onChange={(e) => setPostExitScript(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
           )}
 

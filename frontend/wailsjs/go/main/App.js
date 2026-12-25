@@ -18,6 +18,10 @@ export function AutoFetchMetadata(arg1) {
   return window['go']['main']['App']['AutoFetchMetadata'](arg1);
 }
 
+export function BatchUpdateGames(arg1) {
+  return window['go']['main']['App']['BatchUpdateGames'](arg1);
+}
+
 export function CancelSteamLogin() {
   return window['go']['main']['App']['CancelSteamLogin']();
 }
@@ -38,6 +42,10 @@ export function ClearNotifications() {
   return window['go']['main']['App']['ClearNotifications']();
 }
 
+export function ClearScriptLogs() {
+  return window['go']['main']['App']['ClearScriptLogs']();
+}
+
 export function CompareStoreGameOffers(arg1, arg2) {
   return window['go']['main']['App']['CompareStoreGameOffers'](arg1, arg2);
 }
@@ -50,8 +58,16 @@ export function DeleteCapture(arg1) {
   return window['go']['main']['App']['DeleteCapture'](arg1);
 }
 
+export function DeleteEmulator(arg1) {
+  return window['go']['main']['App']['DeleteEmulator'](arg1);
+}
+
 export function DeleteGame(arg1) {
   return window['go']['main']['App']['DeleteGame'](arg1);
+}
+
+export function DeletePlugin(arg1) {
+  return window['go']['main']['App']['DeletePlugin'](arg1);
 }
 
 export function DetectLocalSteamAccounts() {
@@ -90,12 +106,28 @@ export function GetControllers() {
   return window['go']['main']['App']['GetControllers']();
 }
 
+export function GetEmulatorPresets() {
+  return window['go']['main']['App']['GetEmulatorPresets']();
+}
+
+export function GetEmulators() {
+  return window['go']['main']['App']['GetEmulators']();
+}
+
 export function GetFeaturedStoreDeals() {
   return window['go']['main']['App']['GetFeaturedStoreDeals']();
 }
 
 export function GetGames() {
   return window['go']['main']['App']['GetGames']();
+}
+
+export function GetGlobalScripts() {
+  return window['go']['main']['App']['GetGlobalScripts']();
+}
+
+export function GetPlugins() {
+  return window['go']['main']['App']['GetPlugins']();
 }
 
 export function GetPromoNotifications() {
@@ -108,6 +140,10 @@ export function GetRunningGameIDs() {
 
 export function GetRunningSessions() {
   return window['go']['main']['App']['GetRunningSessions']();
+}
+
+export function GetScriptLogs() {
+  return window['go']['main']['App']['GetScriptLogs']();
 }
 
 export function GetSettings() {
@@ -142,12 +178,20 @@ export function ImportCapture(arg1) {
   return window['go']['main']['App']['ImportCapture'](arg1);
 }
 
+export function ImportEmulatorRoms(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ImportEmulatorRoms'](arg1, arg2, arg3);
+}
+
 export function ImportScannedGames(arg1) {
   return window['go']['main']['App']['ImportScannedGames'](arg1);
 }
 
 export function ImportStoreGames(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportStoreGames'](arg1, arg2, arg3);
+}
+
+export function InstallPluginTemplate(arg1) {
+  return window['go']['main']['App']['InstallPluginTemplate'](arg1);
 }
 
 export function InstallViGEmBus() {
@@ -162,8 +206,16 @@ export function LaunchGame(arg1) {
   return window['go']['main']['App']['LaunchGame'](arg1);
 }
 
+export function LaunchGameWithOption(arg1, arg2) {
+  return window['go']['main']['App']['LaunchGameWithOption'](arg1, arg2);
+}
+
 export function OpenCapturesFolder() {
   return window['go']['main']['App']['OpenCapturesFolder']();
+}
+
+export function OpenPluginsFolder() {
+  return window['go']['main']['App']['OpenPluginsFolder']();
 }
 
 export function OpenUpdateURL(arg1) {
@@ -198,8 +250,20 @@ export function RemoveFromWishlist(arg1) {
   return window['go']['main']['App']['RemoveFromWishlist'](arg1);
 }
 
+export function SaveEmulator(arg1) {
+  return window['go']['main']['App']['SaveEmulator'](arg1);
+}
+
+export function SaveGlobalScripts(arg1) {
+  return window['go']['main']['App']['SaveGlobalScripts'](arg1);
+}
+
 export function ScanConfiguredFolders() {
   return window['go']['main']['App']['ScanConfiguredFolders']();
+}
+
+export function ScanEmulatorRoms(arg1) {
+  return window['go']['main']['App']['ScanEmulatorRoms'](arg1);
 }
 
 export function ScanFolder(arg1) {
@@ -218,6 +282,10 @@ export function SearchStoreDeals(arg1) {
   return window['go']['main']['App']['SearchStoreDeals'](arg1);
 }
 
+export function SetPluginEnabled(arg1, arg2) {
+  return window['go']['main']['App']['SetPluginEnabled'](arg1, arg2);
+}
+
 export function ShouldStartFullscreen() {
   return window['go']['main']['App']['ShouldStartFullscreen']();
 }
@@ -232,6 +300,10 @@ export function StopGame(arg1) {
 
 export function SyncSteamLibrary(arg1) {
   return window['go']['main']['App']['SyncSteamLibrary'](arg1);
+}
+
+export function TestPluginHook(arg1, arg2) {
+  return window['go']['main']['App']['TestPluginHook'](arg1, arg2);
 }
 
 export function ToggleFullscreen() {

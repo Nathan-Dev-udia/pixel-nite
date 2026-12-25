@@ -290,6 +290,79 @@ export namespace deals {
 
 }
 
+export namespace emulators {
+	
+	export class EmulatorPreset {
+	    id: string;
+	    name: string;
+	    platform: string;
+	    argsTemplate: string;
+	    extensions: string[];
+	    exeHints: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EmulatorPreset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.platform = source["platform"];
+	        this.argsTemplate = source["argsTemplate"];
+	        this.extensions = source["extensions"];
+	        this.exeHints = source["exeHints"];
+	    }
+	}
+	export class EmulatorProfile {
+	    id: string;
+	    name: string;
+	    platform: string;
+	    executablePath: string;
+	    argsTemplate: string;
+	    romsFolder: string;
+	    extensions: string[];
+	    emulateXInput: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EmulatorProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.platform = source["platform"];
+	        this.executablePath = source["executablePath"];
+	        this.argsTemplate = source["argsTemplate"];
+	        this.romsFolder = source["romsFolder"];
+	        this.extensions = source["extensions"];
+	        this.emulateXInput = source["emulateXInput"];
+	    }
+	}
+	export class RomCandidate {
+	    title: string;
+	    romPath: string;
+	    fileName: string;
+	    sizeBytes: number;
+	    alreadyAdded: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RomCandidate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.romPath = source["romPath"];
+	        this.fileName = source["fileName"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.alreadyAdded = source["alreadyAdded"];
+	    }
+	}
+
+}
+
 export namespace inputbridge {
 	
 	export class ControllerTelemetry {
@@ -365,6 +438,50 @@ export namespace library {
 	        this.unlocked = source["unlocked"];
 	    }
 	}
+	export class BatchUpdateInput {
+	    gameIds: string[];
+	    setCompletionStatus?: string;
+	    addTags?: string[];
+	    removeTags?: string[];
+	    setEmulateXInput?: boolean;
+	    setPlatform?: string;
+	    deleteGames?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BatchUpdateInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.gameIds = source["gameIds"];
+	        this.setCompletionStatus = source["setCompletionStatus"];
+	        this.addTags = source["addTags"];
+	        this.removeTags = source["removeTags"];
+	        this.setEmulateXInput = source["setEmulateXInput"];
+	        this.setPlatform = source["setPlatform"];
+	        this.deleteGames = source["deleteGames"];
+	    }
+	}
+	export class LaunchOption {
+	    id: string;
+	    name: string;
+	    executablePath?: string;
+	    args?: string;
+	    workingDir?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LaunchOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.executablePath = source["executablePath"];
+	        this.args = source["args"];
+	        this.workingDir = source["workingDir"];
+	    }
+	}
 	export class Game {
 	    id: string;
 	    title: string;
@@ -388,6 +505,14 @@ export namespace library {
 	    achievementsTotal?: number;
 	    achievementsUnlocked?: number;
 	    achievements?: Achievement[];
+	    completionStatus?: string;
+	    tags?: string[];
+	    platform?: string;
+	    emulatorId?: string;
+	    romPath?: string;
+	    launchOptions?: LaunchOption[];
+	    preLaunchScript?: string;
+	    postExitScript?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Game(source);
@@ -417,6 +542,14 @@ export namespace library {
 	        this.achievementsTotal = source["achievementsTotal"];
 	        this.achievementsUnlocked = source["achievementsUnlocked"];
 	        this.achievements = this.convertValues(source["achievements"], Achievement);
+	        this.completionStatus = source["completionStatus"];
+	        this.tags = source["tags"];
+	        this.platform = source["platform"];
+	        this.emulatorId = source["emulatorId"];
+	        this.romPath = source["romPath"];
+	        this.launchOptions = this.convertValues(source["launchOptions"], LaunchOption);
+	        this.preLaunchScript = source["preLaunchScript"];
+	        this.postExitScript = source["postExitScript"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -445,6 +578,14 @@ export namespace library {
 	    coverDataUrl: string;
 	    heroDataUrl?: string;
 	    emulateXInput: boolean;
+	    completionStatus?: string;
+	    tags?: string[];
+	    platform?: string;
+	    emulatorId?: string;
+	    romPath?: string;
+	    launchOptions?: LaunchOption[];
+	    preLaunchScript?: string;
+	    postExitScript?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new GameInput(source);
@@ -459,7 +600,33 @@ export namespace library {
 	        this.coverDataUrl = source["coverDataUrl"];
 	        this.heroDataUrl = source["heroDataUrl"];
 	        this.emulateXInput = source["emulateXInput"];
+	        this.completionStatus = source["completionStatus"];
+	        this.tags = source["tags"];
+	        this.platform = source["platform"];
+	        this.emulatorId = source["emulatorId"];
+	        this.romPath = source["romPath"];
+	        this.launchOptions = this.convertValues(source["launchOptions"], LaunchOption);
+	        this.preLaunchScript = source["preLaunchScript"];
+	        this.postExitScript = source["postExitScript"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -480,6 +647,110 @@ export namespace metadata {
 	        this.appId = source["appId"];
 	        this.name = source["name"];
 	        this.tinyImage = source["tinyImage"];
+	    }
+	}
+
+}
+
+export namespace plugins {
+	
+	export class GlobalScripts {
+	    preLaunchScript: string;
+	    postExitScript: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GlobalScripts(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.preLaunchScript = source["preLaunchScript"];
+	        this.postExitScript = source["postExitScript"];
+	    }
+	}
+	export class PluginHooks {
+	    onBeforeLaunch?: string;
+	    onAfterExit?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginHooks(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.onBeforeLaunch = source["onBeforeLaunch"];
+	        this.onAfterExit = source["onAfterExit"];
+	    }
+	}
+	export class PluginInfo {
+	    id: string;
+	    name: string;
+	    version: string;
+	    author: string;
+	    description: string;
+	    enabled: boolean;
+	    // Go type: PluginHooks
+	    hooks: any;
+	    dir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.version = source["version"];
+	        this.author = source["author"];
+	        this.description = source["description"];
+	        this.enabled = source["enabled"];
+	        this.hooks = this.convertValues(source["hooks"], null);
+	        this.dir = source["dir"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ScriptLogEntry {
+	    timestamp: string;
+	    event: string;
+	    source: string;
+	    gameTitle: string;
+	    success: boolean;
+	    durationMs: number;
+	    output: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScriptLogEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.timestamp = source["timestamp"];
+	        this.event = source["event"];
+	        this.source = source["source"];
+	        this.gameTitle = source["gameTitle"];
+	        this.success = source["success"];
+	        this.durationMs = source["durationMs"];
+	        this.output = source["output"];
+	        this.error = source["error"];
 	    }
 	}
 

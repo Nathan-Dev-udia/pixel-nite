@@ -26,41 +26,138 @@ type Achievement struct {
 	Unlocked    bool   `json:"unlocked"`
 }
 
+// LaunchOption represents an alternate executable/arguments launch choice for a game (e.g., DX11, DX12, Mod Launcher).
+type LaunchOption struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	ExecutablePath string `json:"executablePath,omitempty"`
+	Args           string `json:"args,omitempty"`
+	WorkingDir     string `json:"workingDir,omitempty"`
+}
+
 // Game represents an executable game registered in Pixelnite.
 type Game struct {
-	ID                   string        `json:"id"`
-	Title                string        `json:"title"`
-	ExecutablePath       string        `json:"executablePath"`
-	WorkingDir           string        `json:"workingDir"`
-	Args                 string        `json:"args"`
-	CoverDataURL         string        `json:"coverDataUrl"`
-	HeroDataURL          string        `json:"heroDataUrl,omitempty"`
-	EmulateXInput        bool          `json:"emulateXInput"`
-	PlayTimeSeconds      int64         `json:"playTimeSeconds"`
-	LastPlayedAt         string        `json:"lastPlayedAt"`
-	CreatedAt            string        `json:"createdAt"`
-	SteamAppID           int           `json:"steamAppId,omitempty"`
-	Source               string        `json:"source,omitempty"`
-	Synopsis             string        `json:"synopsis,omitempty"`
-	Developer            string        `json:"developer,omitempty"`
-	ReleaseDate          string        `json:"releaseDate,omitempty"`
-	Genres               []string      `json:"genres,omitempty"`
-	CoverURL             string        `json:"coverUrl,omitempty"`
-	HeroURL              string        `json:"heroUrl,omitempty"`
-	AchievementsTotal    int           `json:"achievementsTotal,omitempty"`
-	AchievementsUnlocked int           `json:"achievementsUnlocked,omitempty"`
-	Achievements         []Achievement `json:"achievements,omitempty"`
+	ID                   string         `json:"id"`
+	Title                string         `json:"title"`
+	ExecutablePath       string         `json:"executablePath"`
+	WorkingDir           string         `json:"workingDir"`
+	Args                 string         `json:"args"`
+	CoverDataURL         string         `json:"coverDataUrl"`
+	HeroDataURL          string         `json:"heroDataUrl,omitempty"`
+	EmulateXInput        bool           `json:"emulateXInput"`
+	PlayTimeSeconds      int64          `json:"playTimeSeconds"`
+	LastPlayedAt         string         `json:"lastPlayedAt"`
+	CreatedAt            string         `json:"createdAt"`
+	SteamAppID           int            `json:"steamAppId,omitempty"`
+	Source               string         `json:"source,omitempty"`
+	Synopsis             string         `json:"synopsis,omitempty"`
+	Developer            string         `json:"developer,omitempty"`
+	ReleaseDate          string         `json:"releaseDate,omitempty"`
+	Genres               []string       `json:"genres,omitempty"`
+	CoverURL             string         `json:"coverUrl,omitempty"`
+	HeroURL              string         `json:"heroUrl,omitempty"`
+	AchievementsTotal    int            `json:"achievementsTotal,omitempty"`
+	AchievementsUnlocked int            `json:"achievementsUnlocked,omitempty"`
+	Achievements         []Achievement  `json:"achievements,omitempty"`
+	CompletionStatus     string         `json:"completionStatus,omitempty"`
+	Tags                 []string       `json:"tags,omitempty"`
+	Platform             string         `json:"platform,omitempty"`
+	EmulatorID           string         `json:"emulatorId,omitempty"`
+	RomPath              string         `json:"romPath,omitempty"`
+	LaunchOptions        []LaunchOption `json:"launchOptions,omitempty"`
+	PreLaunchScript      string         `json:"preLaunchScript,omitempty"`
+	PostExitScript       string         `json:"postExitScript,omitempty"`
 }
 
 // GameInput holds editable fields when creating or updating a game.
 type GameInput struct {
-	Title          string `json:"title"`
-	ExecutablePath string `json:"executablePath"`
-	WorkingDir     string `json:"workingDir"`
-	Args           string `json:"args"`
-	CoverDataURL   string `json:"coverDataUrl"`
-	HeroDataURL    string `json:"heroDataUrl,omitempty"`
-	EmulateXInput  bool   `json:"emulateXInput"`
+	Title            string         `json:"title"`
+	ExecutablePath   string         `json:"executablePath"`
+	WorkingDir       string         `json:"workingDir"`
+	Args             string         `json:"args"`
+	CoverDataURL     string         `json:"coverDataUrl"`
+	HeroDataURL      string         `json:"heroDataUrl,omitempty"`
+	EmulateXInput    bool           `json:"emulateXInput"`
+	CompletionStatus string         `json:"completionStatus,omitempty"`
+	Tags             []string       `json:"tags,omitempty"`
+	Platform         string         `json:"platform,omitempty"`
+	EmulatorID       string         `json:"emulatorId,omitempty"`
+	RomPath          string         `json:"romPath,omitempty"`
+	LaunchOptions    []LaunchOption `json:"launchOptions,omitempty"`
+	PreLaunchScript  string         `json:"preLaunchScript,omitempty"`
+	PostExitScript   string         `json:"postExitScript,omitempty"`
+}
+
+// BatchUpdateInput defines fields to apply across multiple selected games at once.
+type BatchUpdateInput struct {
+	GameIDs             []string `json:"gameIds"`
+	SetCompletionStatus *string  `json:"setCompletionStatus,omitempty"`
+	AddTags             []string `json:"addTags,omitempty"`
+	RemoveTags          []string `json:"removeTags,omitempty"`
+	SetEmulateXInput    *bool    `json:"setEmulateXInput,omitempty"`
+	SetPlatform         *string  `json:"setPlatform,omitempty"`
+	DeleteGames         bool     `json:"deleteGames,omitempty"`
+}
+
+func normalizeCompletionStatus(status string) string {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "backlog", "playing", "completed", "beaten_100", "on_hold", "dropped":
+		return strings.ToLower(strings.TrimSpace(status))
+	default:
+		return ""
+	}
+}
+
+func normalizeTags(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(raw))
+	for _, t := range raw {
+		trimmed := strings.TrimSpace(t)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func normalizeLaunchOptions(raw []LaunchOption) []LaunchOption {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]LaunchOption, 0, len(raw))
+	for _, o := range raw {
+		name := strings.TrimSpace(o.Name)
+		if name == "" {
+			continue
+		}
+		id := strings.TrimSpace(o.ID)
+		if id == "" {
+			id = "opt-" + newID()
+		}
+		out = append(out, LaunchOption{
+			ID:             id,
+			Name:           name,
+			ExecutablePath: strings.TrimSpace(o.ExecutablePath),
+			Args:           strings.TrimSpace(o.Args),
+			WorkingDir:     strings.TrimSpace(o.WorkingDir),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // Store persists the game library as JSON in the user's AppData directory.
@@ -80,9 +177,13 @@ func NewStore() (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
+	return NewStoreAt(filepath.Join(dir, "library.json"))
+}
 
+// NewStoreAt opens or creates a library store at a custom file path (useful for tests).
+func NewStoreAt(filePath string) (*Store, error) {
 	s := &Store{
-		filePath: filepath.Join(dir, "library.json"),
+		filePath: filePath,
 		games:    []Game{},
 	}
 	if err := s.load(); err != nil {
@@ -162,15 +263,23 @@ func (s *Store) Add(input GameInput) (Game, error) {
 	}
 
 	g := Game{
-		ID:             newID(),
-		Title:          input.Title,
-		ExecutablePath: input.ExecutablePath,
-		WorkingDir:     strings.TrimSpace(input.WorkingDir),
-		Args:           strings.TrimSpace(input.Args),
-		CoverDataURL:   input.CoverDataURL,
-		HeroDataURL:    input.HeroDataURL,
-		EmulateXInput:  input.EmulateXInput,
-		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
+		ID:               newID(),
+		Title:            input.Title,
+		ExecutablePath:   input.ExecutablePath,
+		WorkingDir:       strings.TrimSpace(input.WorkingDir),
+		Args:             strings.TrimSpace(input.Args),
+		CoverDataURL:     input.CoverDataURL,
+		HeroDataURL:      input.HeroDataURL,
+		EmulateXInput:    input.EmulateXInput,
+		CompletionStatus: normalizeCompletionStatus(input.CompletionStatus),
+		Tags:             normalizeTags(input.Tags),
+		Platform:         strings.TrimSpace(input.Platform),
+		EmulatorID:       strings.TrimSpace(input.EmulatorID),
+		RomPath:          strings.TrimSpace(input.RomPath),
+		LaunchOptions:    normalizeLaunchOptions(input.LaunchOptions),
+		PreLaunchScript:  strings.TrimSpace(input.PreLaunchScript),
+		PostExitScript:   strings.TrimSpace(input.PostExitScript),
+		CreatedAt:        time.Now().UTC().Format(time.RFC3339),
 	}
 
 	s.mu.Lock()
@@ -221,15 +330,23 @@ func (s *Store) AddBatch(inputs []GameInput) ([]Game, error) {
 		}
 
 		g := Game{
-			ID:             newID(),
-			Title:          title,
-			ExecutablePath: execPath,
-			WorkingDir:     workDir,
-			Args:           strings.TrimSpace(input.Args),
-			CoverDataURL:   input.CoverDataURL,
-			HeroDataURL:    input.HeroDataURL,
-			EmulateXInput:  input.EmulateXInput,
-			CreatedAt:      now,
+			ID:               newID(),
+			Title:            title,
+			ExecutablePath:   execPath,
+			WorkingDir:       workDir,
+			Args:             strings.TrimSpace(input.Args),
+			CoverDataURL:     input.CoverDataURL,
+			HeroDataURL:      input.HeroDataURL,
+			EmulateXInput:    input.EmulateXInput,
+			CompletionStatus: normalizeCompletionStatus(input.CompletionStatus),
+			Tags:             normalizeTags(input.Tags),
+			Platform:         strings.TrimSpace(input.Platform),
+			EmulatorID:       strings.TrimSpace(input.EmulatorID),
+			RomPath:          strings.TrimSpace(input.RomPath),
+			LaunchOptions:    normalizeLaunchOptions(input.LaunchOptions),
+			PreLaunchScript:  strings.TrimSpace(input.PreLaunchScript),
+			PostExitScript:   strings.TrimSpace(input.PostExitScript),
+			CreatedAt:        now,
 		}
 		s.games = append(s.games, g)
 		added = append(added, g)
@@ -269,6 +386,14 @@ func (s *Store) Update(id string, input GameInput) (Game, error) {
 			s.games[i].CoverDataURL = input.CoverDataURL
 			s.games[i].HeroDataURL = input.HeroDataURL
 			s.games[i].EmulateXInput = input.EmulateXInput
+			s.games[i].CompletionStatus = normalizeCompletionStatus(input.CompletionStatus)
+			s.games[i].Tags = normalizeTags(input.Tags)
+			s.games[i].Platform = strings.TrimSpace(input.Platform)
+			s.games[i].EmulatorID = strings.TrimSpace(input.EmulatorID)
+			s.games[i].RomPath = strings.TrimSpace(input.RomPath)
+			s.games[i].LaunchOptions = normalizeLaunchOptions(input.LaunchOptions)
+			s.games[i].PreLaunchScript = strings.TrimSpace(input.PreLaunchScript)
+			s.games[i].PostExitScript = strings.TrimSpace(input.PostExitScript)
 			if err := s.saveLocked(); err != nil {
 				return Game{}, err
 			}
@@ -561,6 +686,77 @@ func (s *Store) UpsertStoreGame(source, title, execPath, workDir string) (Game, 
 		return Game{}, false, err
 	}
 	return g, true, nil
+}
+
+// BatchUpdate applies status, tags, platform, XInput, or deletion across multiple games in a single write.
+func (s *Store) BatchUpdate(input BatchUpdateInput) ([]Game, error) {
+	if len(input.GameIDs) == 0 {
+		return s.List(), nil
+	}
+	idSet := make(map[string]bool, len(input.GameIDs))
+	for _, id := range input.GameIDs {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			idSet[trimmed] = true
+		}
+	}
+	if len(idSet) == 0 {
+		return s.List(), nil
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if input.DeleteGames {
+		kept := make([]Game, 0, len(s.games))
+		for _, g := range s.games {
+			if !idSet[g.ID] {
+				kept = append(kept, g)
+			}
+		}
+		s.games = kept
+	} else {
+		addTags := normalizeTags(input.AddTags)
+		removeSet := map[string]bool{}
+		for _, t := range input.RemoveTags {
+			if k := strings.ToLower(strings.TrimSpace(t)); k != "" {
+				removeSet[k] = true
+			}
+		}
+		for i := range s.games {
+			if !idSet[s.games[i].ID] {
+				continue
+			}
+			if input.SetCompletionStatus != nil {
+				s.games[i].CompletionStatus = normalizeCompletionStatus(*input.SetCompletionStatus)
+			}
+			if input.SetEmulateXInput != nil {
+				s.games[i].EmulateXInput = *input.SetEmulateXInput
+			}
+			if input.SetPlatform != nil {
+				s.games[i].Platform = strings.TrimSpace(*input.SetPlatform)
+			}
+			if len(addTags) > 0 || len(removeSet) > 0 {
+				var next []string
+				for _, existing := range s.games[i].Tags {
+					if !removeSet[strings.ToLower(strings.TrimSpace(existing))] {
+						next = append(next, existing)
+					}
+				}
+				next = append(next, addTags...)
+				s.games[i].Tags = normalizeTags(next)
+			}
+		}
+	}
+
+	if err := s.saveLocked(); err != nil {
+		return nil, err
+	}
+	out := make([]Game, len(s.games))
+	copy(out, s.games)
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
+	})
+	return out, nil
 }
 
 // Delete removes a game from the library.

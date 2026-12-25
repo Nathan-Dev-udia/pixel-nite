@@ -8,6 +8,8 @@ import {deals} from '../models';
 import {steam} from '../models';
 import {settings} from '../models';
 import {inputbridge} from '../models';
+import {emulators} from '../models';
+import {plugins} from '../models';
 import {stores} from '../models';
 import {scanner} from '../models';
 import {metadata} from '../models';
@@ -20,6 +22,8 @@ export function ApplyUpdate(arg1:string):Promise<void>;
 
 export function AutoFetchMetadata(arg1:string):Promise<library.Game>;
 
+export function BatchUpdateGames(arg1:library.BatchUpdateInput):Promise<Array<library.Game>>;
+
 export function CancelSteamLogin():Promise<void>;
 
 export function CaptureScreen(arg1:string):Promise<captures.Capture>;
@@ -30,13 +34,19 @@ export function CheckWishlistPromos():Promise<wishlist.PromoCheckResult>;
 
 export function ClearNotifications():Promise<void>;
 
+export function ClearScriptLogs():Promise<void>;
+
 export function CompareStoreGameOffers(arg1:number,arg2:string):Promise<deals.GameDealGroup>;
 
 export function ConnectSteamAccount(arg1:string,arg2:string):Promise<steam.Profile>;
 
 export function DeleteCapture(arg1:string):Promise<void>;
 
+export function DeleteEmulator(arg1:string):Promise<void>;
+
 export function DeleteGame(arg1:string):Promise<void>;
+
+export function DeletePlugin(arg1:string):Promise<void>;
 
 export function DetectLocalSteamAccounts():Promise<Array<steam.LocalAccount>>;
 
@@ -56,15 +66,25 @@ export function GetCaptures():Promise<Array<captures.Capture>>;
 
 export function GetControllers():Promise<Array<inputbridge.ControllerTelemetry>>;
 
+export function GetEmulatorPresets():Promise<Array<emulators.EmulatorPreset>>;
+
+export function GetEmulators():Promise<Array<emulators.EmulatorProfile>>;
+
 export function GetFeaturedStoreDeals():Promise<Array<deals.GameDealGroup>>;
 
 export function GetGames():Promise<Array<library.Game>>;
+
+export function GetGlobalScripts():Promise<plugins.GlobalScripts>;
+
+export function GetPlugins():Promise<Array<plugins.PluginInfo>>;
 
 export function GetPromoNotifications():Promise<Array<wishlist.PromoNotification>>;
 
 export function GetRunningGameIDs():Promise<Array<string>>;
 
 export function GetRunningSessions():Promise<Record<string, number>>;
+
+export function GetScriptLogs():Promise<Array<plugins.ScriptLogEntry>>;
 
 export function GetSettings():Promise<settings.Settings>;
 
@@ -82,9 +102,13 @@ export function HasReturnableGame():Promise<boolean>;
 
 export function ImportCapture(arg1:string):Promise<captures.Capture>;
 
+export function ImportEmulatorRoms(arg1:string,arg2:Array<emulators.RomCandidate>,arg3:boolean):Promise<number>;
+
 export function ImportScannedGames(arg1:Array<library.GameInput>):Promise<Array<library.Game>>;
 
 export function ImportStoreGames(arg1:string,arg2:Array<stores.StoreGame>,arg3:boolean):Promise<stores.ImportResult>;
+
+export function InstallPluginTemplate(arg1:string):Promise<plugins.PluginInfo>;
 
 export function InstallViGEmBus():Promise<void>;
 
@@ -92,7 +116,11 @@ export function IsFullscreen():Promise<boolean>;
 
 export function LaunchGame(arg1:string):Promise<void>;
 
+export function LaunchGameWithOption(arg1:string,arg2:string):Promise<void>;
+
 export function OpenCapturesFolder():Promise<void>;
+
+export function OpenPluginsFolder():Promise<void>;
 
 export function OpenUpdateURL(arg1:string):Promise<void>;
 
@@ -110,7 +138,13 @@ export function RefreshBridgeStatus():Promise<inputbridge.Status>;
 
 export function RemoveFromWishlist(arg1:string):Promise<Array<wishlist.WishlistItem>>;
 
+export function SaveEmulator(arg1:emulators.EmulatorProfile):Promise<emulators.EmulatorProfile>;
+
+export function SaveGlobalScripts(arg1:plugins.GlobalScripts):Promise<plugins.GlobalScripts>;
+
 export function ScanConfiguredFolders():Promise<Array<scanner.ScanResult>>;
+
+export function ScanEmulatorRoms(arg1:string):Promise<Array<emulators.RomCandidate>>;
 
 export function ScanFolder(arg1:string):Promise<scanner.ScanResult>;
 
@@ -120,6 +154,8 @@ export function SearchMetadata(arg1:string):Promise<Array<metadata.SearchResult>
 
 export function SearchStoreDeals(arg1:string):Promise<Array<deals.GameDealGroup>>;
 
+export function SetPluginEnabled(arg1:string,arg2:boolean):Promise<void>;
+
 export function ShouldStartFullscreen():Promise<boolean>;
 
 export function StartSteamLogin():Promise<steam.Profile>;
@@ -127,6 +163,8 @@ export function StartSteamLogin():Promise<steam.Profile>;
 export function StopGame(arg1:string):Promise<void>;
 
 export function SyncSteamLibrary(arg1:steam.SyncOptions):Promise<steam.SyncSummary>;
+
+export function TestPluginHook(arg1:string,arg2:string):Promise<plugins.ScriptLogEntry>;
 
 export function ToggleFullscreen():Promise<boolean>;
 
