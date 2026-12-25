@@ -94,6 +94,7 @@ export interface HomeMenuProps {
   onClose: () => void;
   onToggleFullscreen: () => void;
   onToggleStartFullscreen: () => void;
+  onToggleUiSounds: () => void;
   onStopActiveGame: () => void;
   onSelectTheme: (theme: UITheme) => void;
   onAddGame: () => void;
@@ -406,6 +407,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onClose,
   onToggleFullscreen,
   onToggleStartFullscreen,
+  onToggleUiSounds,
   onStopActiveGame,
   onSelectTheme,
   onAddGame,
@@ -662,6 +664,16 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             onSelect: onToggleStartFullscreen,
           },
           {
+            id: 'ui-sounds',
+            label: 'Sons da interface',
+            sublabel: 'Efeitos sonoros ao navegar, alternar abas e iniciar jogos',
+            checked: settings.uiSoundsEnabled ?? true,
+            badge: (settings.uiSoundsEnabled ?? true) ? 'Ativado' : 'Desativado',
+            active: settings.uiSoundsEnabled ?? true,
+            icon: 'sparkle',
+            onSelect: onToggleUiSounds,
+          },
+          {
             id: 'pick-intro',
             label: `Vídeo de abertura (${currentTheme.label})`,
             sublabel: introName
@@ -830,6 +842,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     onStopActiveGame,
     onToggleFullscreen,
     onToggleStartFullscreen,
+    onToggleUiSounds,
     settings,
     storesOverview,
     updateInfo,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appIcon from './assets/images/app-icon.png';
+import { playUiSound, UiSoundKind } from './utils/uiSounds';
 import {
   AddGame,
   ApplyMetadataByAppID,
@@ -34,6 +35,7 @@ import {
   GetStoreGameReviews,
   GetStoresOverview,
   GetWishlist,
+  HasReturnableGame,
   ImportCapture,
   ImportScannedGames,
   ImportStoreGames,
@@ -135,6 +137,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   introVideoFit: 'ambient',
   playIntroOnFullscreen: true,
   startFullscreen: false,
+  uiSoundsEnabled: true,
   theme: 'pixelnite',
   scanFolders: [],
   controller: DEFAULT_CONTROLLER_SETTINGS,
@@ -328,6 +331,7 @@ export default function App() {
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [canReturnToGame, setCanReturnToGame] = useState(false);
+  const [menuTransition, setMenuTransition] = useState<'to-menu' | 'to-game' | null>(null);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [installingVigem, setInstallingVigem] = useState(false);
   const [fetchingMetaId, setFetchingMetaId] = useState<string>('');
@@ -354,7 +358,26 @@ export default function App() {
   const ps5LibGridRef = useRef<HTMLDivElement | null>(null);
   const ps4LibGridRef = useRef<HTMLDivElement | null>(null);
   const launchSplashTimerRef = useRef<number | null>(null);
+  const launchBlurTimerRef = useRef<number | null>(null);
+  const launchingGameIdRef = useRef<string | null>(null);
+  const menuTransitionTimerRef = useRef<number | null>(null);
+  const wasUnfocusedRef = useRef(false);
+  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
+  const playSfxRef = useRef<(kind: UiSoundKind) => void>(() => {});
   const sidecarAvailable = Boolean(bridge?.sidecarAvailable);
+
+  const triggerToMenuTransition = useCallback(() => {
+    if (menuTransitionTimerRef.current !== null) {
+      window.clearTimeout(menuTransitionTimerRef.current);
+      menuTransitionTimerRef.current = null;
+    }
+    playSfxRef.current('home');
+    setMenuTransition('to-menu');
+    menuTransitionTimerRef.current = window.setTimeout(() => {
+      setMenuTransition(null);
+      menuTransitionTimerRef.current = null;
+    }, 380);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -418,6 +441,7 @@ export default function App() {
         introVideoFit: (loadedSettings.introVideoFit as IntroVideoFit) || 'ambient',
         playIntroOnFullscreen: playOnFs,
         startFullscreen: Boolean(loadedSettings.startFullscreen),
+        uiSoundsEnabled: loadedSettings.uiSoundsEnabled ?? true,
         theme: resolvedTheme,
         scanFolders: Array.isArray(loadedSettings.scanFolders) ? loadedSettings.scanFolders : [],
         controller: {
@@ -468,6 +492,18 @@ export default function App() {
         return next;
       });
       if (!evt.running) {
+        if (launchingGameIdRef.current === evt.gameId) {
+          if (launchSplashTimerRef.current !== null) {
+            window.clearTimeout(launchSplashTimerRef.current);
+            launchSplashTimerRef.current = null;
+          }
+          if (launchBlurTimerRef.current !== null) {
+            window.clearTimeout(launchBlurTimerRef.current);
+            launchBlurTimerRef.current = null;
+          }
+          launchingGameIdRef.current = null;
+          setLaunchingGame(null);
+        }
         GetGames().then((list) => setGames((list as Game[]) || []));
       }
       if (evt.error) {
@@ -502,13 +538,23 @@ export default function App() {
     });
 
     EventsOn('controller:nav', (payload: NavEventPayload | string) => {
+      const actionRaw = typeof payload === 'string' ? payload : payload.action;
       if (typeof payload === 'string') {
         setInputMode('xbox');
-        navHandlerRef.current(payload);
-        return;
+      } else {
+        setInputMode(payload.source === 'ds4' ? 'ds4' : 'xbox');
       }
-      setInputMode(payload.source === 'ds4' ? 'ds4' : 'xbox');
-      navHandlerRef.current(payload.action);
+      const norm = (actionRaw || '').replace('-', '_');
+      if (norm === 'up' || norm === 'down' || norm === 'left' || norm === 'right') {
+        playSfxRef.current('nav');
+      } else if (norm === 'confirm') {
+        playSfxRef.current('confirm');
+      } else if (norm === 'back') {
+        playSfxRef.current('back');
+      } else if (norm === 'prev_tab' || norm === 'next_tab') {
+        playSfxRef.current('tab');
+      }
+      navHandlerRef.current(actionRaw);
     });
 
     EventsOn('steam:auth', (profile: SteamProfile) => {
@@ -544,14 +590,67 @@ export default function App() {
       if (launchSplashTimerRef.current !== null) {
         window.clearTimeout(launchSplashTimerRef.current);
       }
+      if (launchBlurTimerRef.current !== null) {
+        window.clearTimeout(launchBlurTimerRef.current);
+      }
+      if (menuTransitionTimerRef.current !== null) {
+        window.clearTimeout(menuTransitionTimerRef.current);
+      }
     };
   }, [loadInitialData, showToast, toggleHomeMenu]);
 
-  // Track window focus to enter low-power Game Mode when a game is running in the foreground.
+  // Track window focus to enter low-power Game Mode when a game is running in the foreground,
+  // dismiss the launch splash once the game actually takes focus, and play a smooth transition
+  // when returning to Pixelnite from a minimized/background game.
   useEffect(() => {
-    const onFocus = () => setIsWindowFocused(true);
-    const onBlur = () => setIsWindowFocused(false);
-    const onVis = () => setIsWindowFocused(!document.hidden && document.hasFocus());
+    const onFocus = () => {
+      setIsWindowFocused(true);
+      if (launchBlurTimerRef.current !== null) {
+        window.clearTimeout(launchBlurTimerRef.current);
+        launchBlurTimerRef.current = null;
+      }
+      const cameFromUnfocused = wasUnfocusedRef.current;
+      wasUnfocusedRef.current = false;
+      HasReturnableGame()
+        .then((hasRet) => {
+          const canReturn = Boolean(hasRet);
+          setCanReturnToGame(canReturn);
+          if (cameFromUnfocused && (runningCountRef.current > 0 || canReturn)) {
+            triggerToMenuTransition();
+          }
+        })
+        .catch(() => {
+          if (cameFromUnfocused && runningCountRef.current > 0) {
+            triggerToMenuTransition();
+          }
+        });
+    };
+    const onBlur = () => {
+      wasUnfocusedRef.current = true;
+      setIsWindowFocused(false);
+      // Game window just took focus — dismiss boot splash cleanly right after it covers the screen.
+      if (launchingGameIdRef.current) {
+        if (launchBlurTimerRef.current !== null) {
+          window.clearTimeout(launchBlurTimerRef.current);
+        }
+        launchBlurTimerRef.current = window.setTimeout(() => {
+          if (launchSplashTimerRef.current !== null) {
+            window.clearTimeout(launchSplashTimerRef.current);
+            launchSplashTimerRef.current = null;
+          }
+          launchBlurTimerRef.current = null;
+          launchingGameIdRef.current = null;
+          setLaunchingGame(null);
+        }, 450);
+      }
+    };
+    const onVis = () => {
+      const focused = !document.hidden && document.hasFocus();
+      setIsWindowFocused(focused);
+      if (!focused) {
+        wasUnfocusedRef.current = true;
+      }
+    };
     window.addEventListener('focus', onFocus);
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVis);
@@ -560,7 +659,7 @@ export default function App() {
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, []);
+  }, [triggerToMenuTransition]);
 
   // Tick every second while any game is running AND Pixelnite is focused (zero background re-renders in-game)
   useEffect(() => {
@@ -572,6 +671,18 @@ export default function App() {
   }, [runningIds.size, isWindowFocused]);
 
   const isLowPowerGameMode = runningIds.size > 0 && !isWindowFocused;
+
+  const playSfx = useCallback(
+    (kind: UiSoundKind) => {
+      if (isLowPowerGameMode) return;
+      playUiSound(kind, settings.theme, settings.uiSoundsEnabled ?? true);
+    },
+    [isLowPowerGameMode, settings.theme, settings.uiSoundsEnabled]
+  );
+
+  useEffect(() => {
+    playSfxRef.current = playSfx;
+  }, [playSfx]);
 
   // Keep PS5 fullscreen clock fresh
   useEffect(() => {
@@ -975,6 +1086,7 @@ export default function App() {
       introVideoFit: (saved.introVideoFit as IntroVideoFit) || 'ambient',
       playIntroOnFullscreen: saved.playIntroOnFullscreen ?? true,
       startFullscreen: Boolean(saved.startFullscreen),
+      uiSoundsEnabled: saved.uiSoundsEnabled ?? true,
       theme: (saved.theme as UITheme) || 'pixelnite',
       scanFolders: Array.isArray(saved.scanFolders) ? saved.scanFolders : [],
       controller: {
@@ -1018,6 +1130,24 @@ export default function App() {
         nextVal
           ? 'Sempre abrir em tela cheia ativado!'
           : 'Sempre abrir em tela cheia desativado.'
+      );
+    } catch (err) {
+      showToast(String(err));
+    }
+  }, [persistSettings, settings, showToast]);
+
+  const handleToggleUiSounds = useCallback(async () => {
+    try {
+      const nextVal = !(settings.uiSoundsEnabled ?? true);
+      await persistSettings({
+        ...settings,
+        uiSoundsEnabled: nextVal,
+      });
+      if (nextVal) {
+        playUiSound('confirm', settings.theme, true);
+      }
+      showToast(
+        nextVal ? 'Sons da interface ativados!' : 'Sons da interface desativados.'
       );
     } catch (err) {
       showToast(String(err));
@@ -1155,22 +1285,72 @@ export default function App() {
     }
   }, [fetchingAll, showToast]);
 
+  const handleResumeGame = useCallback(async () => {
+    setQuickMenuOpen(false);
+    setHomeMenuOpen(false);
+    playSfxRef.current('resume');
+    if (menuTransitionTimerRef.current !== null) {
+      window.clearTimeout(menuTransitionTimerRef.current);
+      menuTransitionTimerRef.current = null;
+    }
+    setMenuTransition('to-game');
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 170);
+    });
+    try {
+      const ok = await FocusActiveGame();
+      if (!ok) {
+        setMenuTransition(null);
+        setCanReturnToGame(false);
+        showToast('Nenhuma janela de jogo encontrada para retornar.');
+        return;
+      }
+      menuTransitionTimerRef.current = window.setTimeout(() => {
+        setMenuTransition(null);
+        menuTransitionTimerRef.current = null;
+      }, 220);
+    } catch {
+      setMenuTransition(null);
+      showToast('Não foi possível retornar ao jogo.');
+    }
+  }, [showToast]);
+
+  const handleStopGame = useCallback(
+    async (game: Game) => {
+      try {
+        await StopGame(game.id);
+        showToast(`Encerrando ${game.title}...`);
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    [showToast]
+  );
+
   const handleLaunchOrStop = useCallback(
     async (game: Game) => {
       try {
         if (runningIds.has(game.id)) {
-          await StopGame(game.id);
-          showToast(`Encerrando ${game.title}...`);
+          await handleResumeGame();
         } else {
           setPs5MoreMenuOpen(false);
+          playSfxRef.current('launch');
+          launchingGameIdRef.current = game.id;
           setLaunchingGame(game);
           if (launchSplashTimerRef.current !== null) {
             window.clearTimeout(launchSplashTimerRef.current);
           }
+          if (launchBlurTimerRef.current !== null) {
+            window.clearTimeout(launchBlurTimerRef.current);
+            launchBlurTimerRef.current = null;
+          }
+          // Stay on the launch splash for up to 25s while the game finishes booting;
+          // auto-dismisses cleanly once the game window steals focus (onBlur).
           launchSplashTimerRef.current = window.setTimeout(() => {
+            launchingGameIdRef.current = null;
             setLaunchingGame(null);
             launchSplashTimerRef.current = null;
-          }, 2400);
+          }, 25000);
           await LaunchGame(game.id);
           showToast(
             game.emulateXInput
@@ -1183,11 +1363,16 @@ export default function App() {
           window.clearTimeout(launchSplashTimerRef.current);
           launchSplashTimerRef.current = null;
         }
+        if (launchBlurTimerRef.current !== null) {
+          window.clearTimeout(launchBlurTimerRef.current);
+          launchBlurTimerRef.current = null;
+        }
+        launchingGameIdRef.current = null;
         setLaunchingGame(null);
         showToast(String(err));
       }
     },
-    [runningIds, showToast]
+    [handleResumeGame, runningIds, showToast]
   );
 
   const dismissLaunchSplash = useCallback(() => {
@@ -1195,6 +1380,11 @@ export default function App() {
       window.clearTimeout(launchSplashTimerRef.current);
       launchSplashTimerRef.current = null;
     }
+    if (launchBlurTimerRef.current !== null) {
+      window.clearTimeout(launchBlurTimerRef.current);
+      launchBlurTimerRef.current = null;
+    }
+    launchingGameIdRef.current = null;
     setLaunchingGame(null);
   }, []);
 
@@ -1397,6 +1587,9 @@ export default function App() {
     }) => {
       if (wishlistToastTimerRef.current) {
         window.clearTimeout(wishlistToastTimerRef.current);
+      }
+      if (payload.kind !== 'removed') {
+        playSfxRef.current('notify');
       }
       setWishlistToast(payload);
       wishlistToastTimerRef.current = window.setTimeout(() => {
@@ -1989,7 +2182,8 @@ export default function App() {
         onSelect: () => {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
-          handleLaunchOrStop(selectedGame);
+          if (isRun) handleStopGame(selectedGame);
+          else handleLaunchOrStop(selectedGame);
         },
       },
       {
@@ -2104,20 +2298,6 @@ export default function App() {
     }
   }, [filteredGames.length, isDefaultLayout, isPs4Layout, isPs5Layout]);
 
-  const handleResumeGame = useCallback(async () => {
-    setQuickMenuOpen(false);
-    setHomeMenuOpen(false);
-    try {
-      const ok = await FocusActiveGame();
-      if (!ok) {
-        setCanReturnToGame(false);
-        showToast('Nenhuma janela de jogo encontrada para retornar.');
-      }
-    } catch {
-      showToast('Não foi possível retornar ao jogo.');
-    }
-  }, [showToast]);
-
   const handleControllerHome = useCallback(
     (payload: HomeEventPayload | string) => {
       if (introPlaying) {
@@ -2136,13 +2316,27 @@ export default function App() {
 
       if (kind === 'hold') {
         setHomeMenuOpen(false);
-        if (wasInGame) setQuickMenuOpen(true);
-        else setQuickMenuOpen((prev) => !prev);
+        if (wasInGame) {
+          triggerToMenuTransition();
+          setQuickMenuOpen(true);
+        } else {
+          playSfxRef.current('home');
+          setQuickMenuOpen((prev) => {
+            const next = !prev;
+            if (next) {
+              HasReturnableGame()
+                .then((ok) => setCanReturnToGame(Boolean(ok)))
+                .catch(() => {});
+            }
+            return next;
+          });
+        }
         return;
       }
 
       // Short tap: console-style switch between Game and Home
       if (wasInGame) {
+        triggerToMenuTransition();
         handleGoHome();
         return;
       }
@@ -2173,6 +2367,7 @@ export default function App() {
       introPlaying,
       quickMenuOpen,
       toggleHomeMenu,
+      triggerToMenuTransition,
       updateModalOpen,
       downloadingUpdate,
     ]
@@ -2883,15 +3078,58 @@ export default function App() {
   }, !sidecarAvailable && !isLowPowerGameMode);
 
   useEffect(() => {
-    const onPointerOrKey = () => setInputMode('keyboard');
-    window.addEventListener('mousedown', onPointerOrKey);
-    return () => window.removeEventListener('mousedown', onPointerOrKey);
+    document.documentElement.classList.toggle('cursor-hidden', inputMode !== 'keyboard');
+    return () => {
+      document.documentElement.classList.remove('cursor-hidden');
+    };
+  }, [inputMode]);
+
+  useEffect(() => {
+    const onPointerDownOrWheel = () => setInputMode('keyboard');
+    const onMouseMove = (e: MouseEvent) => {
+      const last = lastMousePosRef.current;
+      if (!last) {
+        lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (Math.hypot(e.clientX - last.x, e.clientY - last.y) >= 8) {
+        lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+        setInputMode('keyboard');
+      }
+    };
+    window.addEventListener('mousedown', onPointerDownOrWheel);
+    window.addEventListener('wheel', onPointerDownOrWheel, { passive: true });
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    return () => {
+      window.removeEventListener('mousedown', onPointerDownOrWheel);
+      window.removeEventListener('wheel', onPointerDownOrWheel);
+      window.removeEventListener('mousemove', onMouseMove);
+    };
   }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       setInputMode('keyboard');
       if (introPlaying) return;
+      const targetEl = e.target as HTMLElement | null;
+      const isTyping =
+        targetEl?.tagName === 'INPUT' ||
+        targetEl?.tagName === 'TEXTAREA' ||
+        targetEl?.isContentEditable;
+      if (!isTyping) {
+        if (
+          e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight'
+        ) {
+          playSfxRef.current('nav');
+        } else if (e.key === 'Tab' && !e.repeat) {
+          playSfxRef.current('tab');
+        } else if (e.key === 'Enter' && !e.repeat) {
+          playSfxRef.current('confirm');
+        }
+      }
       if (e.key === 'F11') {
         e.preventDefault();
         if (!e.repeat) {
@@ -2900,6 +3138,7 @@ export default function App() {
         return;
       }
       if (e.key === 'Escape') {
+        playSfxRef.current('back');
         if (storeModalId !== null) {
           setStoreModalId(null);
           return;
@@ -3319,7 +3558,7 @@ export default function App() {
 
   return (
     <div
-      className="app-shell"
+      className={`app-shell ${menuTransition ? `menu-transition-${menuTransition}` : ''}`}
       data-theme={effectiveTheme}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
       data-low-power={isLowPowerGameMode ? 'true' : undefined}
@@ -3705,7 +3944,7 @@ export default function App() {
                             }
                           }}
                           onDoubleClick={() => handleLaunchOrStop(game)}
-                          title={`${game.title} — clique duplo para ${isRun ? 'encerrar' : 'jogar'}`}
+                          title={`${game.title} — clique duplo para ${isRun ? 'retomar' : 'jogar'}`}
                         >
                           <div className="nx-recent-thumb">
                             {cover ? (
@@ -3952,7 +4191,7 @@ export default function App() {
                               className={`nx-play-btn ${selectedIsRunning ? 'is-running' : ''}`}
                               onClick={() => handleLaunchOrStop(selectedGame)}
                             >
-                              {selectedIsRunning ? '■ ENCERRAR JOGO' : '▶ JOGAR AGORA'}
+                              {selectedIsRunning ? '▶ RETOMAR JOGO' : '▶ JOGAR AGORA'}
                             </button>
                             <button
                               type="button"
@@ -4341,7 +4580,7 @@ export default function App() {
                                 handleLaunchOrStop(game);
                               }}
                             >
-                              {isRunning ? '■ Encerrar' : '▶ Jogar'}
+                              {isRunning ? '▶ Retomar' : '▶ Jogar'}
                             </button>
                           </article>
                         );
@@ -4814,7 +5053,7 @@ export default function App() {
                         </div>
                         {isSelected && (
                           <div className="ps4-tile-start">
-                            {isRunning ? 'Encerrar' : 'Iniciar'}
+                            {isRunning ? 'Retomar' : 'Iniciar'}
                           </div>
                         )}
                       </button>
@@ -6399,7 +6638,7 @@ export default function App() {
                                 }`}
                                 onClick={() => handleLaunchOrStop(selectedGame)}
                               >
-                                {selectedIsRunning ? 'Encerrar jogo' : 'Jogar'}
+                                {selectedIsRunning ? 'Retomar jogo' : 'Jogar'}
                               </button>
                               <div className="ps5-more-wrap">
                                 <button
@@ -6573,7 +6812,7 @@ export default function App() {
                               }`}
                               onClick={() => handleLaunchOrStop(selectedGame)}
                             >
-                              {selectedIsRunning ? 'Encerrar jogo' : '▶ Jogar'}
+                              {selectedIsRunning ? 'Retomar jogo' : '▶ Jogar'}
                             </button>
                             <button
                               type="button"
@@ -6693,7 +6932,7 @@ export default function App() {
                           className={`btn btn-lg ${selectedIsRunning ? 'btn-danger' : 'btn-primary'}`}
                           onClick={() => handleLaunchOrStop(selectedGame)}
                         >
-                          {selectedIsRunning ? 'Encerrar jogo' : '▶ Jogar'}
+                          {selectedIsRunning ? 'Retomar jogo' : '▶ Jogar'}
                         </button>
                         <button
                           type="button"
@@ -7120,7 +7359,7 @@ export default function App() {
         onResumeGame={handleResumeGame}
         onStopActiveGame={() => {
           if (activeGame) {
-            handleLaunchOrStop(activeGame);
+            handleStopGame(activeGame);
             setQuickMenuOpen(false);
           }
         }}
@@ -7156,9 +7395,10 @@ export default function App() {
         onClose={() => setHomeMenuOpen(false)}
         onToggleFullscreen={handleToggleFullscreen}
         onToggleStartFullscreen={handleToggleStartFullscreen}
+        onToggleUiSounds={handleToggleUiSounds}
         onStopActiveGame={() => {
           if (activeGame) {
-            handleLaunchOrStop(activeGame);
+            handleStopGame(activeGame);
             setHomeMenuOpen(false);
           }
         }}
@@ -7278,7 +7518,33 @@ export default function App() {
               alt={launchingGame.title}
             />
           )}
+          <div className="launch-splash-scrim" aria-hidden="true" />
+          <div className="launch-splash-info">
+            <span className="launch-splash-kicker">Iniciando jogo...</span>
+            <strong className="launch-splash-title">{launchingGame.title}</strong>
+            <small className="launch-splash-hint">
+              Aguarde o jogo abrir · Pressione ○ ou Esc para voltar ao menu
+            </small>
+          </div>
           <div className="launch-splash-spinner" aria-hidden="true" />
+        </div>
+      )}
+
+      {menuTransition && (
+        <div
+          className={`game-switch-curtain is-${menuTransition} theme-${effectiveTheme}`}
+          aria-hidden="true"
+        >
+          <div className="game-switch-pill">
+            <span className="game-switch-dot" />
+            <span>
+              {menuTransition === 'to-menu'
+                ? `Menu Principal${activeGame ? ` · ${activeGame.title} em segundo plano` : ''}`
+                : activeGame
+                ? `Voltando para ${activeGame.title}...`
+                : 'Voltando para o jogo...'}
+            </span>
+          </div>
         </div>
       )}
     </div>

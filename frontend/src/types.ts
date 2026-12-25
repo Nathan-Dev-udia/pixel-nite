@@ -350,6 +350,7 @@ export interface AppSettings {
   introVideoFit: IntroVideoFit;
   playIntroOnFullscreen: boolean;
   startFullscreen: boolean;
+  uiSoundsEnabled: boolean;
   theme: UITheme;
   scanFolders: string[];
   controller: ControllerSettings;

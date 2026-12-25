@@ -37,6 +37,7 @@ type Settings struct {
 	IntroVideoFit         string             `json:"introVideoFit"` // "ambient" | "cover" | "contain"
 	PlayIntroOnFullscreen bool               `json:"playIntroOnFullscreen"`
 	StartFullscreen       bool               `json:"startFullscreen"`
+	UISoundsEnabled       bool               `json:"uiSoundsEnabled"`
 	Theme                 string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
@@ -78,6 +79,7 @@ func defaultSettings() Settings {
 		IntroVideoFit:         "ambient",
 		PlayIntroOnFullscreen: true,
 		StartFullscreen:       false,
+		UISoundsEnabled:       true,
 		Theme:                 "pixelnite",
 		ScanFolders:           []string{},
 		Controller:            defaultControllerSettings(),

@@ -40,11 +40,14 @@ type App struct {
 	bridge          *inputbridge.Manager
 	launcher        *launcher.Manager
 	stopHotkey       func()
-	steamAuthMu      sync.Mutex
-	steamAuthCancel  context.CancelFunc
-	windowMu         sync.Mutex
-	lastExternalHwnd uintptr
-	isDomReady       atomic.Bool
+	steamAuthMu              sync.Mutex
+	steamAuthCancel          context.CancelFunc
+	windowMu                 sync.Mutex
+	lastExternalHwnd         uintptr
+	lastLaunchAt             time.Time
+	wasFullscreenBeforeYield bool
+	stopFocusWatch           context.CancelFunc
+	isDomReady               atomic.Bool
 }
 
 // NewApp creates a new App instance.
@@ -84,14 +87,21 @@ func NewApp() *App {
 			}
 			selfFocused := launcher.IsSelfForeground()
 			if !selfFocused {
-				if fg := launcher.GetForegroundWindowHandle(); fg != 0 {
+				if fg := launcher.GetForegroundWindowHandle(); fg != 0 && launcher.IsReturnableExternalWindow(fg) {
 					app.windowMu.Lock()
 					app.lastExternalHwnd = fg
 					app.windowMu.Unlock()
 				}
+				app.windowMu.Lock()
+				restoreFs := app.wasFullscreenBeforeYield
+				app.wasFullscreenBeforeYield = false
+				app.windowMu.Unlock()
 				runtime.WindowUnminimise(app.ctx)
 				runtime.WindowShow(app.ctx)
 				launcher.BringSelfToForeground()
+				if restoreFs && !runtime.WindowIsFullscreen(app.ctx) {
+					runtime.WindowFullscreen(app.ctx)
+				}
 			}
 			hasReturn := app.HasReturnableGame()
 			runtime.EventsEmit(app.ctx, "controller:home", map[string]any{
@@ -183,6 +193,11 @@ func (a *App) startup(ctx context.Context) {
 	if a.bridge != nil {
 		a.bridge.StartBackgroundMonitor()
 	}
+	if a.stopFocusWatch == nil {
+		watchCtx, watchCancel := context.WithCancel(context.Background())
+		a.stopFocusWatch = watchCancel
+		go a.runFocusWatcher(watchCtx)
+	}
 	if a.stopHotkey == nil {
 		a.stopHotkey = captures.StartGlobalHotkey(func() {
 			gameID := ""
@@ -203,8 +218,47 @@ func (a *App) domReady(ctx context.Context) {
 	a.isDomReady.Store(true)
 }
 
+func (a *App) runFocusWatcher(ctx context.Context) {
+	ticker := time.NewTicker(1 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if launcher.IsSelfForeground() {
+				continue
+			}
+			fg := launcher.GetForegroundWindowHandle()
+			if fg == 0 || !launcher.IsReturnableExternalWindow(fg) {
+				continue
+			}
+			var activePID uint32
+			if a.launcher != nil {
+				activePID = a.launcher.ActiveGamePID()
+			}
+			fgPID := launcher.GetWindowPID(fg)
+			matchesRunning := activePID > 0 && launcher.IsPIDInTree(activePID, fgPID)
+			isFsLike := launcher.IsWindowFullscreenLike(fg)
+
+			a.windowMu.Lock()
+			prev := a.lastExternalHwnd
+			prevAlive := prev != 0 && launcher.IsReturnableWindowAlive(prev)
+			recentlyLaunched := !a.lastLaunchAt.IsZero() && time.Since(a.lastLaunchAt) < 15*time.Minute
+			if !prevAlive || matchesRunning || isFsLike || recentlyLaunched {
+				a.lastExternalHwnd = fg
+			}
+			a.windowMu.Unlock()
+		}
+	}
+}
+
 func (a *App) shutdown(ctx context.Context) {
 	a.CancelSteamLogin()
+	if a.stopFocusWatch != nil {
+		a.stopFocusWatch()
+		a.stopFocusWatch = nil
+	}
 	if a.stopHotkey != nil {
 		a.stopHotkey()
 		a.stopHotkey = nil
@@ -231,7 +285,13 @@ func (a *App) DeleteGame(id string) error {
 }
 
 func (a *App) LaunchGame(id string) error {
-	return a.launcher.Launch(id)
+	err := a.launcher.Launch(id)
+	if err == nil {
+		a.windowMu.Lock()
+		a.lastLaunchAt = time.Now()
+		a.windowMu.Unlock()
+	}
+	return err
 }
 
 func (a *App) StopGame(id string) error {
@@ -250,27 +310,39 @@ func (a *App) HasReturnableGame() bool {
 	a.windowMu.Lock()
 	hwnd := a.lastExternalHwnd
 	a.windowMu.Unlock()
-	return hwnd != 0 && launcher.IsValidVisibleWindow(hwnd)
+	return hwnd != 0 && launcher.IsReturnableWindowAlive(hwnd)
 }
 
 // FocusActiveGame restores and focuses the currently running game window (or the last external window).
 func (a *App) FocusActiveGame() bool {
+	var targetHwnd uintptr
 	if a.launcher != nil {
 		if pid := a.launcher.ActiveGamePID(); pid > 0 {
-			if hwnd := launcher.FindMainWindowByPID(pid); hwnd != 0 {
-				if launcher.BringWindowToForeground(hwnd) {
-					return true
-				}
-			}
+			targetHwnd = launcher.FindMainWindowByPIDTree(pid)
 		}
 	}
-	a.windowMu.Lock()
-	hwnd := a.lastExternalHwnd
-	a.windowMu.Unlock()
-	if hwnd != 0 && launcher.IsValidVisibleWindow(hwnd) {
-		return launcher.BringWindowToForeground(hwnd)
+	if targetHwnd == 0 {
+		a.windowMu.Lock()
+		hwnd := a.lastExternalHwnd
+		a.windowMu.Unlock()
+		if hwnd != 0 && launcher.IsReturnableWindowAlive(hwnd) {
+			targetHwnd = hwnd
+		}
 	}
-	return false
+	if targetHwnd == 0 {
+		a.windowMu.Lock()
+		a.lastExternalHwnd = 0
+		a.windowMu.Unlock()
+		return false
+	}
+
+	wasFs := a.ctx != nil && runtime.WindowIsFullscreen(a.ctx)
+	a.windowMu.Lock()
+	a.wasFullscreenBeforeYield = wasFs
+	a.lastExternalHwnd = targetHwnd
+	a.windowMu.Unlock()
+
+	return launcher.FocusExternalWindowAndYieldSelf(targetHwnd)
 }
 
 func (a *App) GetRunningSessions() map[string]int64 {
