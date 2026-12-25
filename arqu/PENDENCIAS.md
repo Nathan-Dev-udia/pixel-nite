@@ -1,25 +1,32 @@
 # Pendências e Roadmap — Pixelnite
 
-Lista de melhorias planejadas e ideias para as próximas versões do Pixelnite.
+Lista de melhorias concluídas e itens planejados para as próximas versões do Pixelnite.
 
-## Interface & Temas
+## Concluído recentemente (`v1.0.1` – `v1.0.9`)
 
-- [ ] **Rever o design dos modos** (`Pixelnite`, `PS5`, `PS4`, `Xbox`) — refinar espaçamentos, tipografia, transições e fidelidade visual (especialmente nos modos PS4 e PS5 e em monitores Ultrawide).
+- [x] **Cor do LED (lightbar) do controle de PS4** — escolha de cor fixa, dinâmica por bateria ou desligada nas configurações de controle.
+- [x] **Navegação com `L1` / `R1` (`LB` / `RB`)** — troca rápida entre abas na Biblioteca, na Loja e nos detalhes do produto (Visão Geral, Mídia & Trailers e Avaliações).
+- [x] **Escanear pasta de jogos localmente** — seleção de pasta sob demanda, filtro de instaladores/utilitários (`unins*`, `*crash*`, `*redist*`, etc.) e modal de revisão com checkboxes antes de importar.
+- [x] **Sincronização com Steam e lojas instaladas** — importação de jogos, conquistas e horas da Steam (API + leitura local) e detecção de jogos instalados de Epic Games, GOG, Xbox, Ubisoft Connect e EA App, com filtro por loja na Biblioteca.
+- [x] **Telas de Configurações e Central de Notificações adaptativas** — layout visual alinhado ao tema selecionado (`PS5`, `PS4`, `Xbox`, `Pixelnite`), com agrupamento por categorias e notas de versão formatadas.
+- [x] **Loja Pixelnite em tela cheia & Lista de Desejos** — comparação multi-loja em tempo real (Steam BR, Nuuvem BR, Epic Games, GOG e outras), filtros de Visão por loja e Categorias/Gêneros, player de trailers HLS com suporte ao controle, avaliações da Steam com filtro `Todas` / `Positivas` / `Negativas` e Lista de Desejos com notificações automáticas de promoção.
+- [x] **Botão `Home`/`PS` em jogo e Modo Jogo de baixo consumo** — toque curto alterna para a Home do Pixelnite, segurar abre o Menu Rápido e o app reduz uso de CPU/GPU enquanto o jogo está rodando.
+- [x] **Instalador Windows (NSIS), CI/CD e atualização in-place** — workflow GitHub Actions gerando instalador + bundle `.zip` com release notes automáticas e atualização direta pelo controle sem precisar do instalador manual.
+- [x] **Fundo animado no tema PS4 e tela cheia inicial** — ondas suaves em movimento contínuo no PS4 e checkbox nas configurações para iniciar sempre em tela cheia.
+
+## Próximas melhorias planejadas
+
+### Interface & Temas
 - [ ] **Editor e criador de telas/temas customizáveis** — permitir que o usuário edite e crie seus próprios layouts/visuais e **exporte/importe o design em JSON**.
-- [ ] **Trailer de fundo** — baixar (ou vincular) o trailer do jogo para rodar automaticamente como vídeo de fundo na tela de detalhes.
+- [ ] **Trailer de fundo automático na Biblioteca** — reproduzir opcionalmente o trailer do jogo em segundo plano na tela de detalhes da biblioteca.
 
-## Controles & Hardware
-
-- [x] **Cor do LED (lightbar) do controle de PS4** — permitir escolher a cor do DualShock 4 direto nas configurações do app (com opção de cor dinâmica por jogo ou nível de bateria).
-- [x] **Navegação com `L1` / `R1` (`LB` / `RB`)** — usar os botões de ombro para alternar rapidamente entre abas (`Biblioteca` / `Últimos jogados`) e seções da interface.
-
-## Biblioteca & Integrações
-
-- [x] **Escanear pasta de jogos automaticamente** — selecionar uma pasta raiz, filtrar executáveis auxiliares/instaladores (`unins*`, `*crash*`, `*redist*`, etc.) e exibir um modal de revisão com checkboxes antes de importar.
+### Biblioteca, Emuladores & Integrações
 - [ ] **Suporte a emuladores** — cadastrar emuladores e ROMs, associando argumentos de inicialização, capas e perfis de controle por console.
-- [ ] **Sincronizar jogos da Steam e do Hydra** — importar jogos já instalados na Steam e, opcionalmente, no Hydra para facilitar a montagem da biblioteca.
+- [ ] **Integração opcional com Hydra Launcher** — importar jogos e metadados gerenciados pelo Hydra para facilitar a montagem da biblioteca.
 
-## Saves & Nuvem
+### Saves & Nuvem
+- [ ] **Backup automático de saves** — campo opcional de pasta de save por jogo (com sugestão automática nas pastas padrão do Windows: `AppData`, `LocalLow`, `My Games`, `Saved Games`), backup em background ao encerrar a sessão, detecção de alterações, compressão rápida com aviso para pastas grandes e rotação das últimas versões.
+- [ ] **Exportação e sincronização em nuvem (ex.: Firebase)** — salvar e sincronizar biblioteca, tempo jogado, configurações e backups entre dispositivos.
 
-- [ ] **Backup automático de saves** — campo opcional de pasta de save por jogo (com sugestão automática nas pastas padrão do Windows: `AppData`, `LocalLow`, `My Games`, `Saved Games`), backup em background apenas ao encerrar a sessão, detecção de alterações, compressão rápida com trava/aviso para pastas muito grandes e rotação das últimas versões.
-- [ ] **Exportação e sincronização com Firebase** — salvar e sincronizar biblioteca, tempo jogado, configurações e backups na nuvem via Firebase.
+### Distribuição Windows
+- [ ] **Assinatura digital (code signing) do instalador Windows** — eliminar o aviso do Windows Defender SmartScreen ao executar o instalador pela primeira vez.
