@@ -122,6 +122,8 @@ export function OpenCapturesFolder():Promise<void>;
 
 export function OpenPluginsFolder():Promise<void>;
 
+export function OpenStoreOffer(arg1:string,arg2:string,arg3:number,arg4:string):Promise<void>;
+
 export function OpenUpdateURL(arg1:string):Promise<void>;
 
 export function PickCoverImage():Promise<string>;

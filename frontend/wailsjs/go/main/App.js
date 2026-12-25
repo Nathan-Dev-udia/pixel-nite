@@ -218,6 +218,10 @@ export function OpenPluginsFolder() {
   return window['go']['main']['App']['OpenPluginsFolder']();
 }
 
+export function OpenStoreOffer(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['OpenStoreOffer'](arg1, arg2, arg3, arg4);
+}
+
 export function OpenUpdateURL(arg1) {
   return window['go']['main']['App']['OpenUpdateURL'](arg1);
 }

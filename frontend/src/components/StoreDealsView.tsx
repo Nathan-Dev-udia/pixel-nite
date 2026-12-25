@@ -84,7 +84,7 @@ interface StoreDealsViewProps {
   onGetGameReviews: (steamAppId: number, title: string, filter: ReviewFilter) => Promise<GameReviewsInfo | null>;
   onCompareGameOffers: (steamAppId: number, title: string) => Promise<GameDealGroup | null>;
   onToggleWishlist: (deal: GameDealGroup) => Promise<void>;
-  onOpenOfferUrl: (url: string) => void;
+  onOpenOfferUrl: (url: string, meta?: { storeId?: string; steamAppId?: number; title?: string }) => void;
   onBack: () => void;
 }
 
@@ -992,7 +992,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           } else if (action === 'confirm') {
             if (st.detailActionIdx === 0) {
               const target = offers[0];
-              if (target?.url) st.onOpenOfferUrl(target.url);
+              if (target?.url) {
+                st.onOpenOfferUrl(target.url, {
+                  storeId: target.storeId || target.storeName,
+                  steamAppId: st.detailDeal.steamAppId,
+                  title: st.detailDeal.title,
+                });
+              }
             } else if (st.detailActionIdx === 1) {
               st.handleToggleWishlistClick(st.detailDeal);
             } else {
@@ -1015,7 +1021,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         } else if (action === 'down' && offers.length > 0) {
           setOfferIdx((i) => Math.min(offers.length - 1, i + 1));
         } else if (action === 'confirm' && offers[st.offerIdx]?.url) {
-          st.onOpenOfferUrl(offers[st.offerIdx].url);
+          const target = offers[st.offerIdx];
+          st.onOpenOfferUrl(target.url, {
+            storeId: target.storeId || target.storeName,
+            steamAppId: st.detailDeal.steamAppId,
+            title: st.detailDeal.title,
+          });
         }
         return;
       }
@@ -1350,7 +1361,10 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     <button
                       type="button"
                       className="sdv-refresh-inline"
-                      onClick={() => onOpenOfferUrl(`https://store.steampowered.com/app/${detailDeal.steamAppId}/#app_reviews_hash`)}
+                      onClick={() => onOpenOfferUrl(
+                          `https://store.steampowered.com/app/${detailDeal.steamAppId}/#app_reviews_hash`,
+                          { storeId: 'steam', steamAppId: detailDeal.steamAppId, title: detailDeal.title }
+                        )}
                     >
                       Abrir análises na Steam ↗
                     </button>
@@ -1387,7 +1401,10 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                       <button
                         type="button"
                         className="sdv-refresh-inline sdv-rev-steam-btn"
-                        onClick={() => onOpenOfferUrl(`https://store.steampowered.com/app/${detailDeal.steamAppId}/#app_reviews_hash`)}
+                        onClick={() => onOpenOfferUrl(
+                          `https://store.steampowered.com/app/${detailDeal.steamAppId}/#app_reviews_hash`,
+                          { storeId: 'steam', steamAppId: detailDeal.steamAppId, title: detailDeal.title }
+                        )}
                       >
                         Ver todas na Steam ↗
                       </button>
@@ -1629,7 +1646,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                         setDetailActionIdx(0);
                       }}
                       onClick={() => {
-                        if (featuredOffer?.url) onOpenOfferUrl(featuredOffer.url);
+                        if (featuredOffer?.url) {
+                          onOpenOfferUrl(featuredOffer.url, {
+                            storeId: featuredOffer.storeId || featuredOffer.storeName,
+                            steamAppId: detailDeal.steamAppId,
+                            title: detailDeal.title,
+                          });
+                        }
                       }}
                       disabled={!featuredOffer?.url}
                     >
@@ -1737,7 +1760,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                         setDetailFocus('offers');
                         setOfferIdx(0);
                       }}
-                      onClick={() => onOpenOfferUrl(featuredOffer.url)}
+                      onClick={() =>
+                        onOpenOfferUrl(featuredOffer.url, {
+                          storeId: featuredOffer.storeId || featuredOffer.storeName,
+                          steamAppId: detailDeal.steamAppId,
+                          title: detailDeal.title,
+                        })
+                      }
                     >
                       <div className="sdv-of-brand">
                         <div className="sdv-of-icon-wrap" style={{ background: featuredMeta.bg, color: featuredMeta.color }}>
@@ -1800,7 +1829,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                                 setDetailFocus('offers');
                                 setOfferIdx(listIdx);
                               }}
-                              onClick={() => onOpenOfferUrl(off.url)}
+                              onClick={() =>
+                                onOpenOfferUrl(off.url, {
+                                  storeId: off.storeId || off.storeName,
+                                  steamAppId: detailDeal.steamAppId,
+                                  title: detailDeal.title,
+                                })
+                              }
                             >
                               <div className="sdv-or-left">
                                 <span className="sdv-or-icon" style={{ background: meta.bg, color: meta.color }}>

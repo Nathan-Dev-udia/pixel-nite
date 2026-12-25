@@ -56,6 +56,7 @@ import {
   LaunchGameWithOption,
   OpenCapturesFolder,
   OpenPluginsFolder,
+  OpenStoreOffer,
   OpenUpdateURL,
   PickCoverImage,
   PickDirectory,
@@ -1706,6 +1707,15 @@ export default function App() {
       updateInfo?.releaseUrl || 'https://github.com/Nathan-Dev-udia/pixel-nite/releases';
     OpenUpdateURL(url);
   }, [updateInfo?.releaseUrl]);
+
+  const handleOpenStoreOffer = useCallback(
+    (url: string, meta?: { storeId?: string; steamAppId?: number; title?: string }) => {
+      OpenStoreOffer(meta?.storeId || '', url, meta?.steamAppId || 0, meta?.title || '').catch(
+        () => OpenUpdateURL(url)
+      );
+    },
+    []
+  );
 
   const handleOpenUpdateModal = useCallback(() => {
     setPs5TopFocus(false);
@@ -4262,7 +4272,7 @@ export default function App() {
                     checkingPromos={checkingWishlistPromos}
                     onSelectIndex={setSelectedIndex}
                     onOpenInStore={handleOpenWishlistItemInStore}
-                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onOpenOfferUrl={handleOpenStoreOffer}
                     onRemove={handleRemoveFromWishlist}
                     onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
                     onExploreStore={() => navigateToStore(null)}
@@ -5545,7 +5555,7 @@ export default function App() {
                       checkingPromos={checkingWishlistPromos}
                       onSelectIndex={setSelectedIndex}
                       onOpenInStore={handleOpenWishlistItemInStore}
-                      onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                      onOpenOfferUrl={handleOpenStoreOffer}
                       onRemove={handleRemoveFromWishlist}
                       onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
                       onExploreStore={() => navigateToStore(null)}
@@ -6619,7 +6629,7 @@ export default function App() {
                       checkingPromos={checkingWishlistPromos}
                       onSelectIndex={setSelectedIndex}
                       onOpenInStore={handleOpenWishlistItemInStore}
-                      onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                      onOpenOfferUrl={handleOpenStoreOffer}
                       onRemove={handleRemoveFromWishlist}
                       onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
                       onExploreStore={() => navigateToStore(null)}
@@ -7277,7 +7287,7 @@ export default function App() {
                     checkingPromos={checkingWishlistPromos}
                     onSelectIndex={setSelectedIndex}
                     onOpenInStore={handleOpenWishlistItemInStore}
-                    onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+                    onOpenOfferUrl={handleOpenStoreOffer}
                     onRemove={handleRemoveFromWishlist}
                     onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
                     onExploreStore={() => navigateToStore(null)}
@@ -7463,7 +7473,7 @@ export default function App() {
             onGetGameReviews={async (appId, title, filter) => ((await GetStoreGameReviews(appId, title, filter || 'all')) as GameReviewsInfo) || null}
             onCompareGameOffers={async (appId, title) => ((await CompareStoreGameOffers(appId, title)) as GameDealGroup) || null}
             onToggleWishlist={handleToggleWishlist}
-            onOpenOfferUrl={(url) => OpenUpdateURL(url)}
+            onOpenOfferUrl={handleOpenStoreOffer}
             onBack={() => setStoreOpen(false)}
           />
         </div>

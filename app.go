@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1360,6 +1363,98 @@ func (a *App) OpenUpdateURL(target string) {
 	if a.ctx != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(target)), "https://") {
 		runtime.BrowserOpenURL(a.ctx, target)
 	}
+}
+
+var (
+	steamAppURLRe = regexp.MustCompile(`/app/(\d+)`)
+	epicSlugURLRe = regexp.MustCompile(`/(p|bundles)/([^/?#]+)`)
+)
+
+func openProtocolURI(uri string) error {
+	return exec.Command("rundll32", "url.dll,FileProtocolHandler", uri).Start()
+}
+
+func (a *App) isStoreLauncherInstalled(storeID string) bool {
+	if storeID == "steam" {
+		return steam.FindSteamPath() != ""
+	}
+	for _, info := range stores.ListStores(map[string]bool{}, map[string]bool{}) {
+		if strings.EqualFold(info.ID, storeID) {
+			return info.Installed
+		}
+	}
+	return false
+}
+
+// OpenStoreOffer opens Steam/Epic store pages directly in their native desktop launchers when installed,
+// resolving CheapShark redirects to real store URLs as fallback.
+func (a *App) OpenStoreOffer(storeID, offerURL string, steamAppID int, title string) {
+	resolved := deals.ResolveRedirectURL(strings.TrimSpace(offerURL))
+	lowerURL := strings.ToLower(resolved)
+	sid := strings.ToLower(strings.TrimSpace(storeID))
+
+	if sid == "" {
+		switch {
+		case strings.Contains(lowerURL, "steampowered.com") || steamAppID > 0:
+			sid = "steam"
+		case strings.Contains(lowerURL, "epicgames.com"):
+			sid = "epic"
+		}
+	} else {
+		switch {
+		case strings.Contains(sid, "steam"):
+			sid = "steam"
+		case strings.Contains(sid, "epic"):
+			sid = "epic"
+		}
+	}
+
+	if sid == "steam" {
+		appID := steamAppID
+		if appID <= 0 {
+			if m := steamAppURLRe.FindStringSubmatch(resolved); len(m) >= 2 {
+				_, _ = fmt.Sscanf(m[1], "%d", &appID)
+			}
+		}
+		if appID > 0 {
+			if a.isStoreLauncherInstalled("steam") {
+				if openProtocolURI(fmt.Sprintf("steam://store/%d", appID)) == nil {
+					return
+				}
+			}
+			a.OpenUpdateURL(fmt.Sprintf("https://store.steampowered.com/app/%d/", appID))
+			return
+		}
+	}
+
+	if sid == "epic" {
+		kind, slug := "p", ""
+		if m := epicSlugURLRe.FindStringSubmatch(resolved); len(m) >= 3 {
+			kind = m[1]
+			slug = m[2]
+		}
+		if a.isStoreLauncherInstalled("epic") {
+			if slug != "" {
+				if openProtocolURI(fmt.Sprintf("com.epicgames.launcher://store/pt-BR/%s/%s", kind, slug)) == nil {
+					return
+				}
+			} else if strings.TrimSpace(title) != "" {
+				if openProtocolURI("com.epicgames.launcher://store/pt-BR/browse?q="+url.QueryEscape(strings.TrimSpace(title))) == nil {
+					return
+				}
+			}
+		}
+		if slug != "" {
+			a.OpenUpdateURL(fmt.Sprintf("https://store.epicgames.com/pt-BR/%s/%s", kind, slug))
+			return
+		}
+		if strings.TrimSpace(title) != "" {
+			a.OpenUpdateURL("https://store.epicgames.com/pt-BR/browse?q=" + url.QueryEscape(strings.TrimSpace(title)))
+			return
+		}
+	}
+
+	a.OpenUpdateURL(resolved)
 }
 
 // DownloadUpdate downloads the Windows release asset and highlights it in Explorer.

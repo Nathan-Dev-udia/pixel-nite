@@ -149,3 +149,18 @@ func TestNormalizeReviewFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanEpicImageURL(t *testing.T) {
+	direct := "https://cdn1.epicgames.com/salesEvent/deathloop.jpg"
+	if got := cleanEpicImageURL(direct); got != direct {
+		t.Fatalf("expected direct url %q, got %q", direct, got)
+	}
+	wrapped := "com.epicgames.video://334991ad?cover=https%3A%2F%2Fcdn1.epicgames.com%2Fspt-assets%2Fbanner.jpg"
+	want := "https://cdn1.epicgames.com/spt-assets/banner.jpg"
+	if got := cleanEpicImageURL(wrapped); got != want {
+		t.Fatalf("expected unwrapped %q, got %q", want, got)
+	}
+	if got := cleanEpicImageURL("com.epicgames.video://nocover"); got != "" {
+		t.Fatalf("expected empty url, got %q", got)
+	}
+}

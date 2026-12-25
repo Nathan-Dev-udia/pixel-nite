@@ -8,7 +8,7 @@ interface WishlistLibraryGridProps {
   checkingPromos: boolean;
   onSelectIndex: (idx: number) => void;
   onOpenInStore: (item: WishlistItem) => void;
-  onOpenOfferUrl: (url: string) => void;
+  onOpenOfferUrl: (url: string, meta?: { storeId?: string; steamAppId?: number; title?: string }) => void;
   onRemove: (id: string) => void;
   onCheckPromos: () => void;
   onExploreStore: () => void;
@@ -129,7 +129,11 @@ export const WishlistLibraryGrid: React.FC<WishlistLibraryGridProps> = ({
                         className="wlg-card-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onOpenOfferUrl(item.offerUrl);
+                          onOpenOfferUrl(item.offerUrl, {
+                          storeId: item.storeName,
+                          steamAppId: item.steamAppId,
+                          title: item.title,
+                        });
                         }}
                       >
                         Oferta ↗

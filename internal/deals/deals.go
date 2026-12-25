@@ -1067,7 +1067,7 @@ func GetDealsByCategory(category string) ([]GameDealGroup, error) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			add(fetchCheapSharkFiltered("upperPrice=0&pageSize=24", usdToBRL))
+			add(fetchEpicLiveFreeBR())
 		}()
 		go func() {
 			defer wg.Done()
@@ -1411,7 +1411,408 @@ func cheapSharkStoreMeta(id string) (storeID, storeName string) {
 	}
 }
 
-// SearchDeals queries Steam BR, Nuuvem BR, and CheapShark (Epic, GOG, GMG, Fanatical, Ubisoft, etc.) in parallel.
+// cleanEpicImageURL extracts a usable https:// image URL from Epic keyImages (including video cover params).
+func cleanEpicImageURL(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://") {
+		return s
+	}
+	if idx := strings.Index(s, "cover="); idx >= 0 {
+		enc := s[idx+len("cover="):]
+		if amp := strings.IndexByte(enc, '&'); amp >= 0 {
+			enc = enc[:amp]
+		}
+		if decoded, err := url.QueryUnescape(enc); err == nil && (strings.HasPrefix(decoded, "https://") || strings.HasPrefix(decoded, "http://")) {
+			return decoded
+		}
+	}
+	return ""
+}
+
+// ResolveRedirectURL resolves CheapShark redirect links to the real store URL without following further hops.
+func ResolveRedirectURL(rawURL string) string {
+	u := strings.TrimSpace(rawURL)
+	if !strings.Contains(strings.ToLower(u), "cheapshark.com/redirect") {
+		return u
+	}
+	client := &http.Client{
+		Timeout: 3500 * time.Millisecond,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return u
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36")
+	resp, err := client.Do(req)
+	if err != nil {
+		return u
+	}
+	defer resp.Body.Close()
+	if loc := strings.TrimSpace(resp.Header.Get("Location")); loc != "" && (strings.HasPrefix(loc, "https://") || strings.HasPrefix(loc, "http://")) {
+		return loc
+	}
+	return u
+}
+
+func pickEpicImages(keyImages []struct {
+	Type string `json:"type"`
+	URL  string `json:"url"`
+}) (cover, portrait, hero string) {
+	for _, img := range keyImages {
+		u := cleanEpicImageURL(img.URL)
+		if u == "" {
+			continue
+		}
+		switch img.Type {
+		case "OfferImageWide", "DieselStoreFrontWide", "Thumbnail":
+			if cover == "" {
+				cover = u
+			}
+			if hero == "" {
+				hero = u
+			}
+		case "OfferImageTall", "DieselStoreFrontTall":
+			if portrait == "" {
+				portrait = u
+			}
+		default:
+			if cover == "" {
+				cover = u
+			}
+		}
+	}
+	if cover == "" {
+		cover = portrait
+	}
+	if hero == "" {
+		hero = cover
+	}
+	return cover, portrait, hero
+}
+
+func fetchEpicLiveFreeBR() []GameDealGroup {
+	body, err := httpGetBytesBrowserUA("https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=pt-BR&country=BR&allowCountries=BR")
+	if err != nil {
+		return nil
+	}
+	var resp struct {
+		Data struct {
+			Catalog struct {
+				SearchStore struct {
+					Elements []struct {
+						Title       string `json:"title"`
+						ProductSlug string `json:"productSlug"`
+						CatalogNs   struct {
+							Mappings []struct {
+								PageSlug string `json:"pageSlug"`
+							} `json:"mappings"`
+						} `json:"catalogNs"`
+						KeyImages []struct {
+							Type string `json:"type"`
+							URL  string `json:"url"`
+						} `json:"keyImages"`
+						Price struct {
+							TotalPrice struct {
+								OriginalPrice int `json:"originalPrice"`
+								DiscountPrice int `json:"discountPrice"`
+							} `json:"totalPrice"`
+						} `json:"price"`
+						Promotions *struct {
+							PromotionalOffers []struct {
+								PromotionalOffers []struct {
+									StartDate       string `json:"startDate"`
+									EndDate         string `json:"endDate"`
+									DiscountSetting struct {
+										DiscountPercentage int `json:"discountPercentage"`
+									} `json:"discountSetting"`
+								} `json:"promotionalOffers"`
+							} `json:"promotionalOffers"`
+						} `json:"promotions"`
+					} `json:"elements"`
+				} `json:"searchStore"`
+			} `json:"Catalog"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &resp) != nil {
+		return nil
+	}
+
+	now := time.Now().UTC()
+	out := []GameDealGroup{}
+	for _, el := range resp.Data.Catalog.SearchStore.Elements {
+		title := strings.TrimSpace(el.Title)
+		if title == "" || strings.HasPrefix(strings.ToLower(title), "mystery game") {
+			continue
+		}
+		slug := ""
+		if len(el.CatalogNs.Mappings) > 0 {
+			slug = strings.TrimSpace(el.CatalogNs.Mappings[0].PageSlug)
+		}
+		if slug == "" {
+			slug = strings.TrimSpace(el.ProductSlug)
+		}
+		if slug == "" || strings.Contains(slug, "[") {
+			continue
+		}
+
+		activeFree := false
+		if el.Promotions != nil {
+			for _, grp := range el.Promotions.PromotionalOffers {
+				for _, po := range grp.PromotionalOffers {
+					if po.DiscountSetting.DiscountPercentage != 0 {
+						continue
+					}
+					start, sErr := time.Parse(time.RFC3339, po.StartDate)
+					end, eErr := time.Parse(time.RFC3339, po.EndDate)
+					if sErr == nil && eErr == nil && !now.Before(start) && now.Before(end) {
+						activeFree = true
+						break
+					}
+				}
+			}
+		}
+		if !activeFree {
+			continue
+		}
+
+		cover, portrait, hero := pickEpicImages(el.KeyImages)
+		origBRL := float64(el.Price.TotalPrice.OriginalPrice) / 100.0
+		origLabel := ""
+		if origBRL > 0 {
+			origLabel = formatBRL(origBRL, false)
+		}
+		storeURL := "https://store.epicgames.com/pt-BR/p/" + strings.TrimPrefix(slug, "/")
+
+		out = append(out, GameDealGroup{
+			ID:                 "epic-" + normalizeKey(title),
+			Title:              title,
+			CoverURL:           cover,
+			PortraitCoverURL:   portrait,
+			HeroURL:            hero,
+			BestPriceBRL:       0,
+			BestPriceLabel:     "Grátis",
+			BestStoreName:      "Epic Games",
+			MaxDiscountPercent: 100,
+			HasDiscount:        true,
+			Offers: []StoreOffer{{
+				StoreID:          "epic",
+				StoreName:        "Epic Games",
+				PriceBRL:         0,
+				OriginalPriceBRL: origBRL,
+				DiscountPercent:  100,
+				IsPromo:          true,
+				PriceLabel:       "Grátis",
+				OriginalLabel:    origLabel,
+				IsEstimatedBRL:   false,
+				URL:              storeURL,
+				Currency:         "BRL",
+			}},
+		})
+	}
+	return out
+}
+
+func fetchEpicStorefrontPromosBR() []GameDealGroup {
+	body, err := httpGetBytesBrowserUA("https://store-site-backend-static-ipv4.ak.epicgames.com/storefrontLayout?locale=pt-BR&country=BR&start=0&count=5")
+	if err != nil {
+		return nil
+	}
+	var resp struct {
+		Data struct {
+			Storefront struct {
+				ModulesPaginated struct {
+					Modules []struct {
+						Offers []struct {
+							Offer *struct {
+								Title       string `json:"title"`
+								ProductSlug string `json:"productSlug"`
+								CatalogNs   struct {
+									Mappings []struct {
+										PageSlug string `json:"pageSlug"`
+									} `json:"mappings"`
+								} `json:"catalogNs"`
+								KeyImages []struct {
+									Type string `json:"type"`
+									URL  string `json:"url"`
+								} `json:"keyImages"`
+								Price struct {
+									TotalPrice struct {
+										CurrencyCode  string `json:"currencyCode"`
+										OriginalPrice int    `json:"originalPrice"`
+										DiscountPrice int    `json:"discountPrice"`
+									} `json:"totalPrice"`
+								} `json:"price"`
+							} `json:"offer"`
+						} `json:"offers"`
+					} `json:"modules"`
+				} `json:"storefrontModulesPaginated"`
+			} `json:"Storefront"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &resp) != nil {
+		return nil
+	}
+
+	seen := map[string]bool{}
+	out := []GameDealGroup{}
+	for _, m := range resp.Data.Storefront.ModulesPaginated.Modules {
+		for _, item := range m.Offers {
+			off := item.Offer
+			if off == nil {
+				continue
+			}
+			title := strings.TrimSpace(off.Title)
+			if title == "" {
+				continue
+			}
+			norm := normalizeKey(title)
+			if seen[norm] {
+				continue
+			}
+			origCents := off.Price.TotalPrice.OriginalPrice
+			discCents := off.Price.TotalPrice.DiscountPrice
+			if origCents <= 0 || discCents >= origCents {
+				continue
+			}
+			slug := ""
+			if len(off.CatalogNs.Mappings) > 0 {
+				slug = strings.TrimSpace(off.CatalogNs.Mappings[0].PageSlug)
+			}
+			if slug == "" {
+				slug = strings.TrimSpace(off.ProductSlug)
+			}
+			if slug == "" {
+				continue
+			}
+			seen[norm] = true
+
+			origBRL := float64(origCents) / 100.0
+			discBRL := float64(discCents) / 100.0
+			discPct := int(math.Round(((origBRL - discBRL) / origBRL) * 100))
+			cover, portrait, hero := pickEpicImages(off.KeyImages)
+			storeURL := "https://store.epicgames.com/pt-BR/p/" + strings.TrimPrefix(slug, "/")
+
+			out = append(out, GameDealGroup{
+				ID:               "epic-" + norm,
+				Title:            title,
+				CoverURL:         cover,
+				PortraitCoverURL: portrait,
+				HeroURL:          hero,
+				Offers: []StoreOffer{{
+					StoreID:          "epic",
+					StoreName:        "Epic Games",
+					PriceBRL:         discBRL,
+					OriginalPriceBRL: origBRL,
+					DiscountPercent:  discPct,
+					IsPromo:          discPct > 0,
+					PriceLabel:       formatBRL(discBRL, false),
+					OriginalLabel:    formatBRL(origBRL, false),
+					IsEstimatedBRL:   false,
+					URL:              storeURL,
+					Currency:         "BRL",
+				}},
+			})
+			if len(out) >= 14 {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+func fetchGOGCatalogBR(endpoint string) []GameDealGroup {
+	body, err := httpGetBytesBrowserUA(endpoint)
+	if err != nil {
+		return nil
+	}
+	var resp struct {
+		Products []struct {
+			Title                 string `json:"title"`
+			Slug                  string `json:"slug"`
+			CoverHorizontal       string `json:"coverHorizontal"`
+			CoverVertical         string `json:"coverVertical"`
+			GalaxyBackgroundImage string `json:"galaxyBackgroundImage"`
+			StoreLink             string `json:"storeLink"`
+			Price                 *struct {
+				Discount   string `json:"discount"`
+				FinalMoney struct {
+					Amount string `json:"amount"`
+				} `json:"finalMoney"`
+				BaseMoney struct {
+					Amount string `json:"amount"`
+				} `json:"baseMoney"`
+			} `json:"price"`
+		} `json:"products"`
+	}
+	if json.Unmarshal(body, &resp) != nil {
+		return nil
+	}
+
+	out := make([]GameDealGroup, 0, len(resp.Products))
+	for _, p := range resp.Products {
+		title := strings.TrimSpace(p.Title)
+		if title == "" || p.Price == nil {
+			continue
+		}
+		finalBRL, _ := strconv.ParseFloat(strings.TrimSpace(p.Price.FinalMoney.Amount), 64)
+		baseBRL, _ := strconv.ParseFloat(strings.TrimSpace(p.Price.BaseMoney.Amount), 64)
+		if baseBRL <= 0 && finalBRL <= 0 {
+			continue
+		}
+		if baseBRL <= 0 {
+			baseBRL = finalBRL
+		}
+		disc := 0
+		if baseBRL > 0 && finalBRL < baseBRL {
+			disc = int(math.Round(((baseBRL - finalBRL) / baseBRL) * 100))
+		}
+		storeURL := strings.TrimSpace(p.StoreLink)
+		if storeURL == "" && p.Slug != "" {
+			storeURL = "https://www.gog.com/en/game/" + strings.TrimPrefix(p.Slug, "/")
+		}
+		hero := strings.TrimSpace(p.GalaxyBackgroundImage)
+		if hero == "" {
+			hero = strings.TrimSpace(p.CoverHorizontal)
+		}
+		out = append(out, GameDealGroup{
+			ID:               "gog-" + normalizeKey(title),
+			Title:            title,
+			CoverURL:         strings.TrimSpace(p.CoverHorizontal),
+			PortraitCoverURL: strings.TrimSpace(p.CoverVertical),
+			HeroURL:          hero,
+			Offers: []StoreOffer{{
+				StoreID:          "gog",
+				StoreName:        "GOG",
+				PriceBRL:         finalBRL,
+				OriginalPriceBRL: baseBRL,
+				DiscountPercent:  disc,
+				IsPromo:          disc > 0,
+				PriceLabel:       formatBRL(finalBRL, false),
+				OriginalLabel:    formatBRL(baseBRL, false),
+				IsEstimatedBRL:   false,
+				URL:              storeURL,
+				Currency:         "BRL",
+			}},
+		})
+	}
+	return out
+}
+
+func fetchGOGPromosBR() []GameDealGroup {
+	return fetchGOGCatalogBR("https://catalog.gog.com/v1/catalog?limit=16&discounted=eq:true&countryCode=BR&currencyCode=BRL&order=desc:bestselling")
+}
+
+func searchGOGBR(query string) []GameDealGroup {
+	return fetchGOGCatalogBR("https://catalog.gog.com/v1/catalog?limit=8&countryCode=BR&currencyCode=BRL&query=like:" + url.QueryEscape(query))
+}
+
+// SearchDeals queries Steam BR, Nuuvem BR, GOG BR, and CheapShark in parallel.
 func SearchDeals(query string) ([]GameDealGroup, error) {
 	q := strings.TrimSpace(query)
 	if q == "" {
@@ -1422,10 +1823,11 @@ func SearchDeals(query string) ([]GameDealGroup, error) {
 	var (
 		steamGroups  []GameDealGroup
 		nuuvemGroups []GameDealGroup
+		gogGroups    []GameDealGroup
 		csGroups     []GameDealGroup
 		wg           sync.WaitGroup
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
 		steamGroups = searchSteamBR(q)
@@ -1436,11 +1838,21 @@ func SearchDeals(query string) ([]GameDealGroup, error) {
 	}()
 	go func() {
 		defer wg.Done()
+		gogGroups = searchGOGBR(q)
+	}()
+	go func() {
+		defer wg.Done()
 		csGroups = searchCheapShark(q, usdToBRL)
 	}()
 	wg.Wait()
 
-	merged := mergeDealGroups(append(append(steamGroups, nuuvemGroups...), csGroups...), q)
+	all := make([]GameDealGroup, 0, len(steamGroups)+len(nuuvemGroups)+len(gogGroups)+len(csGroups))
+	all = append(all, steamGroups...)
+	all = append(all, nuuvemGroups...)
+	all = append(all, gogGroups...)
+	all = append(all, csGroups...)
+
+	merged := mergeDealGroups(all, q)
 	if len(merged) > 24 {
 		merged = merged[:24]
 	}
@@ -1473,11 +1885,16 @@ func GetFeaturedDeals() ([]GameDealGroup, error) {
 	}()
 	go func() {
 		defer wg.Done()
-		epicGroups = fetchCheapSharkFeaturedStore("25", usdToBRL)
+		liveFree := fetchEpicLiveFreeBR()
+		promos := fetchEpicStorefrontPromosBR()
+		epicGroups = append(liveFree, promos...)
 	}()
 	go func() {
 		defer wg.Done()
-		gogGroups = fetchCheapSharkFeaturedStore("7", usdToBRL)
+		gogGroups = fetchGOGPromosBR()
+		if len(gogGroups) == 0 {
+			gogGroups = fetchCheapSharkFeaturedStore("7", usdToBRL)
+		}
 	}()
 	wg.Wait()
 
