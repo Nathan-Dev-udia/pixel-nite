@@ -445,6 +445,18 @@ export interface GameReviewsInfo {
   reviews: SteamUserReview[];
 }
 
+export interface TrophyUnlockedEvent {
+  gameId: string;
+  gameTitle: string;
+  apiName: string;
+  name: string;
+  description?: string;
+  iconUrl?: string;
+  tier: 'platinum' | 'gold' | 'silver' | 'bronze' | string;
+  unlockedCount: number;
+  totalCount: number;
+}
+
 export interface AppSettings {
   introVideoPath: string;
   introVideoByTheme: Partial<Record<UITheme, string>>;
@@ -453,6 +465,7 @@ export interface AppSettings {
   playIntroOnFullscreen: boolean;
   startFullscreen: boolean;
   uiSoundsEnabled: boolean;
+  trophyNotificationsEnabled: boolean;
   theme: UITheme;
   scanFolders: string[];
   controller: ControllerSettings;

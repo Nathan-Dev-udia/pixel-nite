@@ -306,6 +306,10 @@ export function TestPluginHook(arg1, arg2) {
   return window['go']['main']['App']['TestPluginHook'](arg1, arg2);
 }
 
+export function TestTrophyNotification() {
+  return window['go']['main']['App']['TestTrophyNotification']();
+}
+
 export function ToggleFullscreen() {
   return window['go']['main']['App']['ToggleFullscreen']();
 }

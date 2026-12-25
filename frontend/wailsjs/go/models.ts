@@ -887,6 +887,7 @@ export namespace settings {
 	    playIntroOnFullscreen: boolean;
 	    startFullscreen: boolean;
 	    uiSoundsEnabled: boolean;
+	    trophyNotificationsEnabled: boolean;
 	    theme: string;
 	    scanFolders: string[];
 	    controller: ControllerSettings;
@@ -905,6 +906,7 @@ export namespace settings {
 	        this.playIntroOnFullscreen = source["playIntroOnFullscreen"];
 	        this.startFullscreen = source["startFullscreen"];
 	        this.uiSoundsEnabled = source["uiSoundsEnabled"];
+	        this.trophyNotificationsEnabled = source["trophyNotificationsEnabled"];
 	        this.theme = source["theme"];
 	        this.scanFolders = source["scanFolders"];
 	        this.controller = this.convertValues(source["controller"], ControllerSettings);

@@ -24,6 +24,19 @@ type StateEvent struct {
 	Error           string `json:"error,omitempty"`
 }
 
+// TrophyUnlockedEvent is emitted when a game unlocks a new achievement/trophy locally during gameplay.
+type TrophyUnlockedEvent struct {
+	GameID        string `json:"gameId"`
+	GameTitle     string `json:"gameTitle"`
+	APIName       string `json:"apiName"`
+	Name          string `json:"name"`
+	Description   string `json:"description,omitempty"`
+	IconURL       string `json:"iconUrl,omitempty"`
+	Tier          string `json:"tier"`
+	UnlockedCount int    `json:"unlockedCount"`
+	TotalCount    int    `json:"totalCount"`
+}
+
 // Manager launches external executables and tracks running game sessions.
 type Manager struct {
 	mu        sync.Mutex
@@ -34,6 +47,7 @@ type Manager struct {
 	running   map[string]*exec.Cmd
 	startedAt map[string]time.Time
 	onState   func(StateEvent)
+	onTrophy  func(TrophyUnlockedEvent)
 }
 
 // NewManager creates a launcher manager.
@@ -59,6 +73,82 @@ func (m *Manager) SetPlugins(p *plugins.Manager) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.plugins = p
+}
+
+// SetOnTrophy registers a callback fired whenever a newly unlocked trophy is detected.
+func (m *Manager) SetOnTrophy(fn func(TrophyUnlockedEvent)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onTrophy = fn
+}
+
+func inferTrophyTier(idx, total int) string {
+	if total <= 0 {
+		return "bronze"
+	}
+	if idx == 0 && total >= 5 {
+		return "gold"
+	}
+	if idx < total/3 {
+		return "silver"
+	}
+	return "bronze"
+}
+
+func (m *Manager) checkAndEmitNewTrophies(gameID string, appID int, known map[string]bool) {
+	unlockedIDs, unlockedCount := metadata.LoadLocalUnlockedAchievementIDs(appID)
+	if len(unlockedIDs) == 0 {
+		return
+	}
+	var newKeys []string
+	for k, ok := range unlockedIDs {
+		if ok && !known[k] {
+			known[k] = true
+			newKeys = append(newKeys, k)
+		}
+	}
+	if len(newKeys) == 0 {
+		return
+	}
+	_, _ = m.store.UpdateUnlockedAchievements(gameID, unlockedCount, unlockedIDs)
+
+	m.mu.Lock()
+	cb := m.onTrophy
+	m.mu.Unlock()
+	if cb == nil {
+		return
+	}
+	latest, err := m.store.Get(gameID)
+	if err != nil {
+		return
+	}
+	totalCount := latest.AchievementsTotal
+	if len(latest.Achievements) > totalCount {
+		totalCount = len(latest.Achievements)
+	}
+	for _, key := range newKeys {
+		evt := TrophyUnlockedEvent{
+			GameID:        latest.ID,
+			GameTitle:     latest.Title,
+			APIName:       key,
+			Name:          key,
+			Tier:          "bronze",
+			UnlockedCount: unlockedCount,
+			TotalCount:    totalCount,
+		}
+		for idx, a := range latest.Achievements {
+			if strings.ToLower(strings.TrimSpace(a.APIName)) == key {
+				if strings.TrimSpace(a.Name) != "" {
+					evt.Name = strings.TrimSpace(a.Name)
+				}
+				evt.Description = strings.TrimSpace(a.Description)
+				evt.IconURL = strings.TrimSpace(a.IconURL)
+				evt.Tier = inferTrophyTier(idx, len(latest.Achievements))
+				break
+			}
+		}
+		cb(evt)
+	}
 }
 
 // Launch starts a game using its default launch configuration.
@@ -187,8 +277,43 @@ func (m *Manager) LaunchWithOption(gameID, optionID string) error {
 		})
 	}
 
+	knownTrophies := map[string]bool{}
+	if game.SteamAppID > 0 {
+		for _, a := range game.Achievements {
+			if a.Unlocked {
+				if k := strings.ToLower(strings.TrimSpace(a.APIName)); k != "" {
+					knownTrophies[k] = true
+				}
+			}
+		}
+		if curIDs, _ := metadata.LoadLocalUnlockedAchievementIDs(game.SteamAppID); len(curIDs) > 0 {
+			for k, ok := range curIDs {
+				if ok {
+					knownTrophies[k] = true
+				}
+			}
+		}
+	}
+
+	stopTrophyPoll := make(chan struct{})
+	if game.SteamAppID > 0 {
+		go func(gid string, appID int) {
+			ticker := time.NewTicker(3 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stopTrophyPoll:
+					return
+				case <-ticker.C:
+					m.checkAndEmitNewTrophies(gid, appID, knownTrophies)
+				}
+			}
+		}(game.ID, game.SteamAppID)
+	}
+
 	go func() {
 		waitErr := cmd.Wait()
+		close(stopTrophyPoll)
 		duration := int64(time.Since(startTime).Seconds())
 
 		m.mu.Lock()
@@ -203,8 +328,7 @@ func (m *Manager) LaunchWithOption(gameID, optionID string) error {
 		_ = m.store.RecordSession(game.ID, duration)
 
 		if latest, gErr := m.store.Get(game.ID); gErr == nil && latest.SteamAppID > 0 {
-			unlockedIDs, unlocked := metadata.LoadLocalUnlockedAchievementIDs(latest.SteamAppID)
-			_, _ = m.store.UpdateUnlockedAchievements(game.ID, unlocked, unlockedIDs)
+			m.checkAndEmitNewTrophies(game.ID, latest.SteamAppID, knownTrophies)
 		}
 
 		if plugMgr != nil {

@@ -8,7 +8,8 @@ export type UiSoundKind =
   | 'home'
   | 'resume'
   | 'launch'
-  | 'notify';
+  | 'notify'
+  | 'trophy';
 
 let sharedCtx: AudioContext | null = null;
 let lastNavAt = 0;
@@ -262,6 +263,37 @@ export function playUiSound(kind: UiSoundKind, theme: UITheme, enabled: boolean)
           dur: 0.14,
           gain: 0.055,
           cutoff: 3600,
+        });
+        break;
+
+      case 'trophy':
+        // Bright console trophy triumph chime (3-note rising harmonic shimmer)
+        scheduleTone(ctx, {
+          freq: 523.25 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.28,
+          gain: 0.085,
+          attack: 0.008,
+          cutoff: 3800,
+        });
+        scheduleTone(ctx, {
+          freq: 659.25 * p,
+          type: 'triangle',
+          start: 0.07,
+          dur: 0.3,
+          gain: 0.065,
+          attack: 0.008,
+          cutoff: 4000,
+        });
+        scheduleTone(ctx, {
+          freq: 1046.5 * p,
+          type: 'sine',
+          start: 0.14,
+          dur: 0.48,
+          gain: 0.09,
+          attack: 0.01,
+          cutoff: 4400,
         });
         break;
     }

@@ -151,6 +151,20 @@ func NewApp() *App {
 	})
 	app.launcher.SetEmulators(emulatorsStore)
 	app.launcher.SetPlugins(pluginsMgr)
+	app.launcher.SetOnTrophy(func(evt launcher.TrophyUnlockedEvent) {
+		if app.ctx == nil {
+			return
+		}
+		runtime.EventsEmit(app.ctx, "library:updated", nil)
+		cfg := app.settings.Get()
+		if !cfg.TrophyNotificationsEnabled {
+			return
+		}
+		runtime.EventsEmit(app.ctx, "trophy:unlocked", evt)
+		if !launcher.IsSelfForeground() {
+			launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier)
+		}
+	})
 	app.bridge.ApplyControllerConfig(toBridgeControllerConfig(settingsStore.Get().Controller))
 	app.bridge.StartBackgroundMonitor()
 	return app
@@ -1549,5 +1563,27 @@ func (a *App) GetScriptLogs() []plugins.ScriptLogEntry {
 func (a *App) ClearScriptLogs() {
 	if a.plugins != nil {
 		a.plugins.ClearLogs()
+	}
+}
+
+// TestTrophyNotification previews the trophy unlocked card and sound immediately.
+func (a *App) TestTrophyNotification() {
+	if a.ctx == nil {
+		return
+	}
+	cfg := a.settings.Get()
+	evt := launcher.TrophyUnlockedEvent{
+		GameID:        "test",
+		GameTitle:     "Pixelnite",
+		APIName:       "TEST_TROPHY",
+		Name:          "Conquista de Teste",
+		Description:   "As notificações de troféus estão funcionando perfeitamente!",
+		Tier:          "gold",
+		UnlockedCount: 1,
+		TotalCount:    1,
+	}
+	runtime.EventsEmit(a.ctx, "trophy:unlocked", evt)
+	if !launcher.IsSelfForeground() {
+		launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier)
 	}
 }

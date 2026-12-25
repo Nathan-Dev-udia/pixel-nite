@@ -1088,6 +1088,11 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
       }
 
       // ── STORE HOME MULTI-ZONE NAVIGATION (PS5 / Pixelnite / Xbox) ──
+      if (action === 'edit' && st.activeTab === 'wishlist') {
+        const chosen = st.visibleDeals[st.selectedIdx];
+        if (chosen) st.handleToggleWishlistClick(chosen);
+        return;
+      }
       if (action === 'back') {
         if (st.homeZone === 'promos') {
           setHomeZone('mosaic');
@@ -2599,12 +2604,28 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     ) : (
                       <span />
                     )}
-                    {saved && (
-                      <span className="sdv-heart-badge" title="Na sua lista de desejos" aria-label="Na lista de desejos">
-                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                        </svg>
+                    {activeTab === 'wishlist' ? (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        className="sdv-heart-badge sdv-remove-pill"
+                        title="Remover da lista de desejos (□)"
+                        aria-label={`Remover ${game.title} da lista de desejos`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleWishlistClick(game);
+                        }}
+                      >
+                        ×
                       </span>
+                    ) : (
+                      saved && (
+                        <span className="sdv-heart-badge" title="Na sua lista de desejos" aria-label="Na lista de desejos">
+                          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                          </svg>
+                        </span>
+                      )
                     )}
                   </div>
 
@@ -2686,6 +2707,9 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
       <div className="sdv-footer-hints">
         <PromptItem mode={inputMode} action="dpad" label="Navegar (Visão / Categorias / Jogos)" />
         <PromptItem mode={inputMode} action="prev-tab" label="Abas (L1/R1)" />
+        {activeTab === 'wishlist' && (
+          <PromptItem mode={inputMode} action="edit" label="Remover da lista" />
+        )}
         <PromptItem mode={inputMode} action="confirm" label={homeZone === 'vision' || homeZone === 'category' ? 'Aplicar filtro' : 'Ver detalhes'} />
         <PromptItem mode={inputMode} action="back" label="Voltar" />
       </div>

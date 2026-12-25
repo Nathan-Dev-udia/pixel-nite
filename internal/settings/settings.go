@@ -36,10 +36,11 @@ type Settings struct {
 	IntroVideoByTheme     map[string]string  `json:"introVideoByTheme"`
 	IntroVideoFit         string             `json:"introVideoFit"` // "ambient" | "cover" | "contain"
 	IntroVideoVolume      int                `json:"introVideoVolume"`
-	PlayIntroOnFullscreen bool               `json:"playIntroOnFullscreen"`
-	StartFullscreen       bool               `json:"startFullscreen"`
-	UISoundsEnabled       bool               `json:"uiSoundsEnabled"`
-	Theme                 string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
+	PlayIntroOnFullscreen      bool               `json:"playIntroOnFullscreen"`
+	StartFullscreen            bool               `json:"startFullscreen"`
+	UISoundsEnabled            bool               `json:"uiSoundsEnabled"`
+	TrophyNotificationsEnabled bool               `json:"trophyNotificationsEnabled"`
+	Theme                      string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
 	Steam                 SteamSettings      `json:"steam"`
@@ -79,10 +80,11 @@ func defaultSettings() Settings {
 		IntroVideoByTheme:     map[string]string{},
 		IntroVideoFit:         "ambient",
 		IntroVideoVolume:      100,
-		PlayIntroOnFullscreen: true,
-		StartFullscreen:       false,
-		UISoundsEnabled:       true,
-		Theme:                 "pixelnite",
+		PlayIntroOnFullscreen:      true,
+		StartFullscreen:            false,
+		UISoundsEnabled:            true,
+		TrophyNotificationsEnabled: true,
+		Theme:                      "pixelnite",
 		ScanFolders:           []string{},
 		Controller:            defaultControllerSettings(),
 	}

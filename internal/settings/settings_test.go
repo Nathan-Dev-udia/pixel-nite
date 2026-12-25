@@ -91,6 +91,9 @@ func TestLegacyIntroVideoMigration(t *testing.T) {
 	if got := afterDelete.IntroVideoVolume; got != 100 {
 		t.Errorf("expected default introVideoVolume 100, got %d", got)
 	}
+	if !s.Get().TrophyNotificationsEnabled {
+		t.Errorf("expected default TrophyNotificationsEnabled true")
+	}
 
 	clampedHigh, err := s.Update(Settings{IntroVideoVolume: 180})
 	if err != nil {

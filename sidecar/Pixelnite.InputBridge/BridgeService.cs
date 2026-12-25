@@ -518,142 +518,237 @@ public sealed class BridgeService : IDisposable
 
     private void RunEmulationLoop(string gameId, CancellationToken token)
     {
-        var devices = FindDs4Devices();
-        if (devices.Count == 0 ||
-            !TryOpenActiveDs4(devices, token, out var device, out var stream, out var firstState, out var firstIsBt) ||
-            device is null || stream is null)
-        {
-            _emit(new
-            {
-                type = "warning",
-                gameId,
-                message = "Nenhum controle PS4/DualShock 4 ativo detectado (GameSir/XInput não precisa de emulação)."
-            });
-            return;
-        }
-
-        string name = SafeName(device);
-
         ViGEmClient? client = null;
         IXbox360Controller? pad = null;
+        bool waitingNotified = false;
+        bool everConnected = false;
 
         try
         {
-            client = new ViGEmClient();
-            pad = client.CreateXbox360Controller();
-            pad.AutoSubmitReport = false;
-            pad.Connect();
-        }
-        catch (VigemBusNotFoundException)
-        {
-            stream.Dispose();
-            client?.Dispose();
-            _emit(new
+            while (!token.IsCancellationRequested)
             {
-                type = "error",
-                gameId,
-                message = "Driver ViGEmBus não encontrado. Instale o ViGEmBus para emular controle Xbox 360."
-            });
-            return;
-        }
-        catch (Exception ex)
-        {
-            stream.Dispose();
-            client?.Dispose();
-            _emit(new
-            {
-                type = "error",
-                gameId,
-                message = $"Falha ao iniciar ViGEmBus: {ex.Message}"
-            });
-            return;
-        }
-
-        _emit(new
-        {
-            type = "started",
-            gameId,
-            controller = name,
-            message = $"Emulando '{name}' como controle Xbox 360"
-        });
-
-        try
-        {
-            using (stream)
-            {
-                stream.ReadTimeout = 250;
-                var buffer = new byte[device.GetMaxInputReportLength()];
-                (byte r, byte g, byte b)? lastRgb = null;
-                long lastPacketAt = Environment.TickCount64;
-                long lastHousekeepAt = lastPacketAt;
-
-                HandleDs4StateTelemetryAndHome(name, firstState);
-                TryApplyLightbar(stream, firstIsBt, firstState.BatteryPercent, firstState.IsCharging, ref lastRgb);
-                ApplyToXbox360(pad, firstState, GetConfigSnapshot());
-                pad.SubmitReport();
-
-                while (!token.IsCancellationRequested)
+                var devices = FindDs4Devices();
+                if (devices.Count == 0 ||
+                    !TryOpenActiveDs4(devices, token, out var device, out var stream, out var firstState, out var firstIsBt) ||
+                    device is null || stream is null)
                 {
-                    int read;
+                    if (pad is not null)
+                    {
+                        try
+                        {
+                            pad.ResetReport();
+                            pad.SubmitReport();
+                        }
+                        catch
+                        {
+                            // Ignore reset race while waiting for reconnect
+                        }
+                    }
+
+                    UpdateDs4Telemetry(null);
+                    _prevDs4PsPressed = false;
+                    _ds4Home.Reset();
+                    _ds4Nav.Reset();
+
+                    if (!waitingNotified)
+                    {
+                        waitingNotified = true;
+                        _emit(new
+                        {
+                            type = "warning",
+                            gameId,
+                            message = everConnected
+                                ? "Controle desconectado. Aguardando reconexão automática..."
+                                : "Nenhum controle PS4/DualShock 4 ativo detectado. Aguardando conexão (GameSir/XInput não precisa de emulação)."
+                        });
+                    }
+
+                    if (token.WaitHandle.WaitOne(600))
+                        break;
+                    continue;
+                }
+
+                string name = SafeName(device);
+
+                if (pad is null)
+                {
                     try
                     {
-                        read = stream.Read(buffer, 0, buffer.Length);
+                        client = new ViGEmClient();
+                        pad = client.CreateXbox360Controller();
+                        pad.AutoSubmitReport = false;
+                        pad.Connect();
                     }
-                    catch (TimeoutException)
+                    catch (VigemBusNotFoundException)
                     {
-                        if (Environment.TickCount64 - lastPacketAt > 4000)
+                        stream.Dispose();
+                        client?.Dispose();
+                        client = null;
+                        pad = null;
+                        _emit(new
                         {
-                            _emit(new
+                            type = "error",
+                            gameId,
+                            message = "Driver ViGEmBus não encontrado. Instale o ViGEmBus para emular controle Xbox 360."
+                        });
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        stream.Dispose();
+                        client?.Dispose();
+                        client = null;
+                        pad = null;
+                        _emit(new
+                        {
+                            type = "error",
+                            gameId,
+                            message = $"Falha ao iniciar ViGEmBus: {ex.Message}"
+                        });
+                        return;
+                    }
+                }
+
+                bool wasReconnect = everConnected;
+                everConnected = true;
+                waitingNotified = false;
+
+                lock (_ds4StateGate)
+                {
+                    _lightbarDirty = true;
+                }
+
+                _emit(new
+                {
+                    type = "started",
+                    gameId,
+                    controller = name,
+                    message = wasReconnect
+                        ? $"Controle '{name}' reconectado — emulação Xbox 360 retomada"
+                        : $"Emulando '{name}' como controle Xbox 360"
+                });
+
+                try
+                {
+                    using (stream)
+                    {
+                        stream.ReadTimeout = 250;
+                        var buffer = new byte[device.GetMaxInputReportLength()];
+                        (byte r, byte g, byte b)? lastRgb = null;
+                        long lastPacketAt = Environment.TickCount64;
+                        long lastHousekeepAt = lastPacketAt;
+
+                        HandleDs4StateTelemetryAndHome(name, firstState);
+                        TryApplyLightbar(stream, firstIsBt, firstState.BatteryPercent, firstState.IsCharging, ref lastRgb);
+                        ApplyToXbox360(pad, firstState, GetConfigSnapshot());
+                        pad.SubmitReport();
+
+                        while (!token.IsCancellationRequested)
+                        {
+                            int read;
+                            try
                             {
-                                type = "warning",
-                                gameId,
-                                message = $"Conexão perdida com '{name}'. Aguardando controle..."
-                            });
-                            break;
+                                read = stream.Read(buffer, 0, buffer.Length);
+                            }
+                            catch (TimeoutException)
+                            {
+                                if (Environment.TickCount64 - lastPacketAt > 3500)
+                                {
+                                    _emit(new
+                                    {
+                                        type = "warning",
+                                        gameId,
+                                        message = $"Conexão perdida com '{name}'. Aguardando reconexão..."
+                                    });
+                                    waitingNotified = true;
+                                    break;
+                                }
+                                continue;
+                            }
+
+                            if (read <= 0) continue;
+
+                            if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
+                                continue;
+
+                            lastPacketAt = Environment.TickCount64;
+                            if (lastPacketAt - lastHousekeepAt >= 1000)
+                            {
+                                lastHousekeepAt = lastPacketAt;
+                                HandleDs4StateTelemetryAndHome(name, state);
+                                TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                            }
+                            else
+                            {
+                                _ds4Home.Update(state.Ps, type => _emit(new
+                                {
+                                    type,
+                                    source = "ds4"
+                                }));
+                            }
+                            // Emit nav events too; Go backend forwards them only when Pixelnite is the foreground window.
+                            string? ds4ActiveDir = ResolveDs4Direction(state);
+                            _ds4Nav.Update(
+                                ds4ActiveDir,
+                                state.Cross,
+                                state.Circle,
+                                state.Square,
+                                state.Triangle,
+                                state.Ps,
+                                state.L1,
+                                state.R1,
+                                action => _emit(new
+                                {
+                                    type = "nav",
+                                    action,
+                                    source = "ds4"
+                                })
+                            );
+                            ApplyToXbox360(pad, state, GetConfigSnapshot());
+                            pad.SubmitReport();
                         }
-                        continue;
                     }
-
-                    if (read <= 0) continue;
-
-                    if (!Ds4State.TryParse(buffer.AsSpan(0, read), out var state))
-                        continue;
-
-                    lastPacketAt = Environment.TickCount64;
-                    if (lastPacketAt - lastHousekeepAt >= 1000)
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch
+                {
+                    // Controller disconnected (USB unplugged / BT sleep): reset report and wait for reconnect.
+                    if (!waitingNotified)
                     {
-                        lastHousekeepAt = lastPacketAt;
-                        HandleDs4StateTelemetryAndHome(name, state);
-                        TryApplyLightbar(stream, buffer[0] == 0x11, state.BatteryPercent, state.IsCharging, ref lastRgb);
+                        waitingNotified = true;
+                        _emit(new
+                        {
+                            type = "warning",
+                            gameId,
+                            message = $"Conexão perdida com '{name}'. Aguardando reconexão..."
+                        });
                     }
-                    else
+                }
+
+                if (pad is not null)
+                {
+                    try
                     {
-                        _ds4Home.Update(state.Ps, type => _emit(new
-                        {
-                            type,
-                            source = "ds4"
-                        }));
+                        pad.ResetReport();
+                        pad.SubmitReport();
                     }
-                    // Emit nav events too; Go backend forwards them only when Pixelnite is the foreground window.
-                    string? ds4ActiveDir = ResolveDs4Direction(state);
-                    _ds4Nav.Update(
-                        ds4ActiveDir,
-                        state.Cross,
-                        state.Circle,
-                        state.Square,
-                        state.Triangle,
-                        state.Ps,
-                        state.L1,
-                        state.R1,
-                        action => _emit(new
-                        {
-                            type = "nav",
-                            action,
-                            source = "ds4"
-                        })
-                    );
-                    ApplyToXbox360(pad, state, GetConfigSnapshot());
-                    pad.SubmitReport();
+                    catch
+                    {
+                        // Ignore transient ViGEm reset errors
+                    }
+                }
+
+                UpdateDs4Telemetry(null);
+                _prevDs4PsPressed = false;
+                _ds4Home.Reset();
+                _ds4Nav.Reset();
+
+                if (!token.IsCancellationRequested)
+                {
+                    token.WaitHandle.WaitOne(500);
                 }
             }
         }
@@ -661,28 +756,22 @@ public sealed class BridgeService : IDisposable
         {
             // Normal shutdown
         }
-        catch (Exception ex)
-        {
-            _emit(new
-            {
-                type = "error",
-                gameId,
-                message = $"Erro ao ler controle '{name}': {ex.Message}"
-            });
-        }
         finally
         {
-            try
+            if (pad is not null)
             {
-                pad.ResetReport();
-                pad.SubmitReport();
-                pad.Disconnect();
+                try
+                {
+                    pad.ResetReport();
+                    pad.SubmitReport();
+                    pad.Disconnect();
+                }
+                catch
+                {
+                    // Ignore disconnect race on exit
+                }
             }
-            catch
-            {
-                // Ignore disconnect race on exit
-            }
-            client.Dispose();
+            client?.Dispose();
         }
     }
 

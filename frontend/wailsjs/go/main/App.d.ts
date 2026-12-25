@@ -166,6 +166,8 @@ export function SyncSteamLibrary(arg1:steam.SyncOptions):Promise<steam.SyncSumma
 
 export function TestPluginHook(arg1:string,arg2:string):Promise<plugins.ScriptLogEntry>;
 
+export function TestTrophyNotification():Promise<void>;
+
 export function ToggleFullscreen():Promise<boolean>;
 
 export function ToggleWishlist(arg1:wishlist.WishlistInput):Promise<wishlist.ToggleResult>;

@@ -88,7 +88,7 @@ export const WishlistLibraryGrid: React.FC<WishlistLibraryGridProps> = ({
                   <button
                     type="button"
                     className="wlg-remove-btn"
-                    title="Remover da lista de desejos"
+                    title="Remover da lista de desejos (□)"
                     aria-label={`Remover ${item.title} da lista de desejos`}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -121,7 +121,7 @@ export const WishlistLibraryGrid: React.FC<WishlistLibraryGridProps> = ({
                         onOpenInStore(item);
                       }}
                     >
-                      Ver detalhes
+                      Detalhes
                     </button>
                     {item.offerUrl && (
                       <button
@@ -135,6 +135,17 @@ export const WishlistLibraryGrid: React.FC<WishlistLibraryGridProps> = ({
                         Oferta ↗
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="wlg-card-btn danger"
+                      title="Remover da lista de desejos (□)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemove(item.id);
+                      }}
+                    >
+                      Remover
+                    </button>
                   </div>
                 </div>
               </article>

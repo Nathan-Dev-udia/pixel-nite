@@ -2487,8 +2487,10 @@ kbd,
 .nx-topbar-left {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
   height: 100%;
 }
 
@@ -2518,8 +2520,16 @@ kbd,
 .nx-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nx-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .nx-nav-btn {
@@ -2560,7 +2570,7 @@ kbd,
 .nx-topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -2580,7 +2590,7 @@ kbd,
 }
 
 .nx-search-input {
-  width: 220px;
+  width: clamp(130px, 15vw, 210px);
   height: 36px;
   padding: 0 12px 0 34px;
   border-radius: 10px;
@@ -2599,7 +2609,7 @@ kbd,
 .nx-search-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(0, 180, 216, 0.18);
-  width: 255px;
+  width: clamp(160px, 18vw, 240px);
 }
 
 .nx-add-btn {
@@ -3803,6 +3813,19 @@ kbd,
   .nx-nav-btn {
     padding: 0 9px;
     font-size: 11px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .nx-topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .nx-nav-btn {
+    padding: 0 9px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
   }
 }
 
@@ -7139,6 +7162,19 @@ kbd,
 }
 
 /* Responsive adjustments */
+@media (max-width: 1180px) {
+  .nx-topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .nx-nav-btn {
+    padding: 0 9px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+  }
+}
+
 @media (max-width: 960px) {
   .ps5-cfg-sub-layout,
   .ps4-cfg-sub-layout {
@@ -9403,6 +9439,19 @@ kbd,
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 1180px) {
+  .nx-topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .nx-nav-btn {
+    padding: 0 9px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+  }
+}
+
 @media (max-width: 960px) {
   .ps5-home-bottom-row {
     flex-direction: column;
@@ -11585,6 +11634,32 @@ kbd,
   padding: 6px;
 }
 
+.sdv-square-grid .sdv-tile {
+  aspect-ratio: 1 / 1;
+  min-height: 220px;
+}
+
+.sdv-remove-pill {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.86) !important;
+  color: #f8fafc !important;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.sdv-remove-pill:hover {
+  background: #ef4444 !important;
+  border-color: #fca5a5;
+}
+
 .sdv-tile {
   position: relative;
   border: none;
@@ -12553,6 +12628,18 @@ kbd,
 .wlg-card-btn.primary {
   background: rgba(255, 255, 255, 0.18);
   border-color: rgba(255, 255, 255, 0.3);
+}
+
+.wlg-card-btn.danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.36);
+  color: #fecaca;
+}
+
+.wlg-card-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: #fff;
 }
 
 /* ── Notification Center: Wishlist Promo Alerts ── */
@@ -13952,6 +14039,19 @@ kbd,
   align-items: start;
 }
 
+@media (max-width: 1180px) {
+  .nx-topbar {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .nx-nav-btn {
+    padding: 0 9px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+  }
+}
+
 @media (max-width: 960px) {
   .sdv-detail-split {
     grid-template-columns: 1fr;
@@ -15189,4 +15289,133 @@ html.cursor-hidden *::after {
   width: 96px;
   accent-color: #38bdf8;
   cursor: pointer;
+}
+
+/* ── Console Trophy Unlocked Toast Card ── */
+@keyframes trophyToastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.trophy-toast-card {
+  position: fixed;
+  top: 26px;
+  right: 28px;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 320px;
+  max-width: 410px;
+  padding: 12px 18px 12px 12px;
+  border-radius: 16px;
+  background: rgba(12, 18, 32, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-left: 5px solid #f59e0b;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(18px);
+  color: #f8fafc;
+  cursor: pointer;
+  animation: trophyToastSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.trophy-toast-card.tier-platinum {
+  border-left-color: #e2e8f0;
+}
+
+.trophy-toast-card.tier-gold {
+  border-left-color: #facc15;
+}
+
+.trophy-toast-card.tier-silver {
+  border-left-color: #cbd5e1;
+}
+
+.trophy-toast-card.theme-ps4 {
+  right: auto;
+  left: 28px;
+  border-radius: 4px;
+  background: rgba(7, 26, 66, 0.95);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.trophy-toast-card.theme-xbox {
+  top: auto;
+  bottom: 36px;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  border-left: 1px solid rgba(74, 222, 128, 0.55);
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(12, 34, 18, 0.95);
+  padding: 10px 24px 10px 12px;
+}
+
+.trophy-toast-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 26px;
+}
+
+.trophy-toast-card.theme-xbox .trophy-toast-icon {
+  border-radius: 50%;
+}
+
+.trophy-toast-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.trophy-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trophy-toast-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+}
+
+.trophy-toast-card.tier-platinum .trophy-toast-kicker {
+  color: #e2e8f0;
+}
+
+.trophy-toast-card.theme-xbox .trophy-toast-kicker {
+  color: #86efac;
+}
+
+.trophy-toast-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trophy-toast-game {
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -77,6 +77,7 @@ import {
   StopGame,
   SyncSteamLibrary,
   TestPluginHook,
+  TestTrophyNotification,
   ToggleFullscreen,
   ToggleWishlist,
   UpdateGame,
@@ -136,6 +137,7 @@ import {
   StoreID,
   StoreImportResult,
   StoreInfo,
+  TrophyUnlockedEvent,
   UITheme,
   UpdateInfo,
   UpdateProgress,
@@ -160,6 +162,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   playIntroOnFullscreen: true,
   startFullscreen: false,
   uiSoundsEnabled: true,
+  trophyNotificationsEnabled: true,
   theme: 'pixelnite',
   scanFolders: [],
   controller: DEFAULT_CONTROLLER_SETTINGS,
@@ -340,6 +343,9 @@ export default function App() {
     kind: 'added' | 'removed' | 'promo';
     onClick?: () => void;
   } | null>(null);
+  const [trophyToast, setTrophyToast] = useState<TrophyUnlockedEvent | null>(null);
+  const trophyToastQueueRef = useRef<TrophyUnlockedEvent[]>([]);
+  const trophyToastTimerRef = useRef<number | null>(null);
   const wishlistToastTimerRef = useRef<number | null>(null);
   const wishlistCountRef = useRef(0);
   const [dismissedUpdateBannerVersion, setDismissedUpdateBannerVersion] = useState<string | null>(() => {
@@ -477,6 +483,7 @@ export default function App() {
         playIntroOnFullscreen: playOnFs,
         startFullscreen: Boolean(loadedSettings.startFullscreen),
         uiSoundsEnabled: loadedSettings.uiSoundsEnabled ?? true,
+        trophyNotificationsEnabled: loadedSettings.trophyNotificationsEnabled ?? true,
         theme: resolvedTheme,
         scanFolders: Array.isArray(loadedSettings.scanFolders) ? loadedSettings.scanFolders : [],
         controller: {
@@ -572,6 +579,27 @@ export default function App() {
       GetGames().then((list) => setGames((list as Game[]) || []));
     });
 
+    const showNextTrophy = () => {
+      if (trophyToastTimerRef.current !== null) return;
+      const next = trophyToastQueueRef.current.shift();
+      if (!next) {
+        setTrophyToast(null);
+        return;
+      }
+      playSfxRef.current('trophy');
+      setTrophyToast(next);
+      trophyToastTimerRef.current = window.setTimeout(() => {
+        trophyToastTimerRef.current = null;
+        showNextTrophy();
+      }, 4800);
+    };
+
+    EventsOn('trophy:unlocked', (evt: TrophyUnlockedEvent) => {
+      if (!evt?.name) return;
+      trophyToastQueueRef.current.push(evt);
+      showNextTrophy();
+    });
+
     EventsOn('controller:nav', (payload: NavEventPayload | string) => {
       const actionRaw = typeof payload === 'string' ? payload : payload.action;
       if (typeof payload === 'string') {
@@ -622,6 +650,11 @@ export default function App() {
       EventsOff('steam:sync-progress');
       EventsOff('updater:progress');
       EventsOff('library:updated');
+      EventsOff('trophy:unlocked');
+      if (trophyToastTimerRef.current !== null) {
+        window.clearTimeout(trophyToastTimerRef.current);
+        trophyToastTimerRef.current = null;
+      }
       if (launchSplashTimerRef.current !== null) {
         window.clearTimeout(launchSplashTimerRef.current);
       }
@@ -1153,6 +1186,7 @@ export default function App() {
       playIntroOnFullscreen: saved.playIntroOnFullscreen ?? true,
       startFullscreen: Boolean(saved.startFullscreen),
       uiSoundsEnabled: saved.uiSoundsEnabled ?? true,
+      trophyNotificationsEnabled: saved.trophyNotificationsEnabled ?? true,
       theme: (saved.theme as UITheme) || 'pixelnite',
       scanFolders: Array.isArray(saved.scanFolders) ? saved.scanFolders : [],
       controller: {
@@ -1214,6 +1248,23 @@ export default function App() {
       }
       showToast(
         nextVal ? 'Sons da interface ativados!' : 'Sons da interface desativados.'
+      );
+    } catch (err) {
+      showToast(String(err));
+    }
+  }, [persistSettings, settings, showToast]);
+
+  const handleToggleTrophyNotifications = useCallback(async () => {
+    try {
+      const nextVal = !(settings.trophyNotificationsEnabled ?? true);
+      await persistSettings({
+        ...settings,
+        trophyNotificationsEnabled: nextVal,
+      });
+      showToast(
+        nextVal
+          ? 'Notificações de conquistas ativadas!'
+          : 'Notificações de conquistas desativadas.'
       );
     } catch (err) {
       showToast(String(err));
@@ -2708,6 +2759,20 @@ export default function App() {
   const handleSwitchTab = useCallback(
     (delta: -1 | 1) => {
       if (isPs5Layout) {
+        if (ps5View === 'library') {
+          const libOrder: Array<'collection' | 'recent' | 'wishlist'> = [
+            'collection',
+            'recent',
+            'wishlist',
+          ];
+          const cur = libOrder.indexOf(ps5LibraryTab);
+          const next = cur + delta;
+          if (next >= 0 && next < libOrder.length) {
+            setPs5LibraryTab(libOrder[next]);
+            setSelectedIndex(0);
+            return;
+          }
+        }
         setPs5View((curr) => {
           const idx = PS5_VIEWS.indexOf(curr);
           const next = (idx + delta + PS5_VIEWS.length) % PS5_VIEWS.length;
@@ -2717,6 +2782,20 @@ export default function App() {
         return;
       }
       if (isPs4Layout) {
+        if (ps4View === 'library') {
+          const libOrder: Array<'all' | 'recent' | 'wishlist'> = [
+            'all',
+            'recent',
+            'wishlist',
+          ];
+          const cur = libOrder.indexOf(ps4LibraryFilter);
+          const next = cur + delta;
+          if (next >= 0 && next < libOrder.length) {
+            setPs4LibraryFilter(libOrder[next]);
+            setSelectedIndex(0);
+            return;
+          }
+        }
         setPs4Area('content');
         setPs4OptionsOpen(false);
         setPs4View((curr) => {
@@ -2744,7 +2823,7 @@ export default function App() {
         return LIBRARY_TABS[next];
       });
     },
-    [isDefaultLayout, isPs4Layout, isPs5Layout]
+    [isDefaultLayout, isPs4Layout, isPs5Layout, ps4LibraryFilter, ps4View, ps5LibraryTab, ps5View]
   );
 
   const handleNavAction = useCallback(
@@ -3048,6 +3127,11 @@ export default function App() {
       }
       if (action === 'edit') {
         if (!homeMenuOpen && !modalOpen && !scanModalOpen && !controllerModalOpen) {
+          if (isWishlistView) {
+            const item = wishlist[selectedIndex];
+            if (item) handleRemoveFromWishlist(item.id);
+            return;
+          }
           if (isPs4Layout && !isTrophiesView && selectedGame) {
             setPs4OptionsIndex(0);
             setPs4ConfirmDelete(false);
@@ -3091,6 +3175,7 @@ export default function App() {
       isTrophiesView,
       isWishlistView,
       handleOpenWishlistItemInStore,
+      handleRemoveFromWishlist,
       wishlist,
       launchingGame,
       modalOpen,
@@ -3719,58 +3804,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={`nx-nav-btn ${sidebarFilter === 'recent' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSidebarFilter('recent');
-                    setGenreFilter('all');
-                  }}
-                >
-                  RECENTES
-                </button>
-                <button
-                  type="button"
-                  className={`nx-nav-btn ${sidebarFilter === 'trophies' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSidebarFilter('trophies');
-                    setGenreFilter('all');
-                  }}
-                >
-                  TROFÉUS
-                </button>
-                <button
-                  type="button"
-                  className={`nx-nav-btn ${sidebarFilter === 'captures' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSidebarFilter('captures');
-                    setGenreFilter('all');
-                  }}
-                >
-                  CAPTURAS
-                </button>
-                <button
-                  type="button"
-                  className={`nx-nav-btn ${sidebarFilter === 'wishlist' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSidebarFilter('wishlist');
-                    setGenreFilter('all');
-                    setSelectedIndex(0);
-                  }}
-                >
-                  LISTA DE DESEJOS
-                </button>
-                <button
-                  type="button"
                   className="nx-nav-btn"
                   onClick={() => navigateToStore(null)}
                 >
                   LOJA
-                </button>
-                <button
-                  type="button"
-                  className="nx-nav-btn"
-                  onClick={handleOpenScanner}
-                >
-                  ESCANEAR
                 </button>
                 <button
                   type="button"
@@ -3789,9 +3826,9 @@ export default function App() {
                 <button
                   type="button"
                   className="nx-nav-btn"
-                  onClick={handleOpenControllerSettings}
+                  onClick={handleOpenScanner}
                 >
-                  CONTROLE
+                  ESCANEAR
                 </button>
               </nav>
             </div>
@@ -3879,30 +3916,6 @@ export default function App() {
                 {isFullscreen
                   ? 'Modo Desktop'
                   : `Modo Console (${getThemeDefinition(settings.theme).label.replace('PlayStation ', 'PS')})`}
-              </button>
-
-              <button
-                type="button"
-                className="nx-icon-btn"
-                onClick={handleToggleFullscreen}
-                title={isFullscreen ? 'Voltar para modo janela (F11)' : 'Ativar tela cheia (F11)'}
-                aria-label="Alternar tela cheia"
-              >
-                {isFullscreen ? (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M8 3v3a2 2 0 0 1-2 2H3" />
-                    <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
-                    <path d="M3 16h3a2 2 0 0 1 2 2v3" />
-                    <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 8V5a2 2 0 0 1 2-2h3" />
-                    <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-                    <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
-                    <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-                  </svg>
-                )}
               </button>
 
               {isFullscreen && <span className="nx-clock">{clockText}</span>}
@@ -7458,6 +7471,37 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
 
+      {trophyToast && (
+        <aside
+          className={`trophy-toast-card theme-${effectiveTheme} tier-${trophyToast.tier || 'bronze'}`}
+          role="status"
+          aria-live="polite"
+          onClick={() => setTrophyToast(null)}
+        >
+          <div className="trophy-toast-icon" aria-hidden="true">
+            {trophyToast.iconUrl ? (
+              <img src={trophyToast.iconUrl} alt="" />
+            ) : (
+              <span>🏆</span>
+            )}
+          </div>
+          <div className="trophy-toast-body">
+            <span className="trophy-toast-kicker">
+              Troféu conquistado ·{' '}
+              {trophyToast.tier === 'platinum'
+                ? 'Platina'
+                : trophyToast.tier === 'gold'
+                ? 'Ouro'
+                : trophyToast.tier === 'silver'
+                ? 'Prata'
+                : 'Bronze'}
+            </span>
+            <strong className="trophy-toast-title">{trophyToast.name}</strong>
+            <small className="trophy-toast-game">{trophyToast.gameTitle}</small>
+          </div>
+        </aside>
+      )}
+
       {wishlistToast && !introPlaying && (
         <aside
           className={`ps5-wishlist-toast wl-toast-${wishlistToast.kind} wl-theme-${effectiveTheme}`}
@@ -7603,6 +7647,10 @@ export default function App() {
         onToggleFullscreen={handleToggleFullscreen}
         onToggleStartFullscreen={handleToggleStartFullscreen}
         onToggleUiSounds={handleToggleUiSounds}
+        onToggleTrophyNotifications={handleToggleTrophyNotifications}
+        onTestTrophyNotification={() => {
+          TestTrophyNotification().catch(() => {});
+        }}
         onStopActiveGame={() => {
           if (activeGame) {
             handleStopGame(activeGame);

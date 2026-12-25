@@ -97,6 +97,8 @@ export interface HomeMenuProps {
   onToggleFullscreen: () => void;
   onToggleStartFullscreen: () => void;
   onToggleUiSounds: () => void;
+  onToggleTrophyNotifications: () => void;
+  onTestTrophyNotification?: () => void;
   onStopActiveGame: () => void;
   onSelectTheme: (theme: UITheme) => void;
   onAddGame: () => void;
@@ -413,6 +415,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onToggleFullscreen,
   onToggleStartFullscreen,
   onToggleUiSounds,
+  onToggleTrophyNotifications,
+  onTestTrophyNotification,
   onStopActiveGame,
   onSelectTheme,
   onAddGame,
@@ -706,6 +710,27 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             onSelect: onToggleUiSounds,
           },
           {
+            id: 'trophy-notifications',
+            label: 'Notificações de conquistas / troféus',
+            sublabel: 'Exibe um card animado e som ao conquistar um troféu em jogo',
+            checked: settings.trophyNotificationsEnabled ?? true,
+            badge: (settings.trophyNotificationsEnabled ?? true) ? 'Ativado' : 'Desativado',
+            active: settings.trophyNotificationsEnabled ?? true,
+            icon: 'sparkle',
+            onSelect: onToggleTrophyNotifications,
+          },
+          ...((settings.trophyNotificationsEnabled ?? true) && onTestTrophyNotification
+            ? [
+                {
+                  id: 'test-trophy-notification',
+                  label: 'Testar card de conquista',
+                  sublabel: 'Pré-visualiza o alerta de troféu desbloqueado agora',
+                  icon: 'play' as SettingsIconName,
+                  onSelect: onTestTrophyNotification,
+                },
+              ]
+            : []),
+          {
             id: 'pick-intro',
             label: `Vídeo de abertura (${currentTheme.label})`,
             sublabel: introName
@@ -893,8 +918,10 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     onRefreshBridge,
     onSelectTheme,
     onStopActiveGame,
+    onTestTrophyNotification,
     onToggleFullscreen,
     onToggleStartFullscreen,
+    onToggleTrophyNotifications,
     onToggleUiSounds,
     settings,
     storesOverview,
