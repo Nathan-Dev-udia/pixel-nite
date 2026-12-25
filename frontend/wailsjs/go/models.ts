@@ -883,6 +883,7 @@ export namespace settings {
 	    introVideoPath: string;
 	    introVideoByTheme: Record<string, string>;
 	    introVideoFit: string;
+	    introVideoVolume: number;
 	    playIntroOnFullscreen: boolean;
 	    startFullscreen: boolean;
 	    uiSoundsEnabled: boolean;
@@ -900,6 +901,7 @@ export namespace settings {
 	        this.introVideoPath = source["introVideoPath"];
 	        this.introVideoByTheme = source["introVideoByTheme"];
 	        this.introVideoFit = source["introVideoFit"];
+	        this.introVideoVolume = source["introVideoVolume"];
 	        this.playIntroOnFullscreen = source["playIntroOnFullscreen"];
 	        this.startFullscreen = source["startFullscreen"];
 	        this.uiSoundsEnabled = source["uiSoundsEnabled"];

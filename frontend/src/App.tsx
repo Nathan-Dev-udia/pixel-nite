@@ -156,6 +156,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   introVideoPath: '',
   introVideoByTheme: {},
   introVideoFit: 'ambient',
+  introVideoVolume: 100,
   playIntroOnFullscreen: true,
   startFullscreen: false,
   uiSoundsEnabled: true,
@@ -469,6 +470,10 @@ export default function App() {
         introVideoPath: '',
         introVideoByTheme: byTheme,
         introVideoFit: (loadedSettings.introVideoFit as IntroVideoFit) || 'ambient',
+        introVideoVolume:
+          typeof loadedSettings.introVideoVolume === 'number'
+            ? loadedSettings.introVideoVolume
+            : 100,
         playIntroOnFullscreen: playOnFs,
         startFullscreen: Boolean(loadedSettings.startFullscreen),
         uiSoundsEnabled: loadedSettings.uiSoundsEnabled ?? true,
@@ -1143,6 +1148,8 @@ export default function App() {
       introVideoPath: '',
       introVideoByTheme: (saved.introVideoByTheme as Partial<Record<UITheme, string>>) || {},
       introVideoFit: (saved.introVideoFit as IntroVideoFit) || 'ambient',
+      introVideoVolume:
+        typeof saved.introVideoVolume === 'number' ? saved.introVideoVolume : 100,
       playIntroOnFullscreen: saved.playIntroOnFullscreen ?? true,
       startFullscreen: Boolean(saved.startFullscreen),
       uiSoundsEnabled: saved.uiSoundsEnabled ?? true,
@@ -1265,6 +1272,26 @@ export default function App() {
       showToast(String(err));
     }
   }, [persistSettings, settings, showToast]);
+
+  const handleChangeIntroVolume = useCallback(
+    async (rawVol: number) => {
+      const clamped = Math.min(100, Math.max(0, Math.round(rawVol)));
+      try {
+        await persistSettings({
+          ...settings,
+          introVideoVolume: clamped,
+        });
+        showToast(
+          clamped === 0
+            ? 'Volume do vídeo de abertura: Mudo (0%)'
+            : `Volume do vídeo de abertura: ${clamped}%`
+        );
+      } catch (err) {
+        showToast(String(err));
+      }
+    },
+    [persistSettings, settings, showToast]
+  );
 
   const handlePreviewIntro = useCallback(() => {
     if (!activeIntroVideoPath) {
@@ -7608,6 +7635,7 @@ export default function App() {
         onFetchAllMetadata={handleFetchAllMetadata}
         onPickIntroVideo={handlePickIntroVideo}
         onCycleIntroFit={handleCycleIntroFit}
+        onChangeIntroVolume={handleChangeIntroVolume}
         onPreviewIntro={handlePreviewIntro}
         onClearIntroVideo={handleClearIntroVideo}
         fetchingAll={fetchingAll}
@@ -7798,6 +7826,7 @@ export default function App() {
         isOpen={introPlaying}
         theme={effectiveTheme}
         fit={settings.introVideoFit}
+        volume={settings.introVideoVolume ?? 100}
         nonce={introNonce}
         onFinish={() => setIntroPlaying(false)}
         onError={(msg) => showToast(msg)}

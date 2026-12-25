@@ -15184,3 +15184,9 @@ html.cursor-hidden *::after {
     grid-template-columns: 1fr;
   }
 }
+
+.hm-inline-slider {
+  width: 96px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}

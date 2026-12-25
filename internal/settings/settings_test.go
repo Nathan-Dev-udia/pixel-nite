@@ -88,6 +88,25 @@ func TestLegacyIntroVideoMigration(t *testing.T) {
 	if got := afterDelete.IntroVideoForTheme("ps4"); got != "" {
 		t.Errorf("expected ps4 video to remain removed, got %q", got)
 	}
+	if got := afterDelete.IntroVideoVolume; got != 100 {
+		t.Errorf("expected default introVideoVolume 100, got %d", got)
+	}
+
+	clampedHigh, err := s.Update(Settings{IntroVideoVolume: 180})
+	if err != nil {
+		t.Fatalf("Update volume high failed: %v", err)
+	}
+	if clampedHigh.IntroVideoVolume != 100 {
+		t.Errorf("expected volume clamped to 100, got %d", clampedHigh.IntroVideoVolume)
+	}
+
+	clampedLow, err := s.Update(Settings{IntroVideoVolume: -15})
+	if err != nil {
+		t.Fatalf("Update volume low failed: %v", err)
+	}
+	if clampedLow.IntroVideoVolume != 0 {
+		t.Errorf("expected volume clamped to 0, got %d", clampedLow.IntroVideoVolume)
+	}
 }
 
 func TestControllerSettingsNormalization(t *testing.T) {

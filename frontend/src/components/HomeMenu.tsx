@@ -62,6 +62,8 @@ interface SettingsOptionItem {
   sublabel?: string;
   badge?: string;
   checked?: boolean;
+  rangeValue?: number;
+  onRangeChange?: (val: number) => void;
   icon: SettingsIconName;
   active?: boolean;
   danger?: boolean;
@@ -116,6 +118,7 @@ export interface HomeMenuProps {
   onFetchAllMetadata: () => void;
   onPickIntroVideo: () => void;
   onCycleIntroFit: () => void;
+  onChangeIntroVolume: (vol: number) => void;
   onPreviewIntro: () => void;
   onClearIntroVideo: () => void;
   fetchingAll?: boolean;
@@ -431,6 +434,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onFetchAllMetadata,
   onPickIntroVideo,
   onCycleIntroFit,
+  onChangeIntroVolume,
   onPreviewIntro,
   onClearIntroVideo,
   fetchingAll,
@@ -719,6 +723,24 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             icon: 'expand',
             onSelect: onCycleIntroFit,
           },
+          {
+            id: 'intro-volume',
+            label: 'Volume do vídeo de abertura',
+            sublabel: 'Volume ao iniciar o app (0% = mudo · clique ou ✕ para alternar)',
+            badge:
+              (settings.introVideoVolume ?? 100) === 0
+                ? 'Mudo (0%)'
+                : `${settings.introVideoVolume ?? 100}%`,
+            rangeValue: settings.introVideoVolume ?? 100,
+            onRangeChange: onChangeIntroVolume,
+            icon: 'sparkle',
+            onSelect: () => {
+              const cur = settings.introVideoVolume ?? 100;
+              const next =
+                cur > 75 ? 75 : cur > 50 ? 50 : cur > 25 ? 25 : cur > 0 ? 0 : 100;
+              onChangeIntroVolume(next);
+            },
+          },
           ...(activeIntroPath
             ? [
                 {
@@ -854,6 +876,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     onCheckUpdates,
     onClearIntroVideo,
     onClose,
+    onChangeIntroVolume,
     onCycleIntroFit,
     onFetchAllMetadata,
     onImportCapture,
@@ -1418,6 +1441,20 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                               {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                             </span>
                           )}
+                          {typeof item.rangeValue === 'number' && item.onRangeChange && (
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={item.rangeValue}
+                              className="hm-inline-slider"
+                              aria-label={item.label}
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
+                            />
+                          )}
                           {item.badge && (
                             <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
                               {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
@@ -1587,6 +1624,20 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                             >
                               {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                             </span>
+                          )}
+                          {typeof item.rangeValue === 'number' && item.onRangeChange && (
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={item.rangeValue}
+                              className="hm-inline-slider"
+                              aria-label={item.label}
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
+                            />
                           )}
                           {item.badge && (
                             <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
@@ -1758,6 +1809,20 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                           >
                             {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                           </span>
+                        )}
+                        {typeof item.rangeValue === 'number' && item.onRangeChange && (
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={item.rangeValue}
+                            className="hm-inline-slider"
+                            aria-label={item.label}
+                            onClick={(e) => e.stopPropagation()}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
+                          />
                         )}
                         {item.badge && (
                           <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>

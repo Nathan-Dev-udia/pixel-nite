@@ -35,6 +35,7 @@ type Settings struct {
 	IntroVideoPath        string             `json:"introVideoPath"`
 	IntroVideoByTheme     map[string]string  `json:"introVideoByTheme"`
 	IntroVideoFit         string             `json:"introVideoFit"` // "ambient" | "cover" | "contain"
+	IntroVideoVolume      int                `json:"introVideoVolume"`
 	PlayIntroOnFullscreen bool               `json:"playIntroOnFullscreen"`
 	StartFullscreen       bool               `json:"startFullscreen"`
 	UISoundsEnabled       bool               `json:"uiSoundsEnabled"`
@@ -77,6 +78,7 @@ func defaultSettings() Settings {
 		IntroVideoPath:        "",
 		IntroVideoByTheme:     map[string]string{},
 		IntroVideoFit:         "ambient",
+		IntroVideoVolume:      100,
 		PlayIntroOnFullscreen: true,
 		StartFullscreen:       false,
 		UISoundsEnabled:       true,
@@ -134,6 +136,7 @@ func (s *Store) normalizeLocked() {
 	default:
 		s.data.IntroVideoFit = "ambient"
 	}
+	s.data.IntroVideoVolume = clampInt(s.data.IntroVideoVolume, 0, 100)
 	switch s.data.Theme {
 	case "pixelnite", "ps5", "ps4", "xbox":
 	default:

@@ -5,6 +5,7 @@ interface IntroPlayerProps {
   isOpen: boolean;
   theme: UITheme;
   fit: IntroVideoFit;
+  volume?: number;
   nonce: number;
   onFinish: () => void;
   onError?: (msg: string) => void;
@@ -14,10 +15,12 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
   isOpen,
   theme,
   fit,
+  volume = 100,
   nonce,
   onFinish,
   onError,
 }) => {
+  const normalizedVol = Math.min(1, Math.max(0, (volume ?? 100) / 100));
   const [closing, setClosing] = useState(false);
   const fgRef = useRef<HTMLVideoElement | null>(null);
   const bgRef = useRef<HTMLVideoElement | null>(null);
@@ -58,7 +61,8 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
 
     const fg = fgRef.current;
     if (fg) {
-      fg.muted = false;
+      fg.volume = normalizedVol;
+      fg.muted = normalizedVol === 0;
       fg.play().catch(() => {
         // Fallback when WebView2 blocks unmuted autoplay before a user gesture
         if (fgRef.current) {
@@ -69,7 +73,14 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
     }
 
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, nonce, triggerClose]);
+  }, [isOpen, nonce, normalizedVol, triggerClose]);
+
+  useEffect(() => {
+    const fg = fgRef.current;
+    if (!fg) return;
+    fg.volume = normalizedVol;
+    if (normalizedVol === 0) fg.muted = true;
+  }, [normalizedVol]);
 
   const syncBackground = useCallback(() => {
     const fg = fgRef.current;

@@ -449,6 +449,7 @@ export interface AppSettings {
   introVideoPath: string;
   introVideoByTheme: Partial<Record<UITheme, string>>;
   introVideoFit: IntroVideoFit;
+  introVideoVolume: number;
   playIntroOnFullscreen: boolean;
   startFullscreen: boolean;
   uiSoundsEnabled: boolean;
