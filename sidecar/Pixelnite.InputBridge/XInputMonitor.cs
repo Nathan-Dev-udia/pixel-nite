@@ -12,6 +12,7 @@ public readonly struct XInputNavState
     public bool Home { get; init; }
     public bool PrevTab { get; init; }
     public bool NextTab { get; init; }
+    public bool Options { get; init; }
 }
 
 public sealed class XInputMonitor
@@ -33,6 +34,7 @@ public sealed class XInputMonitor
     private const ushort XINPUT_GAMEPAD_DPAD_DOWN = 0x0002;
     private const ushort XINPUT_GAMEPAD_DPAD_LEFT = 0x0004;
     private const ushort XINPUT_GAMEPAD_DPAD_RIGHT = 0x0008;
+    private const ushort XINPUT_GAMEPAD_START = 0x0010;
     private const ushort XINPUT_GAMEPAD_LEFT_SHOULDER = 0x0100;
     private const ushort XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200;
     private const ushort XINPUT_GAMEPAD_GUIDE = 0x0400;
@@ -151,6 +153,7 @@ public sealed class XInputMonitor
         bool home = false;
         bool prevTab = false;
         bool nextTab = false;
+        bool options = false;
 
         for (uint i = 0; i < 4; i++)
         {
@@ -175,6 +178,7 @@ public sealed class XInputMonitor
             if ((b & XINPUT_GAMEPAD_GUIDE) != 0) home = true;
             if ((b & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0) prevTab = true;
             if ((b & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0) nextTab = true;
+            if ((b & XINPUT_GAMEPAD_START) != 0) options = true;
         }
 
         return new XInputNavState
@@ -187,6 +191,7 @@ public sealed class XInputMonitor
             Home = home,
             PrevTab = prevTab,
             NextTab = nextTab,
+            Options = options,
         };
     }
 

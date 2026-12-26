@@ -13,6 +13,7 @@ import {
   CheckWishlistPromos,
   ClearNotifications,
   ClearScriptLogs,
+  CloseActiveGame,
   CompareStoreGameOffers,
   ConnectSteamAccount,
   DeleteCapture,
@@ -96,6 +97,7 @@ import { LaunchOptionModal } from './components/LaunchOptionModal';
 import { PluginsModal } from './components/PluginsModal';
 import { QuickMenu } from './components/QuickMenu';
 import { ScanModal } from './components/ScanModal';
+import { SteamDeckLayout } from './components/SteamDeckLayout';
 import { SteamModal } from './components/SteamModal';
 import { StoreSyncModal } from './components/StoreSyncModal';
 import { StoreDealsView } from './components/StoreDealsView';
@@ -313,6 +315,7 @@ export default function App() {
   const [ps4OptionsOpen, setPs4OptionsOpen] = useState(false);
   const [ps4OptionsIndex, setPs4OptionsIndex] = useState(0);
   const [ps4ConfirmDelete, setPs4ConfirmDelete] = useState(false);
+  const [optionsTargetGame, setOptionsTargetGame] = useState<Game | null>(null);
   const [ps4LibraryFilter, setPs4LibraryFilter] = useState<'all' | 'recent' | 'wishlist'>('all');
   const [ps4LibrarySort, setPs4LibrarySort] = useState<'title' | 'recent' | 'playtime'>('title');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -389,6 +392,8 @@ export default function App() {
   const updateModalNavRef = useRef<((action: string) => void) | null>(null);
   const storeDealsNavRef = useRef<((action: string) => void) | null>(null);
   const gameModalNavRef = useRef<((action: string) => void) | null>(null);
+  const steamDeckNavRef = useRef<((action: string) => void) | null>(null);
+  const steamDeckSidebarRef = useRef<(() => void) | null>(null);
   const ps5SearchInputRef = useRef<HTMLInputElement | null>(null);
   const runningCountRef = useRef(0);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
@@ -768,6 +773,7 @@ export default function App() {
   const isConsoleRibbon = activeTheme.layout === 'ps5' || activeTheme.layout === 'ps4';
   const isPs5Layout = activeTheme.layout === 'ps5';
   const isPs4Layout = activeTheme.layout === 'ps4';
+  const isSteamDeckLayout = activeTheme.layout === 'steamdeck';
   const isPs5Library = isPs5Layout && ps5View === 'library';
   const isPs4Library = isPs4Layout && ps4View === 'library';
   const isPs4Captures = isPs4Layout && ps4View === 'captures';
@@ -1457,6 +1463,7 @@ export default function App() {
     async (game: Game) => {
       try {
         await StopGame(game.id);
+        setCanReturnToGame(false);
         showToast(`Encerrando ${game.title}...`);
       } catch (err) {
         showToast(String(err));
@@ -1464,6 +1471,16 @@ export default function App() {
     },
     [showToast]
   );
+
+  const handleCloseActiveGame = useCallback(async () => {
+    try {
+      await CloseActiveGame();
+      setCanReturnToGame(false);
+      showToast('Encerrando jogo em execução...');
+    } catch (err) {
+      showToast(String(err));
+    }
+  }, [showToast]);
 
   const executeLaunch = useCallback(
     async (game: Game, optionId = '') => {
@@ -2334,77 +2351,145 @@ export default function App() {
     [handleToggleFullscreen, toggleHomeMenu]
   );
 
+  const openGameOptions = useCallback(
+    (explicit?: Game | null) => {
+      const target = explicit !== undefined ? explicit : selectedGame || activeGame || null;
+      if (!target && !canReturnToGame) return;
+      setOptionsTargetGame(target);
+      setPs4OptionsIndex(0);
+      setPs4ConfirmDelete(false);
+      setPs4OptionsOpen(true);
+    },
+    [activeGame, canReturnToGame, selectedGame]
+  );
+
   const ps4OptionsActions = useMemo(() => {
-    if (!selectedGame) return [];
-    const isRun = runningIds.has(selectedGame.id);
-    return [
-      {
+    const target = optionsTargetGame || selectedGame || activeGame || null;
+    if (!target && !canReturnToGame) return [];
+    const list: Array<{ id: string; label: string; danger?: boolean; primary?: boolean; onSelect: () => void }> = [];
+    const isTargetRun = Boolean(target && runningIds.has(target.id));
+    const isTargetReturnable =
+      isTargetRun ||
+      Boolean(canReturnToGame && (!activeGame || (target && activeGame.id === target.id)));
+
+    if (isTargetRun || isTargetReturnable) {
+      list.push({
+        id: 'resume',
+        label: '▶ Voltar para o jogo',
+        primary: true,
+        onSelect: () => {
+          setPs4OptionsOpen(false);
+          setPs4ConfirmDelete(false);
+          handleResumeGame();
+        },
+      });
+      list.push({
+        id: 'close',
+        label: target ? `■ Fechar ${target.title}` : '■ Fechar jogo',
+        danger: true,
+        onSelect: () => {
+          setPs4OptionsOpen(false);
+          setPs4ConfirmDelete(false);
+          if (target && runningIds.has(target.id)) handleStopGame(target);
+          else handleCloseActiveGame();
+        },
+      });
+    } else if (target) {
+      list.push({
         id: 'launch',
-        label: isRun ? 'Encerrar jogo' : 'Iniciar jogo',
-        danger: isRun,
+        label: '▶ Iniciar jogo',
+        primary: true,
         onSelect: () => {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
-          if (isRun) handleStopGame(selectedGame);
-          else handleLaunchOrStop(selectedGame);
+          handleLaunchOrStop(target);
         },
-      },
-      {
-        id: 'metadata',
-        label:
-          fetchingMetaId === selectedGame.id
-            ? 'Buscando info PT-BR...'
-            : 'Baixar info PT-BR',
-        onSelect: () => {
-          setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
-          handleAutoFetchMetadata(selectedGame);
-        },
-      },
-      ...(selectedGame.achievementsTotal && selectedGame.achievementsTotal > 0
-        ? [
-            {
-              id: 'trophies',
-              label: `Ver troféus (${selectedGame.achievementsUnlocked || 0}/${selectedGame.achievementsTotal})`,
-              onSelect: () => {
-                setPs4OptionsOpen(false);
-                setPs4ConfirmDelete(false);
-                setPs4View('trophies');
-                setTrophyDetailGameId(selectedGame.id);
-                setTrophyDetailCardIndex(0);
-              },
-            },
-          ]
-        : []),
-      {
+      });
+      if (activeGame || canReturnToGame) {
+        list.push({
+          id: 'resume-other',
+          label: `▶ Voltar para ${activeGame ? activeGame.title : 'jogo em execução'}`,
+          onSelect: () => {
+            setPs4OptionsOpen(false);
+            setPs4ConfirmDelete(false);
+            handleResumeGame();
+          },
+        });
+        list.push({
+          id: 'close-other',
+          label: `■ Fechar ${activeGame ? activeGame.title : 'jogo em execução'}`,
+          danger: true,
+          onSelect: () => {
+            setPs4OptionsOpen(false);
+            setPs4ConfirmDelete(false);
+            if (activeGame) handleStopGame(activeGame);
+            else handleCloseActiveGame();
+          },
+        });
+      }
+    }
+
+    if (target) {
+      list.push({
         id: 'edit',
-        label: 'Editar jogo',
+        label: '✎ Editar jogo',
         onSelect: () => {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
-          setEditingGame(selectedGame);
+          setEditingGame(target);
           setModalOpen(true);
         },
-      },
-      {
-        id: 'capture',
-        label: 'Capturar tela (F12)',
+      });
+      list.push({
+        id: 'metadata',
+        label:
+          fetchingMetaId === target.id
+            ? 'Buscando info PT-BR...'
+            : '✨ Baixar info PT-BR',
         onSelect: () => {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
-          handleCaptureScreen();
+          handleAutoFetchMetadata(target);
         },
+      });
+      if (target.achievementsTotal && target.achievementsTotal > 0) {
+        list.push({
+          id: 'trophies',
+          label: `🏆 Ver troféus (${target.achievementsUnlocked || 0}/${target.achievementsTotal})`,
+          onSelect: () => {
+            setPs4OptionsOpen(false);
+            setPs4ConfirmDelete(false);
+            if (isPs4Layout) setPs4View('trophies');
+            else if (isPs5Layout) setPs5View('trophies');
+            else setSidebarFilter('trophies');
+            setTrophyDetailGameId(target.id);
+            setTrophyDetailCardIndex(0);
+          },
+        });
+      }
+    }
+
+    list.push({
+      id: 'capture',
+      label: '📷 Capturar tela (F12)',
+      onSelect: () => {
+        setPs4OptionsOpen(false);
+        setPs4ConfirmDelete(false);
+        handleCaptureScreen();
       },
-      {
-        id: 'controller',
-        label: 'Configurar controle',
-        onSelect: () => {
-          setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
-          handleOpenControllerSettings();
-        },
+    });
+    list.push({
+      id: 'controller',
+      label: '🎮 Configurar controle',
+      onSelect: () => {
+        setPs4OptionsOpen(false);
+        setPs4ConfirmDelete(false);
+        handleOpenControllerSettings();
       },
-      {
+    });
+
+    if (target) {
+      list.push({
         id: 'delete',
         label: ps4ConfirmDelete ? 'Confirmar exclusão?' : 'Excluir jogo',
         danger: true,
@@ -2413,22 +2498,31 @@ export default function App() {
             setPs4ConfirmDelete(true);
             return;
           }
-          const id = selectedGame.id;
+          const id = target.id;
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
           await DeleteGame(id);
-          const list = await GetGames();
-          setGames((list as Game[]) || []);
+          const nextList = await GetGames();
+          setGames((nextList as Game[]) || []);
           showToast('Jogo removido.');
         },
-      },
-    ];
+      });
+    }
+    return list;
   }, [
+    activeGame,
+    canReturnToGame,
     fetchingMetaId,
     handleAutoFetchMetadata,
     handleCaptureScreen,
+    handleCloseActiveGame,
     handleLaunchOrStop,
     handleOpenControllerSettings,
+    handleResumeGame,
+    handleStopGame,
+    isPs4Layout,
+    isPs5Layout,
+    optionsTargetGame,
     ps4ConfirmDelete,
     runningIds,
     selectedGame,
@@ -2519,6 +2613,10 @@ export default function App() {
         handleResumeGame();
         return;
       }
+      if (isSteamDeckLayout && steamDeckSidebarRef.current && !storeOpen && !homeMenuOpen && !updateModalOpen) {
+        steamDeckSidebarRef.current();
+        return;
+      }
       toggleHomeMenu();
     },
     [
@@ -2528,7 +2626,9 @@ export default function App() {
       handleResumeGame,
       homeMenuOpen,
       introPlaying,
+      isSteamDeckLayout,
       quickMenuOpen,
+      storeOpen,
       toggleHomeMenu,
       triggerToMenuTransition,
       updateModalOpen,
@@ -2917,6 +3017,32 @@ export default function App() {
         }
         return;
       }
+      if (ps4OptionsOpen) {
+        if (action === 'back' || action === 'options') {
+          setPs4OptionsOpen(false);
+          setPs4ConfirmDelete(false);
+        } else if (action === 'up' && ps4OptionsActions.length > 0) {
+          setPs4OptionsIndex((i) => (i - 1 + ps4OptionsActions.length) % ps4OptionsActions.length);
+        } else if (action === 'down' && ps4OptionsActions.length > 0) {
+          setPs4OptionsIndex((i) => (i + 1) % ps4OptionsActions.length);
+        } else if (action === 'confirm' && ps4OptionsActions[ps4OptionsIndex]) {
+          ps4OptionsActions[ps4OptionsIndex].onSelect();
+        }
+        return;
+      }
+      if (action === 'options') {
+        if (!homeMenuOpen && !quickMenuOpen && !updateModalOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen && storeModalId === null && !isStoreView) {
+          if (isSteamDeckLayout && steamDeckNavRef.current) {
+            steamDeckNavRef.current('options');
+          } else {
+            const target = isTrophiesView
+              ? trophyGames[trophySelectedIndex] || activeGame || selectedGame
+              : activeGame || selectedGame;
+            openGameOptions(target);
+          }
+        }
+        return;
+      }
       if (isStoreView && storeDealsNavRef.current) {
         if (
           action === 'up' ||
@@ -2929,6 +3055,23 @@ export default function App() {
           action === 'next_tab'
         ) {
           storeDealsNavRef.current(action);
+        }
+        return;
+      }
+      if (isSteamDeckLayout && steamDeckNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back' ||
+          action === 'prev_tab' ||
+          action === 'next_tab' ||
+          action === 'edit' ||
+          action === 'metadata'
+        ) {
+          steamDeckNavRef.current(action);
         }
         return;
       }
@@ -3272,6 +3415,11 @@ export default function App() {
       setInputMode('xbox');
       handleNavAction('next_tab');
     },
+    onOptions: () => {
+      if (sidecarAvailable) return;
+      setInputMode('xbox');
+      handleNavAction('options');
+    },
   }, !sidecarAvailable && !isLowPowerGameMode);
 
   useEffect(() => {
@@ -3333,6 +3481,20 @@ export default function App() {
           handleToggleFullscreen();
         }
         return;
+      }
+      if (!isTyping && (e.key === 'o' || e.key === 'O' || e.key === 'ContextMenu') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) {
+        e.preventDefault();
+        handleNavAction('options');
+        return;
+      }
+      if (isSteamDeckLayout && !isStoreView && !ps4OptionsOpen && !homeMenuOpen && !quickMenuOpen && !updateModalOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen && storeModalId === null && !isTyping && steamDeckNavRef.current) {
+        if (e.key === 'ArrowRight') { e.preventDefault(); steamDeckNavRef.current('right'); return; }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); steamDeckNavRef.current('left'); return; }
+        if (e.key === 'ArrowDown') { e.preventDefault(); steamDeckNavRef.current('down'); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); steamDeckNavRef.current('up'); return; }
+        if (e.key === 'Enter') { e.preventDefault(); steamDeckNavRef.current('confirm'); return; }
+        if (e.key === 'Escape') { e.preventDefault(); steamDeckNavRef.current('back'); return; }
+        if (e.key === 'Tab') { e.preventDefault(); steamDeckNavRef.current(e.shiftKey ? 'prev_tab' : 'next_tab'); return; }
       }
       if (e.key === 'Escape') {
         playSfxRef.current('back');
@@ -4892,6 +5054,60 @@ export default function App() {
             </div>
           </footer>
         </>
+      ) : isSteamDeckLayout ? (
+        <SteamDeckLayout
+          games={games}
+          runningIds={runningIds}
+          startedAtMap={startedAtMap}
+          nowMs={nowMs}
+          captures={captures}
+          wishlist={wishlist}
+          unreadNotifCount={unreadNotifCount}
+          controllers={telemetry}
+          fallbackControllers={controllers}
+          steamSettings={settings.steam}
+          clockText={clockText}
+          isFullscreen={isFullscreen}
+          inputMode={inputMode}
+          fetchingMetaId={fetchingMetaId}
+          fetchingAll={fetchingAll}
+          checkingWishlistPromos={checkingWishlistPromos}
+          canReturnToGame={canReturnToGame}
+          navHandlerRef={steamDeckNavRef}
+          sidebarToggleRef={steamDeckSidebarRef}
+          onLaunchGame={handleLaunchOrStop}
+          onResumeGame={handleResumeGame}
+          onStopGame={handleStopGame}
+          onCloseActiveGame={handleCloseActiveGame}
+          onEditGame={(g) => {
+            setEditingGame(g);
+            setModalOpen(true);
+          }}
+          onUpdateGameInline={async (id, inp) => {
+            await handleSaveGame(inp, id);
+          }}
+          onDeleteGame={handleDeleteGame}
+          onAutoFetchMetadata={handleAutoFetchMetadata}
+          onFetchAllMetadata={handleFetchAllMetadata}
+          onOpenStore={() => navigateToStore(null)}
+          onOpenSettings={() => setHomeMenuOpen(true)}
+          onOpenControllerSettings={handleOpenControllerSettings}
+          onOpenNotifications={handleOpenUpdateModal}
+          onOpenGameOptions={(g) => openGameOptions(g)}
+          onToggleFullscreen={handleToggleFullscreen}
+          onCaptureScreen={handleCaptureScreen}
+          onImportCapture={handleImportCapture}
+          onOpenCapturesFolder={handleOpenCapturesFolder}
+          onDeleteCapture={async (id) => {
+            await DeleteCapture(id);
+            const list = (await GetCaptures()) as Capture[];
+            setCaptures(list || []);
+          }}
+          onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
+          onOpenOfferUrl={handleOpenStoreOffer}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
+        />
       ) : isPs4Layout ? (
         <div className="ps4-shell">
           {ps4View === 'home' ? (
@@ -5729,41 +5945,6 @@ export default function App() {
               <span>Onda Pixel</span>
             </div>
           </footer>
-
-          {ps4OptionsOpen && selectedGame && (
-            <div
-              className="ps4-options-overlay"
-              onClick={() => {
-                setPs4OptionsOpen(false);
-                setPs4ConfirmDelete(false);
-              }}
-            >
-              <aside
-                className="ps4-options-drawer"
-                onClick={(e) => e.stopPropagation()}
-                role="menu"
-                aria-label={`Opções de ${selectedGame.title}`}
-              >
-                <div className="ps4-options-title">{selectedGame.title}</div>
-                <div className="ps4-options-list">
-                  {ps4OptionsActions.map((opt, idx) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="menuitem"
-                      className={`ps4-options-item ${
-                        idx === ps4OptionsIndex ? 'focused' : ''
-                      } ${opt.danger ? 'danger' : ''}`}
-                      onMouseEnter={() => setPs4OptionsIndex(idx)}
-                      onClick={opt.onSelect}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </aside>
-            </div>
-          )}
         </div>
       ) : (
         <>
@@ -5804,7 +5985,61 @@ export default function App() {
                     Troféus
                   </button>
                 </>
-              ) : isPs4Layout ? (
+              ) : isSteamDeckLayout ? (
+        <SteamDeckLayout
+          games={games}
+          runningIds={runningIds}
+          startedAtMap={startedAtMap}
+          nowMs={nowMs}
+          captures={captures}
+          wishlist={wishlist}
+          unreadNotifCount={unreadNotifCount}
+          controllers={telemetry}
+          fallbackControllers={controllers}
+          steamSettings={settings.steam}
+          clockText={clockText}
+          isFullscreen={isFullscreen}
+          inputMode={inputMode}
+          fetchingMetaId={fetchingMetaId}
+          fetchingAll={fetchingAll}
+          checkingWishlistPromos={checkingWishlistPromos}
+          canReturnToGame={canReturnToGame}
+          navHandlerRef={steamDeckNavRef}
+          sidebarToggleRef={steamDeckSidebarRef}
+          onLaunchGame={handleLaunchOrStop}
+          onResumeGame={handleResumeGame}
+          onStopGame={handleStopGame}
+          onCloseActiveGame={handleCloseActiveGame}
+          onEditGame={(g) => {
+            setEditingGame(g);
+            setModalOpen(true);
+          }}
+          onUpdateGameInline={async (id, inp) => {
+            await handleSaveGame(inp, id);
+          }}
+          onDeleteGame={handleDeleteGame}
+          onAutoFetchMetadata={handleAutoFetchMetadata}
+          onFetchAllMetadata={handleFetchAllMetadata}
+          onOpenStore={() => navigateToStore(null)}
+          onOpenSettings={() => setHomeMenuOpen(true)}
+          onOpenControllerSettings={handleOpenControllerSettings}
+          onOpenNotifications={handleOpenUpdateModal}
+          onOpenGameOptions={(g) => openGameOptions(g)}
+          onToggleFullscreen={handleToggleFullscreen}
+          onCaptureScreen={handleCaptureScreen}
+          onImportCapture={handleImportCapture}
+          onOpenCapturesFolder={handleOpenCapturesFolder}
+          onDeleteCapture={async (id) => {
+            await DeleteCapture(id);
+            const list = (await GetCaptures()) as Capture[];
+            setCaptures(list || []);
+          }}
+          onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
+          onOpenOfferUrl={handleOpenStoreOffer}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
+        />
+      ) : isPs4Layout ? (
                 <>
                   <button
                     type="button"
@@ -6874,8 +7109,8 @@ export default function App() {
                                 <button
                                   type="button"
                                   className="ps5-more-btn"
-                                  onClick={() => setPs5MoreMenuOpen((v) => !v)}
-                                  title="Mais opções"
+                                  onClick={() => openGameOptions(selectedGame)}
+                                  title="Mais opções (Start / O)"
                                   aria-label="Mais opções"
                                 >
                                   •••
@@ -7481,6 +7716,51 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
 
+      {ps4OptionsOpen && ps4OptionsActions.length > 0 && (
+        <div
+          className={`ps4-options-overlay game-options-overlay theme-${effectiveTheme}`}
+          onClick={() => {
+            setPs4OptionsOpen(false);
+            setPs4ConfirmDelete(false);
+          }}
+        >
+          <aside
+            className="ps4-options-drawer game-options-drawer"
+            onClick={(e) => e.stopPropagation()}
+            role="menu"
+            aria-label={`Opções de ${(optionsTargetGame || selectedGame || activeGame)?.title || 'Jogo'}`}
+          >
+            <div className="ps4-options-title">
+              <span>{(optionsTargetGame || selectedGame || activeGame)?.title || 'Jogo em execução'}</span>
+              {(activeGame || canReturnToGame) && (
+                <small className="game-options-live-badge">EM EXECUÇÃO</small>
+              )}
+            </div>
+            <div className="ps4-options-list">
+              {ps4OptionsActions.map((opt, idx) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitem"
+                  className={`ps4-options-item ${
+                    idx === ps4OptionsIndex ? 'focused' : ''
+                  } ${opt.danger ? 'danger' : ''} ${opt.primary ? 'primary' : ''}`}
+                  onMouseEnter={() => setPs4OptionsIndex(idx)}
+                  onClick={opt.onSelect}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="game-options-footer">
+              <PromptItem mode={inputMode} action="dpad-ud" label="Mover" />
+              <PromptItem mode={inputMode} action="confirm" label="OK" />
+              <PromptItem mode={inputMode} action="back" label="Fechar" />
+            </div>
+          </aside>
+        </div>
+      )}
+
       {trophyToast && (
         <aside
           className={`trophy-toast-card theme-${effectiveTheme} tier-${trophyToast.tier || 'bronze'}`}
@@ -7488,26 +7768,33 @@ export default function App() {
           aria-live="polite"
           onClick={() => setTrophyToast(null)}
         >
-          <div className="trophy-toast-icon" aria-hidden="true">
+          <div className="trophy-toast-art" aria-hidden="true">
             {trophyToast.iconUrl ? (
               <img src={trophyToast.iconUrl} alt="" />
             ) : (
-              <span>🏆</span>
+              <TrophyTierIcon
+                tier={(trophyToast.tier as 'platinum' | 'gold' | 'silver' | 'bronze') || 'bronze'}
+                size={34}
+              />
             )}
           </div>
           <div className="trophy-toast-body">
-            <span className="trophy-toast-kicker">
-              Troféu conquistado ·{' '}
-              {trophyToast.tier === 'platinum'
-                ? 'Platina'
-                : trophyToast.tier === 'gold'
-                ? 'Ouro'
-                : trophyToast.tier === 'silver'
-                ? 'Prata'
-                : 'Bronze'}
-            </span>
-            <strong className="trophy-toast-title">{trophyToast.name}</strong>
-            <small className="trophy-toast-game">{trophyToast.gameTitle}</small>
+            <div className="trophy-toast-headline">
+              <TrophyTierIcon
+                tier={(trophyToast.tier as 'platinum' | 'gold' | 'silver' | 'bronze') || 'bronze'}
+                size={21}
+                className="trophy-toast-cup"
+              />
+              <strong className="trophy-toast-title">{trophyToast.name}</strong>
+            </div>
+            <small className="trophy-toast-sub">
+              {effectiveTheme === 'steamdeck' || effectiveTheme === 'xbox'
+                ? 'Conquista desbloqueada!'
+                : 'Troféu conquistado!'}
+              {trophyToast.gameTitle && trophyToast.gameTitle.toLowerCase() !== 'pixelnite'
+                ? ` · ${trophyToast.gameTitle}`
+                : ''}
+            </small>
           </div>
         </aside>
       )}

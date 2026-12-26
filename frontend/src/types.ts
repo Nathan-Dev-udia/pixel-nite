@@ -176,7 +176,7 @@ export interface GameStateEvent {
 }
 
 export type IntroVideoFit = 'ambient' | 'cover' | 'contain';
-export type UITheme = 'pixelnite' | 'ps5' | 'ps4' | 'xbox';
+export type UITheme = 'pixelnite' | 'ps5' | 'ps4' | 'xbox' | 'steamdeck';
 export type InputMode = 'keyboard' | 'ds4' | 'xbox';
 
 export interface NavEventPayload {

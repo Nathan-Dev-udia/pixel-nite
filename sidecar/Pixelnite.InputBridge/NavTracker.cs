@@ -11,6 +11,7 @@ public sealed class NavTracker
     private bool _prevHome;
     private bool _prevLeftShoulder;
     private bool _prevRightShoulder;
+    private bool _prevOptions;
     private string? _lastDir;
     private long _lastDirAt;
 
@@ -23,6 +24,7 @@ public sealed class NavTracker
         bool home,
         bool prevTab,
         bool nextTab,
+        bool options,
         Action<string> onAction)
     {
         long now = Environment.TickCount64;
@@ -48,6 +50,7 @@ public sealed class NavTracker
         if (metadata && !_prevMetadata) onAction("metadata");
         if (prevTab && !_prevLeftShoulder) onAction("prev_tab");
         if (nextTab && !_prevRightShoulder) onAction("next_tab");
+        if (options && !_prevOptions) onAction("options");
 
         _prevConfirm = confirm;
         _prevBack = back;
@@ -56,6 +59,7 @@ public sealed class NavTracker
         _prevHome = home;
         _prevLeftShoulder = prevTab;
         _prevRightShoulder = nextTab;
+        _prevOptions = options;
     }
 
     public void Reset()
@@ -67,6 +71,7 @@ public sealed class NavTracker
         _prevHome = false;
         _prevLeftShoulder = false;
         _prevRightShoulder = false;
+        _prevOptions = false;
         _lastDir = null;
         _lastDirAt = 0;
     }

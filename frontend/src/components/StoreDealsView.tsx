@@ -4,7 +4,7 @@ import { HlsVideoPlayer, HlsVideoPlayerHandle } from './HlsVideoPlayer';
 import { getStoreBrandMeta, normalizeStoreBrandId, StoreBrandIcon } from './StoreBrandIcon';
 import { GameDealGroup, GameMediaInfo, GameReviewsInfo, InputMode, StoreOffer, UITheme, WishlistItem } from '../types';
 
-export type StoreTab = 'featured' | 'promos' | 'wishlist' | 'search';
+export type StoreTab = 'featured' | 'collections' | 'promos' | 'wishlist' | 'search';
 type StoreViewFilter = 'best' | 'steam' | 'nuuvem' | 'epic' | 'gog' | 'other';
 type StoreCategory =
   | 'featured'
@@ -20,7 +20,7 @@ type StoreCategory =
   | 'racing_sports'
   | 'simulation';
 
-type HomeZone = 'vision' | 'category' | 'mosaic' | 'promos';
+type HomeZone = 'vision' | 'category' | 'mosaic' | 'quick-cats' | 'promos' | 'stores';
 type DetailTab = 'overview' | 'media' | 'reviews';
 type ReviewFilter = 'all' | 'positive' | 'negative';
 
@@ -91,11 +91,69 @@ interface StoreDealsViewProps {
 const SUGGESTIONS = ['Elden Ring', 'Cyberpunk 2077', 'Red Dead Redemption 2', "Baldur's Gate 3", 'Resident Evil'];
 
 const STORE_TABS: Array<{ id: StoreTab; label: string }> = [
-  { id: 'featured', label: 'Destaques' },
+  { id: 'featured', label: 'Novidades' },
+  { id: 'collections', label: 'Coleções' },
   { id: 'promos', label: 'Promoções' },
   { id: 'wishlist', label: 'Lista de Desejos' },
   { id: 'search', label: 'Buscar' },
 ];
+
+interface StoreCategoryCardDef {
+  id: Exclude<StoreCategory, 'featured'>;
+  label: string;
+  subtitle: string;
+  gradient: string;
+  accent: string;
+}
+
+const STORE_CATEGORY_CARDS: StoreCategoryCardDef[] = [
+  { id: 'free', label: 'Grátis', subtitle: 'Resgate sem pagar', gradient: 'linear-gradient(135deg, #065f46 0%, #059669 100%)', accent: '#34d399' },
+  { id: 'under50', label: 'Até R$ 50', subtitle: 'Ótimo custo-benefício', gradient: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)', accent: '#60a5fa' },
+  { id: 'toprated', label: 'Top Avaliados', subtitle: 'Favoritos da galera', gradient: 'linear-gradient(135deg, #713f12 0%, #ca8a04 100%)', accent: '#facc15' },
+  { id: 'action', label: 'Ação', subtitle: 'Combate e adrenalina', gradient: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)', accent: '#f87171' },
+  { id: 'rpg', label: 'RPG', subtitle: 'Mundos e progressão', gradient: 'linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%)', accent: '#a78bfa' },
+  { id: 'indie', label: 'Indie', subtitle: 'Joias independentes', gradient: 'linear-gradient(135deg, #831843 0%, #db2777 100%)', accent: '#f472b6' },
+  { id: 'adventure', label: 'Aventura', subtitle: 'Exploração e história', gradient: 'linear-gradient(135deg, #134e4a 0%, #0d9488 100%)', accent: '#2dd4bf' },
+  { id: 'horror', label: 'Terror', subtitle: 'Suspense e sobrevivência', gradient: 'linear-gradient(135deg, #1f2937 0%, #4b5563 100%)', accent: '#9ca3af' },
+  { id: 'strategy', label: 'Estratégia', subtitle: 'Tática e planejamento', gradient: 'linear-gradient(135deg, #312e81 0%, #4f46e5 100%)', accent: '#818cf8' },
+  { id: 'racing_sports', label: 'Corrida & Esportes', subtitle: 'Velocidade e competição', gradient: 'linear-gradient(135deg, #7c2d12 0%, #ea580c 100%)', accent: '#fb923c' },
+  { id: 'simulation', label: 'Simulação', subtitle: 'Gestão e realismo', gradient: 'linear-gradient(135deg, #164e63 0%, #0284c7 100%)', accent: '#38bdf8' },
+];
+
+const STORE_COLLECTION_CARDS: Array<{ id: StoreViewFilter; label: string; subtitle: string; gradient: string }> = [
+  { id: 'steam', label: 'Steam', subtitle: 'Preços oficiais BR', gradient: 'linear-gradient(135deg, #13253b 0%, #1b3b5f 100%)' },
+  { id: 'epic', label: 'Epic Games', subtitle: 'Grátis da semana e ofertas', gradient: 'linear-gradient(135deg, #1d2026 0%, #323741 100%)' },
+  { id: 'nuuvem', label: 'Nuuvem', subtitle: 'Chaves oficiais em BRL', gradient: 'linear-gradient(135deg, #0b3a4a 0%, #0284c7 100%)' },
+  { id: 'gog', label: 'GOG', subtitle: 'Sem DRM e clássicos BR', gradient: 'linear-gradient(135deg, #3d1d4d 0%, #6d28d9 100%)' },
+];
+
+const CategorySvgIcon: React.FC<{ id: Exclude<StoreCategory, 'featured'>; size?: number }> = ({ id, size = 22 }) => {
+  const s = { width: size, height: size, flexShrink: 0 };
+  switch (id) {
+    case 'free':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12" /><rect x="2" y="7" width="20" height="5" /><line x1="12" y1="22" x2="12" y2="7" /><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" /><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" /></svg>;
+    case 'under50':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>;
+    case 'toprated':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>;
+    case 'action':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>;
+    case 'rpg':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>;
+    case 'indie':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8L4 8.8h6.1z" /></svg>;
+    case 'adventure':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><circle cx="12" cy="12" r="10" /><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" /></svg>;
+    case 'horror':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>;
+    case 'strategy':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>;
+    case 'racing_sports':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>;
+    case 'simulation':
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={s} aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>;
+  }
+};
 
 function normalizeKey(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -312,6 +370,8 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   const [homeZone, setHomeZone] = useState<HomeZone>('mosaic');
   const [visionIdx, setVisionIdx] = useState(0);
   const [categoryIdx, setCategoryIdx] = useState(0);
+  const [quickCatIdx, setQuickCatIdx] = useState(0);
+  const [storeCardIdx, setStoreCardIdx] = useState(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [promoIdx, setPromoIdx] = useState(0);
 
@@ -344,6 +404,8 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const tileRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const quickCatRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const storeCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const promoRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const visionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const categoryRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -648,13 +710,22 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     });
   }, [activeTab, deals, storeView, wishlistDeals]);
 
-  const promoShelfDeals = useMemo(() => {
-    if (activeTab !== 'featured' || activeQuery) return [];
-    return visibleDeals.filter((g) => g.hasDiscount).slice(0, 14);
-  }, [activeQuery, activeTab, visibleDeals]);
+  const isNovidadesHome = activeTab === 'featured' && activeCategory === 'featured' && !activeQuery;
 
-  const showCategoryBar = !isPs4ThemeMode(theme) && (activeTab === 'featured' || activeTab === 'promos');
-  const showMosaic = activeTab !== 'wishlist' && visibleDeals.length >= 3;
+  const showcaseDeals = useMemo(() => {
+    if (!isNovidadesHome) return visibleDeals;
+    return visibleDeals.slice(0, 9);
+  }, [isNovidadesHome, visibleDeals]);
+
+  const promoShelfDeals = useMemo(() => {
+    if (!isNovidadesHome) return [];
+    return visibleDeals.filter((g) => g.hasDiscount).slice(0, 12);
+  }, [isNovidadesHome, visibleDeals]);
+
+  const showCategoryBar =
+    !isPs4ThemeMode(theme) &&
+    (activeTab === 'promos' || (activeTab === 'featured' && activeCategory !== 'featured'));
+  const showMosaic = isNovidadesHome && showcaseDeals.length >= 3;
 
   const mediaItems: MediaGalleryItem[] = useMemo(() => {
     if (!detailMedia) return [];
@@ -734,18 +805,22 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   }, [detailDeal, isPs4Theme, ps4SpotlightDeals.length, ps4SpotlightIdx, ps4VisibleDeals.length, selectedIdx]);
 
   useEffect(() => {
-    if (!isPs4Theme && selectedIdx >= visibleDeals.length) {
-      setSelectedIdx(Math.max(0, visibleDeals.length - 1));
+    if (!isPs4Theme && selectedIdx >= showcaseDeals.length) {
+      setSelectedIdx(Math.max(0, showcaseDeals.length - 1));
     }
     if (promoIdx >= promoShelfDeals.length) {
       setPromoIdx(Math.max(0, promoShelfDeals.length - 1));
     }
-  }, [isPs4Theme, promoIdx, promoShelfDeals.length, selectedIdx, visibleDeals.length]);
+  }, [isPs4Theme, promoIdx, promoShelfDeals.length, selectedIdx, showcaseDeals.length]);
 
   useEffect(() => {
     if (detailDeal) return;
     if (homeZone === 'mosaic') {
       tileRefs.current[selectedIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    } else if (homeZone === 'quick-cats') {
+      quickCatRefs.current[quickCatIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    } else if (homeZone === 'stores') {
+      storeCardRefs.current[storeCardIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     } else if (homeZone === 'promos') {
       promoRefs.current[promoIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     } else if (homeZone === 'vision') {
@@ -753,7 +828,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     } else if (homeZone === 'category') {
       categoryRefs.current[categoryIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     }
-  }, [categoryIdx, detailDeal, homeZone, promoIdx, selectedIdx, visionIdx]);
+  }, [categoryIdx, detailDeal, homeZone, promoIdx, quickCatIdx, selectedIdx, storeCardIdx, visionIdx]);
 
   useEffect(() => {
     if (detailDeal && detailTab === 'media') {
@@ -810,13 +885,19 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   const stateRef = useRef({
     activeTab,
+    activeCategory,
+    activeQuery,
+    isNovidadesHome,
     visibleDeals,
+    showcaseDeals,
     promoShelfDeals,
     showCategoryBar,
     showMosaic,
     homeZone,
     visionIdx,
     categoryIdx,
+    quickCatIdx,
+    storeCardIdx,
     selectedIdx,
     promoIdx,
     detailDeal,
@@ -850,13 +931,19 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   });
   stateRef.current = {
     activeTab,
+    activeCategory,
+    activeQuery,
+    isNovidadesHome,
     visibleDeals,
+    showcaseDeals,
     promoShelfDeals,
     showCategoryBar,
     showMosaic,
     homeZone,
     visionIdx,
     categoryIdx,
+    quickCatIdx,
+    storeCardIdx,
     selectedIdx,
     promoIdx,
     detailDeal,
@@ -1098,15 +1185,22 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         return;
       }
 
-      // ── STORE HOME MULTI-ZONE NAVIGATION (PS5 / Pixelnite / Xbox) ──
+      // ── STORE HOME MULTI-ZONE NAVIGATION (PS5 / Pixelnite / Steam Deck / Xbox) ──
       if (action === 'edit' && st.activeTab === 'wishlist') {
         const chosen = st.visibleDeals[st.selectedIdx];
         if (chosen) st.handleToggleWishlistClick(chosen);
         return;
       }
       if (action === 'back') {
-        if (st.homeZone === 'promos') {
+        if (st.homeZone === 'promos' || st.homeZone === 'quick-cats' || st.homeZone === 'stores') {
           setHomeZone('mosaic');
+          return;
+        }
+        if (st.activeCategory !== 'featured' || st.activeQuery) {
+          setQuery('');
+          setActiveTab('featured');
+          setHomeZone('mosaic');
+          st.loadCategory('featured');
           return;
         }
         st.onBack();
@@ -1122,7 +1216,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         const nextTab = order[nextIdx];
         setActiveTab(nextTab);
         setSelectedIdx(0);
-        setHomeZone('mosaic');
+        if (nextTab === 'collections') {
+          setHomeZone('quick-cats');
+          setQuickCatIdx(0);
+        } else {
+          setHomeZone('mosaic');
+        }
         if (nextTab === 'search') {
           setSearchOpen(true);
           setTimeout(() => inputRef.current?.focus(), 40);
@@ -1130,10 +1229,48 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         return;
       }
 
-      const hasVisionBar = st.activeTab !== 'wishlist';
+      const hasVisionBar = st.activeTab !== 'wishlist' && st.activeTab !== 'collections';
       const hasCatBar = st.showCategoryBar;
       const hasPromos = st.promoShelfDeals.length > 0;
-      const count = st.visibleDeals.length;
+      const count = st.showcaseDeals.length;
+
+      // Collections Tab (vertical grid of categories + stores)
+      if (st.activeTab === 'collections') {
+        const catCount = STORE_CATEGORY_CARDS.length;
+        const stCount = STORE_COLLECTION_CARDS.length;
+        if (st.homeZone === 'stores') {
+          if (action === 'right') setStoreCardIdx((i) => Math.min(stCount - 1, i + 1));
+          else if (action === 'left') setStoreCardIdx((i) => Math.max(0, i - 1));
+          else if (action === 'up') setHomeZone('quick-cats');
+          else if (action === 'confirm') {
+            const sc = STORE_COLLECTION_CARDS[st.storeCardIdx];
+            if (sc) {
+              setStoreView(sc.id);
+              setActiveTab('promos');
+              setSelectedIdx(0);
+              setHomeZone('mosaic');
+            }
+          }
+          return;
+        }
+        const cols = 4;
+        if (action === 'right') setQuickCatIdx((i) => Math.min(catCount - 1, i + 1));
+        else if (action === 'left') setQuickCatIdx((i) => Math.max(0, i - 1));
+        else if (action === 'up') setQuickCatIdx((i) => Math.max(0, i - cols));
+        else if (action === 'down') {
+          if (st.quickCatIdx + cols >= catCount) setHomeZone('stores');
+          else setQuickCatIdx((i) => Math.min(catCount - 1, i + cols));
+        } else if (action === 'confirm') {
+          const card = STORE_CATEGORY_CARDS[st.quickCatIdx];
+          if (card) {
+            setActiveTab('featured');
+            setSelectedIdx(0);
+            setHomeZone('mosaic');
+            st.loadCategory(card.id);
+          }
+        }
+        return;
+      }
 
       // Zone 1: VISÃO bar
       if (st.homeZone === 'vision') {
@@ -1144,6 +1281,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         } else if (action === 'down') {
           if (hasCatBar) setHomeZone('category');
           else if (count > 0) setHomeZone('mosaic');
+          else if (st.isNovidadesHome) setHomeZone('quick-cats');
           else if (hasPromos) setHomeZone('promos');
         } else if (action === 'confirm') {
           const vf = VISION_FILTERS[st.visionIdx];
@@ -1155,7 +1293,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         return;
       }
 
-      // Zone 2: CATEGORIAS bar
+      // Zone 2: CATEGORIAS chips bar
       if (st.homeZone === 'category') {
         if (action === 'right') {
           setCategoryIdx((i) => Math.min(CATEGORY_FILTERS.length - 1, i + 1));
@@ -1175,6 +1313,40 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         return;
       }
 
+      // Quick Category Cards Zone on Novidades home
+      if (st.homeZone === 'quick-cats') {
+        const cols = 4;
+        const catCount = STORE_CATEGORY_CARDS.length;
+        if (action === 'right') setQuickCatIdx((i) => Math.min(catCount - 1, i + 1));
+        else if (action === 'left') setQuickCatIdx((i) => Math.max(0, i - 1));
+        else if (action === 'up') {
+          if (st.quickCatIdx >= cols) {
+            setQuickCatIdx((i) => Math.max(0, i - cols));
+          } else if (count > 0) {
+            setHomeZone('mosaic');
+          } else if (hasVisionBar) {
+            setHomeZone('vision');
+          }
+        } else if (action === 'down') {
+          if (st.quickCatIdx + cols < catCount) {
+            setQuickCatIdx((i) => Math.min(catCount - 1, i + cols));
+          } else if (hasPromos) {
+            setHomeZone('promos');
+          } else {
+            setHomeZone('stores');
+          }
+        } else if (action === 'confirm') {
+          const card = STORE_CATEGORY_CARDS[st.quickCatIdx];
+          if (card) {
+            setActiveTab('featured');
+            setSelectedIdx(0);
+            setHomeZone('mosaic');
+            st.loadCategory(card.id);
+          }
+        }
+        return;
+      }
+
       // Zone 4: "Em promoção agora" horizontal shelf
       if (st.homeZone === 'promos') {
         if (action === 'right') {
@@ -1182,9 +1354,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         } else if (action === 'left') {
           setPromoIdx((i) => Math.max(0, i - 1));
         } else if (action === 'up') {
-          if (count > 0) setHomeZone('mosaic');
+          if (st.isNovidadesHome) setHomeZone('quick-cats');
+          else if (count > 0) setHomeZone('mosaic');
           else if (hasCatBar) setHomeZone('category');
           else if (hasVisionBar) setHomeZone('vision');
+        } else if (action === 'down') {
+          if (st.isNovidadesHome) setHomeZone('stores');
         } else if (action === 'confirm') {
           const chosen = st.promoShelfDeals[st.promoIdx];
           if (chosen) st.openDetail(chosen);
@@ -1192,11 +1367,33 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         return;
       }
 
-      // Zone 3: Mosaic / Square Grid
+      // Zone 5: Store Brand Cards on Novidades home
+      if (st.homeZone === 'stores') {
+        const stCount = STORE_COLLECTION_CARDS.length;
+        if (action === 'right') setStoreCardIdx((i) => Math.min(stCount - 1, i + 1));
+        else if (action === 'left') setStoreCardIdx((i) => Math.max(0, i - 1));
+        else if (action === 'up') {
+          if (hasPromos) setHomeZone('promos');
+          else setHomeZone('quick-cats');
+        } else if (action === 'confirm') {
+          const sc = STORE_COLLECTION_CARDS[st.storeCardIdx];
+          if (sc) {
+            setStoreView(sc.id);
+            setActiveTab('promos');
+            setSelectedIdx(0);
+            setHomeZone('mosaic');
+          }
+        }
+        return;
+      }
+
+      // Zone 3: Mosaic / Vertical Square Grid
       if (count === 0) {
         if (action === 'up') {
           if (hasCatBar) setHomeZone('category');
           else if (hasVisionBar) setHomeZone('vision');
+        } else if (action === 'down' && st.isNovidadesHome) {
+          setHomeZone('quick-cats');
         }
         return;
       }
@@ -1230,17 +1427,19 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         } else if (action === 'down') {
           if (mod === 1 && st.selectedIdx + 1 < count) {
             setSelectedIdx(st.selectedIdx + 1);
+          } else if (st.isNovidadesHome) {
+            setHomeZone('quick-cats');
           } else if (hasPromos) {
             setHomeZone('promos');
           }
         } else if (action === 'confirm') {
-          const chosen = st.visibleDeals[st.selectedIdx];
+          const chosen = st.showcaseDeals[st.selectedIdx];
           if (chosen) st.openDetail(chosen);
         }
         return;
       }
 
-      // Square grid fallback
+      // Vertical multi-column square grid
       const cols = 4;
       if (action === 'right') setSelectedIdx((i) => Math.min(count - 1, i + 1));
       else if (action === 'left') setSelectedIdx((i) => Math.max(0, i - 1));
@@ -1258,7 +1457,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           setSelectedIdx((i) => Math.min(count - 1, i + cols));
         }
       } else if (action === 'confirm') {
-        const chosen = st.visibleDeals[st.selectedIdx];
+        const chosen = st.showcaseDeals[st.selectedIdx];
         if (chosen) st.openDetail(chosen);
       }
     };
@@ -2371,7 +2570,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
               onClick={() => {
                 setActiveTab(tab.id);
                 setSelectedIdx(0);
-                setHomeZone('mosaic');
+                if (tab.id === 'collections') {
+                  setHomeZone('quick-cats');
+                  setQuickCatIdx(0);
+                } else {
+                  setHomeZone('mosaic');
+                }
                 if (tab.id === 'search') {
                   setSearchOpen(true);
                   setTimeout(() => inputRef.current?.focus(), 40);
@@ -2437,7 +2641,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
       </header>
 
       {/* Zone 1: VISÃO por loja */}
-      {activeTab !== 'wishlist' && (
+      {activeTab !== 'wishlist' && activeTab !== 'collections' && (
         <div className="sdv-vision-bar" role="group" aria-label="Visão por loja">
           <span className="sdv-vision-label">Visão:</span>
           {VISION_FILTERS.map((vf, idx) => {
@@ -2564,19 +2768,143 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
       {errorMsg && <div className="sdv-error">{errorMsg}</div>}
 
       <div className="sdv-catalog-scroll">
+        {activeTab === 'collections' ? (
+          <div className="sdv-collections-page">
+            <div className="sdv-section-head">
+              <h3>Explorar por Categoria</h3>
+              <span>{STORE_CATEGORY_CARDS.length} categorias</span>
+            </div>
+            <div className="sdv-collections-grid">
+              {STORE_CATEGORY_CARDS.map((card, cIdx) => {
+                const isNavFocused = homeZone === 'quick-cats' && quickCatIdx === cIdx;
+                return (
+                  <button
+                    key={card.id}
+                    ref={(el) => {
+                      quickCatRefs.current[cIdx] = el;
+                    }}
+                    type="button"
+                    className={`sdv-cat-card ${isNavFocused ? 'selected' : ''}`}
+                    style={{ background: card.gradient }}
+                    onMouseEnter={() => {
+                      setHomeZone('quick-cats');
+                      setQuickCatIdx(cIdx);
+                    }}
+                    onClick={() => {
+                      setActiveTab('featured');
+                      setSelectedIdx(0);
+                      setHomeZone('mosaic');
+                      loadCategory(card.id);
+                    }}
+                  >
+                    <span className="sdv-cat-card-icon" style={{ color: card.accent }}>
+                      <CategorySvgIcon id={card.id} size={26} />
+                    </span>
+                    <div className="sdv-cat-card-text">
+                      <strong>{card.label}</strong>
+                      <small>{card.subtitle}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="sdv-section-head sdv-section-head-spaced">
+              <h3>Explorar por Loja</h3>
+              <span>4 lojas principais</span>
+            </div>
+            <div className="sdv-store-cards-grid">
+              {STORE_COLLECTION_CARDS.map((sc, sIdx) => {
+                const isNavFocused = homeZone === 'stores' && storeCardIdx === sIdx;
+                const meta = getStoreBrandMeta(sc.id);
+                const count = storeViewCounts[sc.id];
+                return (
+                  <button
+                    key={sc.id}
+                    ref={(el) => {
+                      storeCardRefs.current[sIdx] = el;
+                    }}
+                    type="button"
+                    className={`sdv-store-brand-card ${isNavFocused ? 'selected' : ''}`}
+                    style={{ background: sc.gradient }}
+                    onMouseEnter={() => {
+                      setHomeZone('stores');
+                      setStoreCardIdx(sIdx);
+                    }}
+                    onClick={() => {
+                      setStoreView(sc.id);
+                      setActiveTab('promos');
+                      setSelectedIdx(0);
+                      setHomeZone('mosaic');
+                    }}
+                  >
+                    <span className="sdv-sbc-icon" style={{ color: meta.color }}>
+                      <StoreBrandIcon storeId={sc.id} size={32} />
+                    </span>
+                    <div className="sdv-sbc-text">
+                      <strong>{sc.label}</strong>
+                      <small>
+                        {count > 0 ? `${count} ofertas carregadas` : sc.subtitle}
+                      </small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+        <>
+        {activeCategory !== 'featured' && !activeQuery && activeTab === 'featured' && (
+          <div className="sdv-active-cat-banner">
+            <button
+              type="button"
+              className="sdv-back-pill"
+              onClick={() => {
+                setSelectedIdx(0);
+                setHomeZone('mosaic');
+                loadCategory('featured');
+              }}
+            >
+              ← Voltar às Novidades
+            </button>
+            <span>
+              Categoria selecionada:{' '}
+              <strong>
+                {CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label || activeCategory}
+              </strong>
+            </span>
+          </div>
+        )}
+
         <div className="sdv-section-head">
           <h3>
             {activeTab === 'wishlist'
               ? 'Sua Lista de Desejos'
               : activeQuery
               ? `Resultados para "${activeQuery}"`
-              : `${CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label || 'Em Destaque'}${
+              : isNovidadesHome
+              ? 'Em alta'
+              : `${CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label || 'Promoções'}${
                   storeView !== 'best'
                     ? ` · ${VISION_FILTERS.find((v) => v.id === storeView)?.label || ''}`
                     : ''
                 }`}
           </h3>
-          <span>{visibleDeals.length} jogo(s)</span>
+          {isNovidadesHome && visibleDeals.length > showcaseDeals.length ? (
+            <button
+              type="button"
+              className="sdv-see-all-btn"
+              onClick={() => {
+                setActiveTab('promos');
+                setSelectedIdx(0);
+                setHomeZone('mosaic');
+              }}
+            >
+              Ver todos na grade ({visibleDeals.length}) ›
+            </button>
+          ) : (
+            <span>{visibleDeals.length} jogo(s)</span>
+          )}
         </div>
 
         {loading ? (
@@ -2584,7 +2912,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             <div className="update-spinner" />
             <span>Consultando preços nas lojas...</span>
           </div>
-        ) : visibleDeals.length === 0 ? (
+        ) : showcaseDeals.length === 0 ? (
           <div className="sdv-empty sdv-empty-tall">
             <strong>
               {activeTab === 'wishlist'
@@ -2598,13 +2926,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             </span>
             {activeTab === 'wishlist' && (
               <button type="button" className="sdv-search-btn" onClick={() => setActiveTab('featured')}>
-                Explorar Destaques
+                Explorar Novidades
               </button>
             )}
           </div>
         ) : (
           <div className={showMosaic ? 'sdv-mosaic-grid' : 'sdv-square-grid'}>
-            {visibleDeals.map((game, idx) => {
+            {showcaseDeals.map((game, idx) => {
               const isSelected = homeZone === 'mosaic' && idx === selectedIdx;
               const isLarge = showMosaic && idx % 3 === 0;
               const saved = isWishlisted(game);
@@ -2684,6 +3012,59 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           </div>
         )}
 
+        {isNovidadesHome && !loading && (
+          <div className="sdv-quick-cats-section">
+            <div className="sdv-section-head">
+              <h3>Explorar por Categoria</h3>
+              <button
+                type="button"
+                className="sdv-see-all-btn"
+                onClick={() => {
+                  setActiveTab('collections');
+                  setHomeZone('quick-cats');
+                  setQuickCatIdx(0);
+                }}
+              >
+                Ver Coleções ›
+              </button>
+            </div>
+            <div className="sdv-quick-cats-grid">
+              {STORE_CATEGORY_CARDS.map((card, cIdx) => {
+                const isNavFocused = homeZone === 'quick-cats' && quickCatIdx === cIdx;
+                return (
+                  <button
+                    key={`qcat-${card.id}`}
+                    ref={(el) => {
+                      quickCatRefs.current[cIdx] = el;
+                    }}
+                    type="button"
+                    className={`sdv-cat-card ${isNavFocused ? 'selected' : ''}`}
+                    style={{ background: card.gradient }}
+                    onMouseEnter={() => {
+                      setHomeZone('quick-cats');
+                      setQuickCatIdx(cIdx);
+                    }}
+                    onClick={() => {
+                      setActiveTab('featured');
+                      setSelectedIdx(0);
+                      setHomeZone('mosaic');
+                      loadCategory(card.id);
+                    }}
+                  >
+                    <span className="sdv-cat-card-icon" style={{ color: card.accent }}>
+                      <CategorySvgIcon id={card.id} size={22} />
+                    </span>
+                    <div className="sdv-cat-card-text">
+                      <strong>{card.label}</strong>
+                      <small>{card.subtitle}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {promoShelfDeals.length > 0 && !loading && (
           <div className="sdv-promo-shelf">
             <div className="sdv-section-head">
@@ -2737,16 +3118,65 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
             </div>
           </div>
         )}
+
+        {isNovidadesHome && !loading && (
+          <div className="sdv-store-cards-section">
+            <div className="sdv-section-head">
+              <h3>Explorar por Loja</h3>
+              <span>Filtro rápido</span>
+            </div>
+            <div className="sdv-store-cards-grid">
+              {STORE_COLLECTION_CARDS.map((sc, sIdx) => {
+                const isNavFocused = homeZone === 'stores' && storeCardIdx === sIdx;
+                const meta = getStoreBrandMeta(sc.id);
+                const count = storeViewCounts[sc.id];
+                return (
+                  <button
+                    key={`sc-${sc.id}`}
+                    ref={(el) => {
+                      storeCardRefs.current[sIdx] = el;
+                    }}
+                    type="button"
+                    className={`sdv-store-brand-card ${isNavFocused ? 'selected' : ''}`}
+                    style={{ background: sc.gradient }}
+                    onMouseEnter={() => {
+                      setHomeZone('stores');
+                      setStoreCardIdx(sIdx);
+                    }}
+                    onClick={() => {
+                      setStoreView(sc.id);
+                      setActiveTab('promos');
+                      setSelectedIdx(0);
+                      setHomeZone('mosaic');
+                    }}
+                  >
+                    <span className="sdv-sbc-icon" style={{ color: meta.color }}>
+                      <StoreBrandIcon storeId={sc.id} size={28} />
+                    </span>
+                    <div className="sdv-sbc-text">
+                      <strong>{sc.label}</strong>
+                      <small>
+                        {count > 0 ? `${count} ofertas carregadas` : sc.subtitle}
+                      </small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        </>
+        )}
       </div>
 
       <div className="sdv-footer-hints">
-        <PromptItem mode={inputMode} action="dpad" label="Navegar (Visão / Categorias / Jogos)" />
+        <PromptItem mode={inputMode} action="dpad" label="Navegar (Destaques / Categorias / Lojas)" />
         <PromptItem mode={inputMode} action="prev-tab" label="Abas (L1/R1)" />
         {activeTab === 'wishlist' && (
           <PromptItem mode={inputMode} action="edit" label="Remover da lista" />
         )}
-        <PromptItem mode={inputMode} action="confirm" label={homeZone === 'vision' || homeZone === 'category' ? 'Aplicar filtro' : 'Ver detalhes'} />
-        <PromptItem mode={inputMode} action="back" label="Voltar" />
+        <PromptItem mode={inputMode} action="confirm" label={homeZone === 'vision' || homeZone === 'category' || homeZone === 'quick-cats' || homeZone === 'stores' ? 'Abrir seleção' : 'Ver detalhes'} />
+        <PromptItem mode={inputMode} action="back" label={activeCategory !== 'featured' || activeQuery ? 'Novidades' : 'Voltar'} />
       </div>
     </section>
   );

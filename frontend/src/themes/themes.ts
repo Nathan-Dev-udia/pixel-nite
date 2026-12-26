@@ -4,7 +4,7 @@ export interface ThemeDefinition {
   id: UITheme;
   label: string;
   description: string;
-  layout: 'default' | 'grid' | 'ps5' | 'ps4';
+  layout: 'default' | 'grid' | 'ps5' | 'ps4' | 'steamdeck';
 }
 
 export const THEMES: ThemeDefinition[] = [
@@ -25,6 +25,12 @@ export const THEMES: ThemeDefinition[] = [
     label: 'PlayStation 4',
     description: 'Faixa horizontal azul clássica estilo XMB',
     layout: 'ps4',
+  },
+  {
+    id: 'steamdeck',
+    label: 'Steam Deck',
+    description: 'Interface Gaming Mode do SteamOS com barra lateral e páginas de jogo',
+    layout: 'steamdeck',
   },
   {
     id: 'xbox',

@@ -40,7 +40,7 @@ type Settings struct {
 	StartFullscreen            bool               `json:"startFullscreen"`
 	UISoundsEnabled            bool               `json:"uiSoundsEnabled"`
 	TrophyNotificationsEnabled bool               `json:"trophyNotificationsEnabled"`
-	Theme                      string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox"
+	Theme                      string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox" | "steamdeck"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
 	Steam                 SteamSettings      `json:"steam"`
@@ -140,7 +140,7 @@ func (s *Store) normalizeLocked() {
 	}
 	s.data.IntroVideoVolume = clampInt(s.data.IntroVideoVolume, 0, 100)
 	switch s.data.Theme {
-	case "pixelnite", "ps5", "ps4", "xbox":
+	case "pixelnite", "ps5", "ps4", "xbox", "steamdeck":
 	default:
 		s.data.Theme = "pixelnite"
 	}
@@ -148,7 +148,7 @@ func (s *Store) normalizeLocked() {
 	cleanedVideos := map[string]string{}
 	for key, val := range s.data.IntroVideoByTheme {
 		switch key {
-		case "pixelnite", "ps5", "ps4", "xbox":
+		case "pixelnite", "ps5", "ps4", "xbox", "steamdeck":
 			trimmed := strings.TrimSpace(val)
 			if trimmed != "" {
 				cleanedVideos[key] = trimmed

@@ -1714,6 +1714,174 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   }
 
   // =========================================================================
+  // 2.5 Steam Deck Layout (faithful to arqu/steamdeck/opcoesdojogo.png)
+  // =========================================================================
+  if (theme === 'steamdeck') {
+    const currentCat = activeCategory || categories[0];
+
+    return (
+      <div className="settings-screen settings-theme-steamdeck" role="dialog" aria-modal="true" aria-label="Configurações Steam Deck">
+        <div className="sd-cfg-layout">
+          <nav className="sd-cfg-rail" aria-label="Categorias de configuração">
+            <div className="sd-cfg-rail-head">
+              <span>CONFIGURAÇÕES</span>
+              <button
+                type="button"
+                className="sd-cfg-close-btn"
+                onClick={onClose}
+                aria-label="Fechar configurações"
+              >
+                <SettingsIcon name="close" />
+              </button>
+            </div>
+            {categories.map((cat, idx) => {
+              const selected = cat.id === currentCat.id;
+              const focused = selected && paneFocus === 'categories';
+              return (
+                <button
+                  key={cat.id}
+                  ref={(el) => {
+                    catRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  className={`sd-cfg-cat ${selected ? 'selected' : ''} ${focused ? 'focused' : ''}`}
+                  onMouseEnter={() => {
+                    setCatIndex(idx);
+                    setActiveCategoryId(cat.id);
+                    setItemIndex(0);
+                    setPaneFocus('categories');
+                  }}
+                  onClick={() => openCategory(cat, idx, true)}
+                >
+                  <SettingsIcon name={cat.icon} />
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
+            <div className="sd-cfg-rail-foot">
+              <span className="sd-cfg-clock">{clockText}</span>
+              {connectedCount > 0 && (
+                <small>
+                  {controllers[0]
+                    ? `${controllers[0].isCharging ? '⚡ ' : ''}${controllers[0].batteryLabel}`
+                    : `${connectedCount} controle(s)`}
+                </small>
+              )}
+            </div>
+          </nav>
+
+          <section className="sd-cfg-content">
+            <header className="sd-cfg-content-head">
+              <div>
+                <h1>{currentCat.label}</h1>
+                <p>{currentCat.description}</p>
+              </div>
+              {renderRunningBanner()}
+            </header>
+
+            {currentCat.id === 'controller' && (
+              <div className="sd-cfg-extra">{renderTelemetryBlock()}</div>
+            )}
+
+            {currentCat.id === 'system' && (
+              <div className="sd-cfg-extra">{renderSystemSummary()}</div>
+            )}
+
+            <div className="sd-cfg-rows">
+              {currentCat.items.map((item, idx) => {
+                const focused = paneFocus === 'items' && idx === itemIndex;
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    className={`sd-cfg-row ${focused ? 'focused' : ''} ${
+                      item.active ? 'active' : ''
+                    } ${item.danger ? 'danger' : ''}`}
+                    onMouseEnter={() => {
+                      setPaneFocus('items');
+                      setItemIndex(idx);
+                    }}
+                    onClick={() => {
+                      setPaneFocus('items');
+                      setItemIndex(idx);
+                      item.onSelect();
+                    }}
+                  >
+                    <span className="sd-cfg-row-icon">
+                      <SettingsIcon name={item.icon} />
+                    </span>
+                    <span className="sd-cfg-row-text">
+                      <strong>{item.label}</strong>
+                      {item.sublabel && <small>{item.sublabel}</small>}
+                    </span>
+                    <span className="ps5-cfg-row-end">
+                      {item.ledColor && (
+                        <span
+                          className="settings-led-dot"
+                          style={{
+                            backgroundColor: item.ledColor,
+                            boxShadow:
+                              settings.controller.lightbarMode === 'off'
+                                ? 'none'
+                                : `0 0 8px ${item.ledColor}`,
+                          }}
+                        />
+                      )}
+                      {typeof item.checked === 'boolean' && (
+                        <span
+                          className={`settings-checkbox ${item.checked ? 'is-checked' : ''}`}
+                          aria-hidden="true"
+                        >
+                          {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
+                        </span>
+                      )}
+                      {typeof item.rangeValue === 'number' && item.onRangeChange && (
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={item.rangeValue}
+                          className="hm-inline-slider"
+                          aria-label={item.label}
+                          onClick={(e) => e.stopPropagation()}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
+                        />
+                      )}
+                      {item.badge && (
+                        <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
+                          {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
+                          {item.badge}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <footer className="sd-bottom-bar">
+          <button type="button" className="sd-steam-btn" onClick={onClose}>
+            <span className="sd-steam-pill">PIXEL</span>
+            <span>FECHAR</span>
+          </button>
+          <div className="sd-bottom-prompts">
+            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+            <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
+            <PromptItem mode={inputMode} action="back" label="Voltar" />
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
+  // =========================================================================
   // 3. Xbox Layout (Carbon 2-column split with Metro tile grid)
   // =========================================================================
   if (theme === 'xbox') {

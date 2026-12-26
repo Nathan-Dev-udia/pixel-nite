@@ -36,6 +36,8 @@ export function ClearNotifications():Promise<void>;
 
 export function ClearScriptLogs():Promise<void>;
 
+export function CloseActiveGame():Promise<void>;
+
 export function CompareStoreGameOffers(arg1:number,arg2:string):Promise<deals.GameDealGroup>;
 
 export function ConnectSteamAccount(arg1:string,arg2:string):Promise<steam.Profile>;

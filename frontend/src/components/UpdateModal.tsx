@@ -67,6 +67,8 @@ function getThemeLabel(theme: UITheme): string {
       return 'Notificações';
     case 'xbox':
       return 'Guia · Notificações';
+    case 'steamdeck':
+      return 'Steam Deck · Notificações';
     default:
       return 'Central de Notificações';
   }

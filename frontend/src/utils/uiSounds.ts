@@ -79,6 +79,8 @@ function getThemePitchFactor(theme: UITheme): number {
       return 0.98; // warm glassy harmonic
     case 'xbox':
       return 0.9; // crisp mellow percussive
+    case 'steamdeck':
+      return 1.02; // crisp SteamOS click
     default:
       return 1.0; // modern clean chime
   }

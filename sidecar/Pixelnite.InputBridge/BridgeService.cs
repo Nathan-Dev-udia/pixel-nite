@@ -239,6 +239,7 @@ public sealed class BridgeService : IDisposable
                         nav.Home,
                         nav.PrevTab,
                         nav.NextTab,
+                        nav.Options,
                         action => _emit(new
                         {
                             type = "nav",
@@ -432,6 +433,7 @@ public sealed class BridgeService : IDisposable
                         firstState.Ps,
                         firstState.L1,
                         firstState.R1,
+                        firstState.Options,
                         action => _emit(new
                         {
                             type = "nav",
@@ -483,6 +485,7 @@ public sealed class BridgeService : IDisposable
                             state.Ps,
                             state.L1,
                             state.R1,
+                            state.Options,
                             action => _emit(new
                             {
                                 type = "nav",
@@ -697,6 +700,7 @@ public sealed class BridgeService : IDisposable
                                 state.Ps,
                                 state.L1,
                                 state.R1,
+                                state.Options,
                                 action => _emit(new
                                 {
                                     type = "nav",

@@ -197,3 +197,22 @@ func TestStartFullscreenSetting(t *testing.T) {
 		t.Fatal("expected StartFullscreen to persist across reload")
 	}
 }
+
+func TestSteamDeckThemePersistence(t *testing.T) {
+	s := newTestStore(t)
+	saved, err := s.Update(Settings{
+		Theme: "steamdeck",
+		IntroVideoByTheme: map[string]string{
+			"steamdeck": `C:\videos\deck.mp4`,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	if saved.Theme != "steamdeck" {
+		t.Fatalf("expected theme steamdeck, got %q", saved.Theme)
+	}
+	if got := saved.IntroVideoForTheme("steamdeck"); got != `C:\videos\deck.mp4` {
+		t.Fatalf("expected steamdeck intro video, got %q", got)
+	}
+}

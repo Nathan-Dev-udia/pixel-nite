@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -35,6 +36,7 @@ var (
 	procGetClassNameW              = user32.NewProc("GetClassNameW")
 	procGetWindowTextW             = user32.NewProc("GetWindowTextW")
 	procGetSystemMetrics           = user32.NewProc("GetSystemMetrics")
+	procPostMessageW               = user32.NewProc("PostMessageW")
 	procKeybdEvent                 = user32.NewProc("keybd_event")
 	procGetCurrentThreadId         = kernel32.NewProc("GetCurrentThreadId")
 	procCreateToolhelp32Snapshot   = kernel32.NewProc("CreateToolhelp32Snapshot")
@@ -61,7 +63,9 @@ const (
 	swpNoMove               = 0x0002
 	swpNoSize               = 0x0001
 	swpShowWindow           = 0x0040
+	wmClose                 = 0x0010
 	processQueryLimitedInfo = 0x1000
+	processTerminate        = 0x0001
 )
 
 var nonAlnumNormRe = regexp.MustCompile(`[^a-z0-9]+`)
@@ -619,4 +623,36 @@ func BringSelfToForeground() bool {
 	}
 	procSwitchToThisWindow.Call(hwnd, 1)
 	return BringWindowToForeground(hwnd)
+}
+
+// CloseWindowProcess gracefully asks hwnd to close (WM_CLOSE) and force-terminates its process if still alive.
+// It refuses to close Pixelnite itself or explorer.exe.
+func CloseWindowProcess(hwnd uintptr) error {
+	if hwnd == 0 || !IsReturnableWindowAlive(hwnd) {
+		return nil
+	}
+	pid := GetWindowPID(hwnd)
+	if pid == 0 || pid == uint32(os.Getpid()) {
+		return nil
+	}
+	if img := GetProcessImagePath(pid); img != "" {
+		if strings.EqualFold(filepath.Base(img), "explorer.exe") {
+			return nil
+		}
+	}
+
+	procPostMessageW.Call(hwnd, wmClose, 0, 0)
+	for i := 0; i < 8; i++ {
+		time.Sleep(100 * time.Millisecond)
+		if !IsReturnableWindowAlive(hwnd) {
+			return nil
+		}
+	}
+
+	h, err := windows.OpenProcess(processTerminate, false, pid)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
+	return windows.TerminateProcess(h, 0)
 }

@@ -12,6 +12,7 @@ export type PromptAction =
   | 'next-tab'
   | 'shoulders'
   | 'home'
+  | 'options'
   | 'fullscreen';
 
 interface ButtonPromptProps {
@@ -37,6 +38,7 @@ const KEYBOARD_LABELS: Record<PromptAction, string> = {
   'next-tab': 'Tab',
   shoulders: 'Tab',
   home: 'Home',
+  options: 'O',
   fullscreen: 'F11',
 };
 
@@ -171,6 +173,13 @@ function renderDs4Button(action: PromptAction, cls: string) {
       return renderDpad(false, cls);
     case 'dpad-ud':
       return renderDpad(true, cls);
+    case 'options':
+      return (
+        <svg className={`${cls} btn-prompt-bumper`} viewBox="0 0 33 24" aria-hidden="true">
+          <rect x="3" y="5" width="27" height="14" rx="7" fill="#1e2536" stroke="rgba(255,255,255,0.48)" strokeWidth="1.5" />
+          <path d="M11 9.2h11M11 12h11M11 14.8h11" stroke="#f4f6fb" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
     case 'fullscreen':
       return <kbd className="keycap">F11</kbd>;
   }
@@ -241,6 +250,13 @@ function renderXboxButton(action: PromptAction, cls: string) {
       return renderDpad(false, cls);
     case 'dpad-ud':
       return renderDpad(true, cls);
+    case 'options':
+      return (
+        <svg className={cls} viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.5" fill="#1b2232" stroke="rgba(255,255,255,0.5)" strokeWidth="1.6" />
+          <path d="M7.5 8.8h9M7.5 12h9M7.5 15.2h9" stroke="#f4f6fb" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
     case 'fullscreen':
       return <kbd className="keycap">F11</kbd>;
   }

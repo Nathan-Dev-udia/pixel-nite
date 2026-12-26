@@ -46,6 +46,10 @@ export function ClearScriptLogs() {
   return window['go']['main']['App']['ClearScriptLogs']();
 }
 
+export function CloseActiveGame() {
+  return window['go']['main']['App']['CloseActiveGame']();
+}
+
 export function CompareStoreGameOffers(arg1, arg2) {
   return window['go']['main']['App']['CompareStoreGameOffers'](arg1, arg2);
 }

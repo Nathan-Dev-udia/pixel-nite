@@ -165,7 +165,7 @@ func NewApp() *App {
 		}
 		runtime.EventsEmit(app.ctx, "trophy:unlocked", evt)
 		if !launcher.IsSelfForeground() {
-			launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier)
+			launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier, evt.IconURL)
 		}
 	})
 	app.bridge.ApplyControllerConfig(toBridgeControllerConfig(settingsStore.Get().Controller))
@@ -382,7 +382,50 @@ func (a *App) resolveReturnableGameHwnd() uintptr {
 }
 
 func (a *App) StopGame(id string) error {
-	return a.launcher.Stop(id)
+	err := a.launcher.Stop(id)
+	if err == nil {
+		a.windowMu.Lock()
+		a.lastExternalHwnd = 0
+		a.windowMu.Unlock()
+		return nil
+	}
+	hwnd := a.resolveReturnableGameHwnd()
+	if hwnd != 0 {
+		closeErr := launcher.CloseWindowProcess(hwnd)
+		a.windowMu.Lock()
+		a.lastExternalHwnd = 0
+		a.windowMu.Unlock()
+		return closeErr
+	}
+	return err
+}
+
+// CloseActiveGame gracefully closes (or force-terminates) the currently running or minimized game window.
+func (a *App) CloseActiveGame() error {
+	if a.launcher != nil {
+		ids := a.launcher.RunningIDs()
+		if len(ids) > 0 {
+			var lastErr error
+			for _, id := range ids {
+				if err := a.launcher.Stop(id); err != nil {
+					lastErr = err
+				}
+			}
+			a.windowMu.Lock()
+			a.lastExternalHwnd = 0
+			a.windowMu.Unlock()
+			return lastErr
+		}
+	}
+	hwnd := a.resolveReturnableGameHwnd()
+	if hwnd == 0 {
+		return errors.New("nenhum jogo em execução encontrado")
+	}
+	err := launcher.CloseWindowProcess(hwnd)
+	a.windowMu.Lock()
+	a.lastExternalHwnd = 0
+	a.windowMu.Unlock()
+	return err
 }
 
 func (a *App) GetRunningGameIDs() []string {
@@ -1677,8 +1720,51 @@ func (a *App) TestTrophyNotification() {
 		UnlockedCount: 1,
 		TotalCount:    1,
 	}
+	// Prefer a real achievement artwork from the user's library for an authentic preview.
+	var fallbackIcon, fallbackTitle string
+	for _, g := range a.store.List() {
+		for _, ach := range g.Achievements {
+			icon := strings.TrimSpace(ach.IconURL)
+			if icon == "" {
+				continue
+			}
+			if ach.Unlocked {
+				evt.IconURL = icon
+				if strings.TrimSpace(ach.Name) != "" {
+					evt.Name = strings.TrimSpace(ach.Name)
+				}
+				evt.GameTitle = g.Title
+				break
+			}
+			if fallbackIcon == "" {
+				fallbackIcon = icon
+				fallbackTitle = g.Title
+			}
+		}
+		if evt.IconURL != "" {
+			break
+		}
+	}
+	if evt.IconURL == "" && fallbackIcon != "" {
+		evt.IconURL = fallbackIcon
+		evt.GameTitle = fallbackTitle
+	}
+	if evt.IconURL == "" {
+		for _, g := range a.store.List() {
+			if strings.TrimSpace(g.CoverURL) != "" {
+				evt.IconURL = strings.TrimSpace(g.CoverURL)
+				evt.GameTitle = g.Title
+				break
+			}
+			if strings.TrimSpace(g.CoverDataURL) != "" {
+				evt.IconURL = strings.TrimSpace(g.CoverDataURL)
+				evt.GameTitle = g.Title
+				break
+			}
+		}
+	}
 	runtime.EventsEmit(a.ctx, "trophy:unlocked", evt)
 	if !launcher.IsSelfForeground() {
-		launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier)
+		launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier, evt.IconURL)
 	}
 }
