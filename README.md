@@ -4,7 +4,7 @@ Launcher de jogos para Windows estilo console/Playnite, construído com **Wails 
 
 O app separa claramente duas experiências:
 - **Modo Desktop (Janela):** layout completo para gerenciar bibliotecas grandes com mouse e teclado — **Emuladores & ROMs**, **Curadoria de Backlog & Edição em Lote**, **Múltiplas Opções de Execução**, **Plugins & Scripts PowerShell** e configurações avançadas.
-- **Modo Console (Tela Cheia / `F11`):** experiência simplificada para controlar 100% pelo gamepad, com temas **PlayStation 5**, **PlayStation 4**, **Xbox** e **Pixelnite**, sons de interface, ocultação automática do mouse e transições suaves entre jogo e menu.
+- **Modo Console (Tela Cheia / `F11`):** experiência simplificada para controlar 100% pelo gamepad, com temas **PlayStation 5**, **PlayStation 4**, **Steam Deck**, **Xbox** e **Pixelnite**, sons de interface, ocultação automática do mouse e transições suaves entre jogo e menu.
 
 ---
 
@@ -18,13 +18,14 @@ O app separa claramente duas experiências:
 - **Ocultação automática do cursor:** ao começar a usar o controle, o ponteiro do mouse some automaticamente e reaparece ao mover/clicar o mouse ou pressionar qualquer tecla.
 - **Sons de interface (`Web Audio API`):** efeitos sonoros sutis e afinados por tema ao navegar, alternar abas, confirmar, voltar, abrir o Menu Rápido, receber notificações e iniciar jogos (com opção **`Sons da interface`** nas Configurações).
 - **Telemetria e calibração:** bateria (PS4 e Xbox/XInput), cor do LED (lightbar) do DualShock 4 (fixa, dinâmica por bateria ou desligada), deadzone radial com radar ao vivo, inversão de eixo Y e troca de botões frontais (`A↔B` / `X↔Y`).
-- **Botão `Home`/`PS` durante o jogo + Retorno confiável:** toque curto alterna entre o jogo e a Home do Pixelnite com **transição suave** (`zoom + fade`); segurar abre o **Menu Rápido** (com `Voltar para o jogo` e `Encerrar`). O backend Windows usa resolvedor em 3 camadas (árvore de PIDs, última janela válida e busca ativa por executável/pasta/título), desbloqueio de foco (`AllowSetForegroundWindow` + `SwitchToThisWindow`) e minimização do Pixelnite via `runtime.WindowMinimise`.
+- **Botão `Home`/`PS` e `Start`/`Options` durante o jogo + Retorno confiável:** toque curto em `Home`/`PS` alterna entre o jogo e a Home do Pixelnite com **transição suave** (`zoom + fade`); segurar abre o **Menu Rápido**. Pressionar **`Start`/`Options`** (ou `O` no teclado) abre o **menu universal do jogo** em qualquer layout — com **`Voltar para o jogo`**, **`Fechar jogo`** (funciona tanto em `.exe` diretos quanto em jogos Steam/Epic), edição, troféus e captura.
+- **Notificação de troféu estilo PS5 sobre jogos:** overlay nativo Win32 com arte real da conquista, taça metálica por raridade (`Platina`, `Ouro`, `Prata`, `Bronze`) e posicionamento adaptado por tema.
 - **Splash inteligente de abertura (até 25s):** mantém a arte do jogo em tela cheia com zoom suave enquanto o jogo carrega e fecha automaticamente assim que a janela do jogo assume o foco.
 - **Modo Jogo de baixo consumo:** reduz o uso de CPU/GPU do launcher em segundo plano enquanto um jogo está aberto.
 
 ### Modo Desktop (Janela) vs. Modo Console (Tela Cheia)
-- **Modo Janela (`!isFullscreen`):** sempre abre o layout padrão **Desktop** completo, expondo atalhos e configurações avançadas (**Emuladores**, **Plugins & Scripts**, **Edição em lote**, **Opções de Execução**, **Scripts por jogo**).
-- **Modo Tela Cheia (`isFullscreen` / `F11`):** aplica o tema de console selecionado (**PlayStation 5**, **PlayStation 4** com ondas animadas suaves, **Xbox** ou **Pixelnite**) com menus limpos e otimizados para o controle.
+- **Modo Janela (`!isFullscreen`):** sempre abre o layout padrão **Desktop** completo, expondo atalhos e configurações avançadas (**Emuladores**, **Edição em lote**, **Opções de Execução**, **Plugins & Scripts**).
+- **Modo Tela Cheia (`isFullscreen` / `F11`):** aplica o tema de console selecionado (**PlayStation 5**, **PlayStation 4** com ondas animadas suaves, **Steam Deck Gaming Mode**, **Xbox** ou **Pixelnite**) com menus limpos e otimizados para o controle.
 - **Alternância rápida:** botão **`Modo Console`** / **`Modo Desktop`** no topo (ou `F11`).
 - **Telas adaptativas & vídeo de abertura:** Configurações agrupadas, Biblioteca, Troféus e Central de Notificações acompanham o tema ativo; suporta vídeo de abertura em tela cheia distinto por tema (modos Ultrawide: Ambient Blur, Preencher tela e Bordas pretas).
 
@@ -48,7 +49,8 @@ O app separa claramente duas experiências:
 - **Scripts PowerShell globais e por jogo:** executados ocultamente (sem janelas extras de terminal) antes de abrir (`before_launch`) e após encerrar (`after_exit`) cada jogo, com timeout de 25s, variáveis `PIXELNITE_*` e aba de **Logs** com saída e erros.
 
 ### Loja Pixelnite & Lista de Desejos
-- **Tela dedicada em tela cheia:** acessível logo após **Biblioteca** na Home, comparando preços em tempo real entre **Steam BR**, **Nuuvem BR**, **Epic Games**, **GOG** e lojas internacionais (USD → BRL).
+- **Tela dedicada em tela cheia:** acessível logo após **Biblioteca** na Home, comparando preços em tempo real entre **Steam BR**, **Nuuvem BR**, **Epic Games ao vivo** (incluindo jogos grátis da semana), **GOG BR** e lojas internacionais (USD → BRL), com abertura direta nos apps instalados da Steam e Epic Games.
+- **Navegação PS5 por Categorias & Coleções:** aba **`Novidades`** com vitrine "Em alta" enxuta, cards visuais **"Explorar por Categoria"** e **"Explorar por Loja"**, além da aba dedicada **`Coleções`**. Ao abrir qualquer categoria, loja ou aba **`Promoções`**, os jogos exibem em grade vertical de 4 colunas fácil de navegar no controle.
 - **Filtros de Visão e Categorias/Gêneros:** `Melhores preços`, `Steam`, `Nuuvem`, `Epic Games`, `GOG`, `Outras` + `Em Destaque`, `Top Avaliados`, `Grátis`, `Até R$ 50`, `Indie`, `Ação`, `RPG`, `Aventura`, `Terror`, `Estratégia`, `Corrida & Esportes`, `Simulação`.
 - **Página de detalhes (`L1` / `R1`):**
   - **Visão Geral & Preços:** destaque por filtro ativo, menor preço em verde e resumo de avaliações da Steam.
@@ -61,6 +63,17 @@ O app separa claramente duas experiências:
 - **Outras lojas instaladas:** detecta e importa jogos de **Epic Games**, **GOG**, **Xbox**, **Ubisoft Connect** e **EA App**, com filtro por loja na Biblioteca.
 - **Scanner opcional de pastas `.exe`**, metadados PT-BR via Steam (`IStoreBrowseService`), leitura local de conquistas (`Goldberg`, `GSE Saves`, `RUNE`, `CODEX`, `OnlineFix`) e galeria de **Capturas**.
 - **Atualizações automáticas & instalador Windows:** checagem via GitHub Releases (ignorada em `wails dev`), Central de Notificações adaptativa com notas de versão formatadas, **atualização in-place pelo controle** e CI/CD GitHub Actions gerando instalador NSIS + `.zip` portátil.
+
+---
+
+## Segurança & Transparência
+
+- **Open-source com builds públicas:** todas as releases oficiais são compiladas automaticamente pelo **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) e publicadas **exclusivamente** em [GitHub Releases](https://github.com/Nathan-Dev-udia/pixel-nite/releases).
+- **Verificação SHA-256:** cada release inclui `SHA256SUMS.txt`. O auto-updater aceita downloads apenas via HTTPS nos domínios oficiais do GitHub (incluindo redirecionamentos), valida o hash SHA-256 antes de extrair/executar e bloqueia *Zip Slip*.
+- **Zero telemetria e sem senhas:** integração Steam via OpenID oficial; todos os dados ficam apenas em `%AppData%\pixelnite\`.
+- **Leve e nativo:** executável Go + Wails com ~14 MB (usa o WebView2 do próprio Windows, sem Electron) e sidecar C# **standalone** (`self-contained`, não exige `.NET 10 Runtime`).
+
+Consulte [`SECURITY.md`](SECURITY.md) para detalhes, verificação de hash e como reportar vulnerabilidades.
 
 ---
 
@@ -102,11 +115,13 @@ pixelnite/
 │   ├── components/               # HomeMenu, EmulatorsModal, PluginsModal, LaunchOptionModal, StoreDealsView, etc.
 │   └── utils/uiSounds.ts         # Motor de sons de interface via Web Audio API
 ├── build/windows/                # Ícone, manifesto, info.json e installer NSIS
-├── docs/ARQUITETURA.md           # Guia técnico detalhado de arquitetura e integrações
-└── arqu/PENDENCIAS.md            # Roadmap e histórico de entregas
+├── docs/
+│   ├── ARQUITETURA.md            # Guia técnico detalhado de arquitetura e integrações
+│   └── PENDENCIAS.md             # Roadmap e histórico de entregas
+└── SECURITY.md                   # Política de segurança e verificação de integridade
 ```
 
-Consulte [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) para detalhes técnicos de cada camada e do formato de plugins.
+Consulte [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) para detalhes técnicos de cada camada.
 
 ---
 
@@ -159,11 +174,14 @@ git push origin v1.0.x
 | Seleção em lote (Modo Desktop) | — | — | `Ctrl + Clique` |
 | Focar controles do player de trailer | `↑` | `↑` | `↑` / Mouse |
 | Home / Voltar ao jogo / Menu Rápido | `PS` (segurar = Menu Rápido) | `Guide` (segurar = Menu Rápido) | `Home` |
+| Opções do jogo (Retomar / Fechar / Editar) | `Options` | `Start` | `O` |
 | Alternar Modo Desktop ↔ Modo Console (Tela Cheia) | — | — | `F11` |
 
 ---
 
-## Documentação adicional
+## Documentação adicional & Licença
 
-- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — arquitetura técnica, pacotes backend, foco Win32, plugins e CI/CD.
-- [`arqu/PENDENCIAS.md`](arqu/PENDENCIAS.md) — roadmap e pendências do projeto.
+- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — arquitetura técnica, pacotes backend, foco Win32 e CI/CD.
+- [`docs/PENDENCIAS.md`](docs/PENDENCIAS.md) — roadmap e pendências do projeto.
+- [`SECURITY.md`](SECURITY.md) — política de segurança, verificação SHA-256 e reporte de vulnerabilidades.
+- [`LICENSE`](LICENSE) — distribuído sob a licença **MIT**.

@@ -13,3 +13,4 @@ drivers/*.exe
 *.tmp
 .DS_Store
 Thumbs.db
+arqu/
