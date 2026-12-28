@@ -2,11 +2,15 @@ package updater
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +34,7 @@ type UpdateInfo struct {
 	ReleaseURL     string `json:"releaseUrl"`
 	DownloadURL    string `json:"downloadUrl"`
 	PackageURL     string `json:"packageUrl"`
+	ChecksumsURL   string `json:"checksumsUrl,omitempty"`
 	ReleaseNotes   string `json:"releaseNotes"`
 	PublishedAt    string `json:"publishedAt"`
 }
@@ -96,6 +101,191 @@ func selectPackageAsset(assets []releaseAsset) string {
 		}
 	}
 	return ""
+}
+
+func selectChecksumsAsset(assets []releaseAsset) string {
+	for _, asset := range assets {
+		if strings.EqualFold(strings.TrimSpace(asset.Name), "sha256sums.txt") {
+			return asset.BrowserDownloadURL
+		}
+	}
+	return ""
+}
+
+// ValidateDownloadURL ensures updater downloads only use HTTPS URLs belonging
+// to the official Pixelnite GitHub repository or GitHub's release asset CDNs.
+func ValidateDownloadURL(rawURL string) error {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return errors.New("URL de atualização vazia")
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return fmt.Errorf("URL de atualização inválida: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "https") {
+		return errors.New("URL de atualização não autorizada: apenas HTTPS é permitido")
+	}
+	if u.User != nil {
+		return errors.New("URL de atualização não autorizada: credenciais na URL não são permitidas")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return errors.New("URL de atualização inválida: host ausente")
+	}
+
+	switch host {
+	case "github.com":
+		expectedPrefix := strings.ToLower(fmt.Sprintf("/%s/%s/releases/download/", RepoOwner, RepoName))
+		if !strings.HasPrefix(strings.ToLower(u.Path), expectedPrefix) {
+			return fmt.Errorf("domínio de atualização não autorizado: caminho fora de %s/%s releases", RepoOwner, RepoName)
+		}
+		return nil
+	case "objects.githubusercontent.com",
+		"release-assets.githubusercontent.com",
+		"github-releases.githubusercontent.com":
+		return nil
+	default:
+		return fmt.Errorf("domínio de atualização não autorizado: %s", host)
+	}
+}
+
+func updaterCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("muitos redirecionamentos durante o download da atualização")
+	}
+	if err := ValidateDownloadURL(req.URL.String()); err != nil {
+		return fmt.Errorf("redirecionamento bloqueado: %w", err)
+	}
+	return nil
+}
+
+// ParseSHA256Sums parses lines like "<64-hex>  <filename>" or "<64-hex> *<filename>"
+// and returns a map of lowercase basename -> lowercase hex digest.
+func ParseSHA256Sums(content string) map[string]string {
+	out := make(map[string]string)
+	for _, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		digest := strings.ToLower(fields[0])
+		if len(digest) != 64 {
+			continue
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			continue
+		}
+		name := strings.TrimPrefix(fields[1], "*")
+		name = strings.ToLower(filepath.Base(strings.ReplaceAll(name, "\\", "/")))
+		if name != "" && name != "." && name != "/" {
+			out[name] = digest
+		}
+	}
+	return out
+}
+
+// VerifyFileSHA256 computes the SHA-256 hash of filePath and compares it in constant time with expectedHex.
+func VerifyFileSHA256(filePath, expectedHex string) error {
+	expected := strings.ToLower(strings.TrimSpace(expectedHex))
+	if len(expected) != 64 {
+		return errors.New("hash SHA-256 esperado inválido")
+	}
+	expectedBytes, err := hex.DecodeString(expected)
+	if err != nil {
+		return errors.New("hash SHA-256 esperado malformado")
+	}
+
+	f, err := os.Open(filePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	actualBytes := h.Sum(nil)
+	if subtle.ConstantTimeCompare(actualBytes, expectedBytes) != 1 {
+		return fmt.Errorf("falha na verificação SHA-256: esperado %s, obtido %s", expected, hex.EncodeToString(actualBytes))
+	}
+	return nil
+}
+
+func deriveChecksumsURL(assetURL string) string {
+	u, err := url.Parse(strings.TrimSpace(assetURL))
+	if err != nil || !strings.EqualFold(u.Scheme, "https") {
+		return ""
+	}
+	if !strings.EqualFold(u.Hostname(), "github.com") {
+		return ""
+	}
+	expectedPrefix := strings.ToLower(fmt.Sprintf("/%s/%s/releases/download/", RepoOwner, RepoName))
+	if !strings.HasPrefix(strings.ToLower(u.Path), expectedPrefix) {
+		return ""
+	}
+	idx := strings.LastIndex(u.Path, "/")
+	if idx <= 0 {
+		return ""
+	}
+	dir := u.Path[:idx+1]
+	return fmt.Sprintf("https://github.com%sSHA256SUMS.txt", dir)
+}
+
+func verifyAssetAgainstReleaseSums(assetURL, downloadedPath string) error {
+	sumsURL := deriveChecksumsURL(assetURL)
+	if sumsURL == "" {
+		return nil
+	}
+	if err := ValidateDownloadURL(sumsURL); err != nil {
+		return err
+	}
+
+	cli := &http.Client{
+		Timeout:       15 * time.Second,
+		CheckRedirect: updaterCheckRedirect,
+	}
+	req, err := http.NewRequest(http.MethodGet, sumsURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "Pixelnite-Updater/1.0")
+
+	resp, err := cli.Do(req)
+	if err != nil {
+		return fmt.Errorf("falha ao baixar SHA256SUMS.txt: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Older releases published before SHA256SUMS.txt remain installable.
+	if resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("SHA256SUMS.txt retornou status %d", resp.StatusCode)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("falha ao ler SHA256SUMS.txt: %w", err)
+	}
+	sums := ParseSHA256Sums(string(raw))
+
+	u, err := url.Parse(strings.TrimSpace(assetURL))
+	if err != nil {
+		return err
+	}
+	assetName := strings.ToLower(filepath.Base(u.Path))
+	expectedHash, ok := sums[assetName]
+	if !ok {
+		return fmt.Errorf("arquivo %s não encontrado em SHA256SUMS.txt", assetName)
+	}
+	return VerifyFileSHA256(downloadedPath, expectedHash)
 }
 
 // IsNewerVersion returns true if latest semver is strictly newer than current.
@@ -173,6 +363,7 @@ func CheckLatest(currentVersion string) (UpdateInfo, error) {
 		ReleaseURL:     rel.HTMLURL,
 		DownloadURL:    selectDownloadAsset(rel.Assets),
 		PackageURL:     selectPackageAsset(rel.Assets),
+		ChecksumsURL:   selectChecksumsAsset(rel.Assets),
 		ReleaseNotes:   strings.TrimSpace(rel.Body),
 		PublishedAt:    rel.PublishedAt,
 	}, nil
@@ -181,8 +372,8 @@ func CheckLatest(currentVersion string) (UpdateInfo, error) {
 // DownloadReleaseAsset downloads a release asset to %TEMP%\pixelnite-updates and launches/reveals it.
 func DownloadReleaseAsset(downloadURL string) (string, error) {
 	urlStr := strings.TrimSpace(downloadURL)
-	if !strings.HasPrefix(strings.ToLower(urlStr), "https://") {
-		return "", errors.New("URL de download inválida")
+	if err := ValidateDownloadURL(urlStr); err != nil {
+		return "", err
 	}
 
 	dir := filepath.Join(os.TempDir(), "pixelnite-updates")
@@ -198,6 +389,11 @@ func DownloadReleaseAsset(downloadURL string) (string, error) {
 
 	if err := downloadWithProgress(urlStr, dest, nil); err != nil {
 		return "", err
+	}
+
+	if err := verifyAssetAgainstReleaseSums(urlStr, dest); err != nil {
+		_ = os.Remove(dest)
+		return "", fmt.Errorf("integridade da atualização comprometida: %w", err)
 	}
 
 	if isInstallerPath(dest) {
@@ -284,7 +480,13 @@ func extractZipToDir(zipPath, destDir string) error {
 }
 
 func downloadWithProgress(urlStr, dest string, onBytes func(downloaded, total int64)) error {
-	cli := &http.Client{Timeout: 4 * time.Minute}
+	if err := ValidateDownloadURL(urlStr); err != nil {
+		return err
+	}
+	cli := &http.Client{
+		Timeout:       4 * time.Minute,
+		CheckRedirect: updaterCheckRedirect,
+	}
 	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
 	if err != nil {
 		return err
@@ -357,8 +559,8 @@ func ApplyZipUpdate(packageURL string, onProgress func(UpdateProgress)) error {
 	}
 
 	urlStr := strings.TrimSpace(packageURL)
-	if !strings.HasPrefix(strings.ToLower(urlStr), "https://") {
-		return errors.New("URL do pacote de atualização inválida")
+	if err := ValidateDownloadURL(urlStr); err != nil {
+		return err
 	}
 
 	currentExe, err := os.Executable()
@@ -401,6 +603,17 @@ func ApplyZipUpdate(packageURL string, onProgress func(UpdateProgress)) error {
 	})
 	if err != nil {
 		return fmt.Errorf("falha ao baixar pacote de atualização: %w", err)
+	}
+
+	emit(UpdateProgress{
+		Stage:   "downloading",
+		Percent: 78,
+		Message: "Verificando integridade SHA-256...",
+	})
+
+	if err := verifyAssetAgainstReleaseSums(urlStr, zipPath); err != nil {
+		_ = os.Remove(zipPath)
+		return fmt.Errorf("integridade da atualização comprometida: %w", err)
 	}
 
 	emit(UpdateProgress{

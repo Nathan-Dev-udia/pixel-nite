@@ -2,6 +2,8 @@ package updater
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
@@ -109,5 +111,103 @@ func createTestZip(t *testing.T, zipPath string, files map[string]string) {
 	}
 	if err := f.Close(); err != nil {
 		t.Fatalf("close zip file: %v", err)
+	}
+}
+
+func TestValidateDownloadURL(t *testing.T) {
+	valid := []string{
+		"https://github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.13/Pixelnite-Setup-windows-amd64.exe",
+		"https://github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.13/pixelnite-windows-amd64.zip",
+		"https://objects.githubusercontent.com/github-production-release-asset-2e65be/123/456",
+		"https://release-assets.githubusercontent.com/github-production-release-asset/123/456",
+		"https://github-releases.githubusercontent.com/123/456",
+	}
+	for _, u := range valid {
+		if err := ValidateDownloadURL(u); err != nil {
+			t.Errorf("expected valid URL %q, got error: %v", u, err)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"http://github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.13/file.zip",
+		"https://github.com/other-org/pixel-nite/releases/download/v1.0.13/file.zip",
+		"https://github.com/Nathan-Dev-udia/other-repo/releases/download/v1.0.13/file.zip",
+		"https://github.com/Nathan-Dev-udia/pixel-nite/archive/main.zip",
+		"https://evil.example.com/Pixelnite-Setup-windows-amd64.exe",
+		"https://github.com.evil.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.13/file.zip",
+		"https://user:pass@github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.13/file.zip",
+	}
+	for _, u := range invalid {
+		if err := ValidateDownloadURL(u); err == nil {
+			t.Errorf("expected invalid URL %q to be rejected", u)
+		}
+	}
+}
+
+func TestParseSHA256SumsAndVerifyFile(t *testing.T) {
+	tmp := t.TempDir()
+	samplePath := filepath.Join(tmp, "pixelnite-windows-amd64.zip")
+	payload := []byte("pixelnite-verified-payload")
+	if err := os.WriteFile(samplePath, payload, 0o644); err != nil {
+		t.Fatalf("write sample: %v", err)
+	}
+	sum := sha256.Sum256(payload)
+	hexSum := hex.EncodeToString(sum[:])
+
+	content := "# Release checksums\n" +
+		"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA  *Pixelnite-Setup-windows-amd64.exe\n" +
+		hexSum + "  pixelnite-windows-amd64.zip\n" +
+		"invalid-line\n" +
+		"nothexnothexnothexnothexnothexnothexnothexnothexnothexnothexnot1  broken.zip\n"
+
+	parsed := ParseSHA256Sums(content)
+	if len(parsed) != 2 {
+		t.Fatalf("expected 2 valid checksum entries, got %d: %+v", len(parsed), parsed)
+	}
+	if parsed["pixelnite-windows-amd64.zip"] != hexSum {
+		t.Fatalf("unexpected parsed hash for zip: %q", parsed["pixelnite-windows-amd64.zip"])
+	}
+	if parsed["pixelnite-setup-windows-amd64.exe"] != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Fatalf("expected lowercase hash and stripped leading *")
+	}
+
+	if err := VerifyFileSHA256(samplePath, hexSum); err != nil {
+		t.Fatalf("expected matching hash to succeed, got: %v", err)
+	}
+	if err := VerifyFileSHA256(samplePath, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); err == nil {
+		t.Fatal("expected mismatched hash to fail")
+	}
+	if err := VerifyFileSHA256(samplePath, "short"); err == nil {
+		t.Fatal("expected short/malformed hash to fail")
+	}
+}
+
+func TestDeriveChecksumsURLAndSelectAsset(t *testing.T) {
+	got := deriveChecksumsURL("https://github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.14/pixelnite-windows-amd64.zip")
+	want := "https://github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.14/SHA256SUMS.txt"
+	if got != want {
+		t.Fatalf("deriveChecksumsURL = %q, want %q", got, want)
+	}
+	if other := deriveChecksumsURL("https://evil.example.com/v1.0.14/file.zip"); other != "" {
+		t.Fatalf("expected empty checksums URL for external host, got %q", other)
+	}
+
+	assets := []releaseAsset{
+		{Name: "pixelnite-windows-amd64.zip", BrowserDownloadURL: "https://github.com/Nathan-Dev-udia/pixel-nite/releases/download/v1.0.14/pixelnite-windows-amd64.zip"},
+		{Name: "SHA256SUMS.txt", BrowserDownloadURL: want},
+	}
+	if sel := selectChecksumsAsset(assets); sel != want {
+		t.Fatalf("selectChecksumsAsset = %q, want %q", sel, want)
+	}
+}
+
+func TestDownloadAndApplyRejectUntrustedURL(t *testing.T) {
+	badURL := "https://evil.example.com/Pixelnite-Setup-windows-amd64.exe"
+	if _, err := DownloadReleaseAsset(badURL); err == nil {
+		t.Fatal("expected DownloadReleaseAsset to reject untrusted URL")
+	}
+	if err := ApplyZipUpdate(badURL, nil); err == nil {
+		t.Fatal("expected ApplyZipUpdate to reject untrusted URL")
 	}
 }

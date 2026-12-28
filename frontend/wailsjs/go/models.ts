@@ -1095,6 +1095,7 @@ export namespace updater {
 	    releaseUrl: string;
 	    downloadUrl: string;
 	    packageUrl: string;
+	    checksumsUrl?: string;
 	    releaseNotes: string;
 	    publishedAt: string;
 	
@@ -1110,6 +1111,7 @@ export namespace updater {
 	        this.releaseUrl = source["releaseUrl"];
 	        this.downloadUrl = source["downloadUrl"];
 	        this.packageUrl = source["packageUrl"];
+	        this.checksumsUrl = source["checksumsUrl"];
 	        this.releaseNotes = source["releaseNotes"];
 	        this.publishedAt = source["publishedAt"];
 	    }
