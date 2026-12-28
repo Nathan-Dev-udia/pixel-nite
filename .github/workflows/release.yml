@@ -59,7 +59,10 @@ jobs:
         run: go test ./...
 
       - name: Build C# InputBridge sidecar
-        run: dotnet build sidecar/Pixelnite.InputBridge/Pixelnite.InputBridge.csproj -c Release -o sidecar/bin
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force sidecar/bin -ErrorAction SilentlyContinue
+          dotnet publish sidecar/Pixelnite.InputBridge/Pixelnite.InputBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -o sidecar/bin
 
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0

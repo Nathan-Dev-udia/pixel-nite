@@ -115,13 +115,14 @@ Consulte [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) para detalhes técnicos de
 ### Pré-requisitos
 - **Go 1.23+** e **[Wails CLI v2.11](https://wails.io/)**
 - **Node.js 22+** e `npm`
-- **.NET SDK 10** (para compilar o sidecar `Pixelnite.InputBridge`)
+- **.NET SDK 10** *(apenas para compilar o sidecar `Pixelnite.InputBridge`; usuários finais das releases **não** precisam ter o .NET 10 Runtime instalado)*
 - **NSIS (`makensis`)** *(opcional, apenas para gerar o instalador Windows)*
 - Driver **ViGEmBus** no Windows *(instalável em 1 clique dentro do app)*
 
 ```powershell
-# 1. Compilar o sidecar C#
-dotnet build .\sidecar\Pixelnite.InputBridge\Pixelnite.InputBridge.csproj -c Release -o .\sidecar\bin
+# 1. Publicar o sidecar C# standalone (self-contained single-file)
+Remove-Item -Recurse -Force .\sidecar\bin -ErrorAction SilentlyContinue
+dotnet publish .\sidecar\Pixelnite.InputBridge\Pixelnite.InputBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -o .\sidecar\bin
 
 # 2. Rodar em desenvolvimento
 wails dev
