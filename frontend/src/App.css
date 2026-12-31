@@ -3129,6 +3129,28 @@ kbd,
   transform: scale(1.02);
 }
 
+/* Muted library trailer: sits over the static artwork and under each layout's scrim */
+.bg-trailer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+
+.bg-trailer.is-visible {
+  opacity: 1;
+}
+
+/* Full-screen backdrops carry white text directly on top, so bright trailers must stay dim */
+.console-bg .bg-trailer,
+.xb-bg .bg-trailer {
+  filter: brightness(0.5);
+}
+
 .nx-hero-scrim {
   position: absolute;
   inset: 0;

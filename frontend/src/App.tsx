@@ -94,6 +94,7 @@ import { ControllerModal, DEFAULT_CONTROLLER_SETTINGS } from './components/Contr
 import { EmulatorsModal } from './components/EmulatorsModal';
 import { GameModal } from './components/GameModal';
 import { formatIntroFitLabel, HomeMenu } from './components/HomeMenu';
+import { BackgroundTrailer } from './components/BackgroundTrailer';
 import { IntroPlayer } from './components/IntroPlayer';
 import { LaunchOptionModal } from './components/LaunchOptionModal';
 import { PluginsModal } from './components/PluginsModal';
@@ -171,6 +172,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   startFullscreen: false,
   uiSoundsEnabled: true,
   trophyNotificationsEnabled: true,
+  backgroundTrailerEnabled: false,
   theme: 'pixelnite',
   scanFolders: [],
   controller: DEFAULT_CONTROLLER_SETTINGS,
@@ -532,6 +534,7 @@ export default function App() {
         startFullscreen: Boolean(loadedSettings.startFullscreen),
         uiSoundsEnabled: loadedSettings.uiSoundsEnabled ?? true,
         trophyNotificationsEnabled: loadedSettings.trophyNotificationsEnabled ?? true,
+        backgroundTrailerEnabled: Boolean(loadedSettings.backgroundTrailerEnabled),
         theme: resolvedTheme,
         scanFolders: Array.isArray(loadedSettings.scanFolders) ? loadedSettings.scanFolders : [],
         controller: {
@@ -1240,6 +1243,7 @@ export default function App() {
       startFullscreen: Boolean(saved.startFullscreen),
       uiSoundsEnabled: saved.uiSoundsEnabled ?? true,
       trophyNotificationsEnabled: saved.trophyNotificationsEnabled ?? true,
+      backgroundTrailerEnabled: Boolean(saved.backgroundTrailerEnabled),
       theme: (saved.theme as UITheme) || 'pixelnite',
       scanFolders: Array.isArray(saved.scanFolders) ? saved.scanFolders : [],
       controller: {
@@ -1302,6 +1306,19 @@ export default function App() {
       showToast(
         nextVal ? 'Sons da interface ativados!' : 'Sons da interface desativados.'
       );
+    } catch (err) {
+      showToast(String(err));
+    }
+  }, [persistSettings, settings, showToast]);
+
+  const handleToggleBackgroundTrailer = useCallback(async () => {
+    try {
+      const nextVal = !settings.backgroundTrailerEnabled;
+      await persistSettings({
+        ...settings,
+        backgroundTrailerEnabled: nextVal,
+      });
+      showToast(nextVal ? 'Trailer de fundo ativado!' : 'Trailer de fundo desativado.');
     } catch (err) {
       showToast(String(err));
     }
@@ -4080,6 +4097,16 @@ export default function App() {
       ''
     : '';
   const selectedCover = selectedGame ? getGameCover(selectedGame) : '';
+  // Never compete with a running game for bandwidth/GPU; hold playback while it cannot be seen.
+  const trailerEnabled = settings.backgroundTrailerEnabled && runningIds.size === 0;
+  const trailerPaused =
+    !isWindowFocused ||
+    introPlaying ||
+    storeOpen ||
+    modalOpen ||
+    homeMenuOpen ||
+    quickMenuOpen ||
+    updateModalOpen;
 
   return (
     <div
@@ -4091,6 +4118,11 @@ export default function App() {
       {isPs5Layout && (
         <div className="console-bg" aria-hidden="true">
           {selectedHeroImage && <img src={selectedHeroImage} alt="" />}
+          <BackgroundTrailer
+            game={isTrophiesView ? null : backdropGame}
+            enabled={trailerEnabled}
+            paused={trailerPaused}
+          />
           <div className="console-bg-scrim" />
         </div>
       )}
@@ -4525,11 +4557,14 @@ onDeleteCapture={handleDeleteCapture}
 
                     return (
                       <section className="nx-hero">
-                        {selectedHeroImage && (
-                          <div className="nx-hero-art" aria-hidden="true">
-                            <img src={selectedHeroImage} alt="" />
-                          </div>
-                        )}
+                        <div className="nx-hero-art" aria-hidden="true">
+                          {selectedHeroImage && <img src={selectedHeroImage} alt="" />}
+                          <BackgroundTrailer
+                            game={selectedGame}
+                            enabled={trailerEnabled}
+                            paused={trailerPaused}
+                          />
+                        </div>
                         <div className="nx-hero-scrim" aria-hidden="true" />
 
                         <div className="nx-hero-content">
@@ -5102,6 +5137,8 @@ onDeleteCapture={handleDeleteCapture}
         </>
       ) : isSteamDeckLayout ? (
         <SteamDeckLayout
+          trailerEnabled={trailerEnabled}
+          trailerPaused={trailerPaused}
           games={games}
           runningIds={runningIds}
           startedAtMap={startedAtMap}
@@ -5206,6 +5243,8 @@ onDeleteCapture={handleDeleteCapture}
         />
       ) : isXboxLayout ? (
         <XboxLayout
+          trailerEnabled={trailerEnabled}
+          trailerPaused={trailerPaused}
           games={games}
           runningIds={runningIds}
           startedAtMap={startedAtMap}
@@ -6121,6 +6160,8 @@ onDeleteCapture={handleDeleteCapture}
                 </>
               ) : isSteamDeckLayout ? (
         <SteamDeckLayout
+          trailerEnabled={trailerEnabled}
+          trailerPaused={trailerPaused}
           games={games}
           runningIds={runningIds}
           startedAtMap={startedAtMap}
@@ -6225,6 +6266,8 @@ onDeleteCapture={handleDeleteCapture}
         />
       ) : isXboxLayout ? (
         <XboxLayout
+          trailerEnabled={trailerEnabled}
+          trailerPaused={trailerPaused}
           games={games}
           runningIds={runningIds}
           startedAtMap={startedAtMap}
@@ -8179,6 +8222,7 @@ onDeleteCapture={handleDeleteCapture}
         onToggleStartFullscreen={handleToggleStartFullscreen}
         onToggleUiSounds={handleToggleUiSounds}
         onToggleTrophyNotifications={handleToggleTrophyNotifications}
+        onToggleBackgroundTrailer={handleToggleBackgroundTrailer}
         onTestTrophyNotification={() => {
           TestTrophyNotification().catch(() => {});
         }}

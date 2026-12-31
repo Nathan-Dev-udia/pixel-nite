@@ -9,6 +9,7 @@ import {
   SteamSettings,
   WishlistItem,
 } from '../types';
+import { BackgroundTrailer } from './BackgroundTrailer';
 import { CapturesView } from './CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
@@ -53,6 +54,8 @@ export interface XboxLayoutProps {
   onOpenWishlistItemInStore: (item: WishlistItem) => void;
   onRemoveFromWishlist: (id: string) => Promise<void>;
   onCheckWishlistPromos: () => void;
+  trailerEnabled?: boolean;
+  trailerPaused?: boolean;
 }
 
 const TOP_ACTIONS: Array<{ id: string; label: string }> = [
@@ -229,6 +232,8 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
   onOpenWishlistItemInStore,
   onRemoveFromWishlist,
   onCheckWishlistPromos,
+  trailerEnabled,
+  trailerPaused,
 }) => {
   const [view, setView] = useState<XboxView>('home');
   const [homeZone, setHomeZone] = useState<XboxHomeZone>('recent');
@@ -534,6 +539,11 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
             className="xb-bg-hero"
           />
         )}
+        <BackgroundTrailer
+          game={heroBgSrc ? focusedHomeGame : null}
+          enabled={trailerEnabled}
+          paused={trailerPaused}
+        />
         <div className={`xb-bg-scrim ${heroBgSrc ? 'has-hero' : ''}`} />
       </div>
 

@@ -27,12 +27,12 @@ Lista de melhorias concluídas e itens planejados para as próximas versões do 
 - [x] **Modal "Adicionar jogo" em 2 abas + Status automático** — aba manual (`.exe` em primeiro lugar com busca/prévia automática na Steam) e aba `Conectar lojas`; status automático (`Não iniciado`, `Jogando`, `Na fila`, `Zerado`, `Platinado`, `Pausado` após 10,5 dias e `Abandonado` após 30 dias).
 - [x] **Loja aprimorada & auto-cura de capas Steam** — carrosséis paginados sem cortes, categoria `Simulação` filtrada, validação estrita de títulos/AppIDs, novo ícone/nome `"Loja"` e atualização automática de capas antigas da Steam no startup.
 - [x] **Banco de dados `dev` isolado & segurança de release (Issue #1)** — `%AppData%\pixelnite-dev\` separado da produção, `CODE_SIGNING_POLICY.md`, `actions/attest-build-provenance@v2`, `SHA256SUMS.txt` e hooks opcionais de VirusTotal e SignPath.io.
+- [x] **Trailer de fundo automático na Biblioteca** ([#7](https://github.com/Nathan-Dev-udia/pixel-nite/issues/7)) — opção desligada por padrão que toca, sem som, o trailer da Steam atrás do jogo selecionado nos visuais Pixelnite, PS5, Steam Deck e Xbox; pausa com menus abertos ou janela sem foco e para enquanto um jogo está aberto.
 
 ## Próximas melhorias planejadas
 
 ### Interface & Temas
 - [ ] **Editor e criador de layouts/temas declarativos** ([#6](https://github.com/Nathan-Dev-udia/pixel-nite/issues/6)) — permitir personalizar e criar novos fronts (sem execução de código arbitrário) com preview ao vivo e **exportação/importação segura em JSON/ZIP** pela comunidade.
-- [ ] **Trailer de fundo automático na Biblioteca** ([#7](https://github.com/Nathan-Dev-udia/pixel-nite/issues/7)) — reproduzir opcionalmente o trailer do jogo em segundo plano na tela de detalhes da biblioteca.
 
 ### Integrações & Nuvem
 - [ ] **Integração opcional com Hydra Launcher** ([#8](https://github.com/Nathan-Dev-udia/pixel-nite/issues/8)) — importar jogos e metadados gerenciados pelo Hydra.

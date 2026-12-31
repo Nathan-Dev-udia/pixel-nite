@@ -11,6 +11,7 @@ import {
   WishlistItem,
 } from '../types';
 import { ButtonPrompt, PromptItem } from './ButtonPrompt';
+import { BackgroundTrailer } from './BackgroundTrailer';
 import { CapturesView } from './CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { getAchievementTier, TrophyTierIcon } from './TrophyTierIcon';
@@ -118,6 +119,8 @@ export interface SteamDeckLayoutProps {
   onOpenOfferUrl: (url: string, meta?: { storeId?: string; steamAppId?: number; title?: string }) => void;
   onRemoveFromWishlist: (id: string) => Promise<void>;
   onCheckWishlistPromos: () => void;
+  trailerEnabled?: boolean;
+  trailerPaused?: boolean;
 }
 
 function getHeroImg(g?: Game | null): string {
@@ -219,6 +222,8 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
   onOpenOfferUrl,
   onRemoveFromWishlist,
   onCheckWishlistPromos,
+  trailerEnabled,
+  trailerPaused,
 }) => {
   const [view, setView] = useState<DeckView>('home');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -1026,6 +1031,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
               {getHeroImg(currentGame) && (
                 <img src={getHeroImg(currentGame)} alt={currentGame.title} />
               )}
+              <BackgroundTrailer game={currentGame} enabled={trailerEnabled} paused={trailerPaused} />
               <div className="sd-game-hero-scrim" />
               <div className="sd-game-hero-title">
                 <h1>{currentGame.title}</h1>

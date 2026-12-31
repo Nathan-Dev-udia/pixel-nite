@@ -466,6 +466,7 @@ export interface AppSettings {
   startFullscreen: boolean;
   uiSoundsEnabled: boolean;
   trophyNotificationsEnabled: boolean;
+  backgroundTrailerEnabled: boolean;
   theme: UITheme;
   scanFolders: string[];
   controller: ControllerSettings;

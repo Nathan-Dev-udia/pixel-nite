@@ -28,6 +28,7 @@ O app separa claramente duas experiências:
 - **Modo Tela Cheia (`isFullscreen` / `F11`):** aplica o tema de console selecionado (**PlayStation 5**, **PlayStation 4** com ondas animadas suaves, **Steam Deck Gaming Mode**, **Xbox** ou **Pixelnite**) com menus limpos e otimizados para o controle.
 - **Alternância rápida:** botão **`Modo Console`** / **`Modo Desktop`** no topo (ou `F11`).
 - **Telas adaptativas & vídeo de abertura:** Configurações agrupadas, Biblioteca, Troféus e Central de Notificações acompanham o tema ativo; suporta vídeo de abertura em tela cheia distinto por tema (modos Ultrawide: Ambient Blur, Preencher tela e Bordas pretas).
+- **Trailer de fundo na Biblioteca (opcional):** ative em **Configurações** para tocar, sem som, o trailer do jogo selecionado atrás da tela nos visuais Pixelnite, PlayStation 5, Steam Deck e Xbox. Pausa com menus abertos ou janela sem foco e não roda com um jogo aberto.
 
 ### Emuladores & ROMs
 - **Modelos prontos integrados:** **RetroArch**, **PCSX2 (PS2)**, **RPCS3 (PS3)**, **Dolphin (GameCube / Wii)**, **PPSSPP (PSP)**, **DuckStation (PS1)**, **Cemu (Wii U)**, **Ryujinx (Switch)** e **Personalizado**.

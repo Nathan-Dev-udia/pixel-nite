@@ -216,3 +216,31 @@ func TestSteamDeckThemePersistence(t *testing.T) {
 		t.Fatalf("expected steamdeck intro video, got %q", got)
 	}
 }
+
+func TestBackgroundTrailerIsOptIn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	// Settings saved by a version that predates the option.
+	if err := os.WriteFile(path, []byte(`{"theme": "ps5"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &Store{filePath: path, data: defaultSettings()}
+	if err := s.load(); err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if s.Get().BackgroundTrailerEnabled {
+		t.Fatal("background trailer must be off by default")
+	}
+
+	next := s.Get()
+	next.BackgroundTrailerEnabled = true
+	if _, err := s.Update(next); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	reloaded := &Store{filePath: path, data: defaultSettings()}
+	if err := reloaded.load(); err != nil {
+		t.Fatalf("reload failed: %v", err)
+	}
+	if !reloaded.Get().BackgroundTrailerEnabled {
+		t.Error("expected the option to persist")
+	}
+}

@@ -42,6 +42,7 @@ type Settings struct {
 	StartFullscreen            bool               `json:"startFullscreen"`
 	UISoundsEnabled            bool               `json:"uiSoundsEnabled"`
 	TrophyNotificationsEnabled bool               `json:"trophyNotificationsEnabled"`
+	BackgroundTrailerEnabled   bool               `json:"backgroundTrailerEnabled"`
 	Theme                      string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox" | "steamdeck" | "switch"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
@@ -86,6 +87,7 @@ func defaultSettings() Settings {
 		StartFullscreen:            false,
 		UISoundsEnabled:            true,
 		TrophyNotificationsEnabled: true,
+		BackgroundTrailerEnabled:   false,
 		Theme:                      "pixelnite",
 		ScanFolders:           []string{},
 		Controller:            defaultControllerSettings(),

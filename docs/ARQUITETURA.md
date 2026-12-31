@@ -27,7 +27,7 @@ O Pixelnite é dividido em 3 camadas:
 | `metadata` | `steam.go` | Busca PT-BR de título, sinopse, gêneros, capas e banners via Steam e leitura local de troféus (`Goldberg`, `GSE Saves`, `RUNE`, `CODEX`, `OnlineFix`). |
 | `plugins` | `plugins.go` | Descoberta de plugins (`manifest.json`), templates prontos (Backup de Saves, Plano de Energia, Personalizado), scripts PowerShell globais/por jogo com variáveis `PIXELNITE_*` e logs em memória. |
 | `scanner` | `scanner.go` | Scanner opcional de pastas locais `.exe` com filtros heurísticos. |
-| `settings` | `settings.go` | Preferências (`settings.json`): tema, vídeos por tema, tela cheia inicial, sons de interface (`uiSoundsEnabled`), Steam e calibração de controle. |
+| `settings` | `settings.go` | Preferências (`settings.json`): tema, vídeos por tema, tela cheia inicial, sons de interface (`uiSoundsEnabled`), trailer de fundo (`backgroundTrailerEnabled`), Steam e calibração de controle. |
 | `steam` | `api.go`, `auth.go`, `local.go`, `types.go` | Autenticação/sincronização Steam (Web API + leitura local de horas/biblioteca). |
 | `stores` | `stores.go`, `epic.go`, `gog.go`, `xbox.go`, `ubisoft.go`, `ea.go`, `types.go` | Detecção e importação de jogos instalados nas principais lojas do Windows. |
 | `updater` | `updater.go` | Consulta à API do GitHub Releases, download de assets e atualização in-place (`ApplyZipUpdate`). |
@@ -39,7 +39,7 @@ O Pixelnite é dividido em 3 camadas:
 ## 3. Persistência de Dados (`%AppData%\pixelnite\`)
 
 - `library.json` — jogos, capas/banners, horas, troféus, status de conclusão, tags, plataforma, emulador/ROM, opções de execução e scripts individuais.
-- `settings.json` — tema de console, vídeos de abertura por tema, tela cheia inicial, `uiSoundsEnabled`, credenciais Steam e ajustes de controle.
+- `settings.json` — tema de console, vídeos de abertura por tema, tela cheia inicial, `uiSoundsEnabled`, `backgroundTrailerEnabled`, credenciais Steam e ajustes de controle.
 - `emulators.json` — perfis de emuladores configurados.
 - `global-scripts.json` — scripts PowerShell globais (`preLaunchScript` / `postExitScript`).
 - `plugins/<pasta>/manifest.json` — plugins locais da comunidade e seus scripts.

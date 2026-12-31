@@ -99,6 +99,7 @@ export interface HomeMenuProps {
   onToggleStartFullscreen: () => void;
   onToggleUiSounds: () => void;
   onToggleTrophyNotifications: () => void;
+  onToggleBackgroundTrailer: () => void;
   onTestTrophyNotification?: () => void;
   onStopActiveGame: () => void;
   onSelectTheme: (theme: UITheme) => void;
@@ -418,6 +419,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onToggleStartFullscreen,
   onToggleUiSounds,
   onToggleTrophyNotifications,
+  onToggleBackgroundTrailer,
   onTestTrophyNotification,
   onStopActiveGame,
   onSelectTheme,
@@ -735,6 +737,16 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
               ]
             : []),
           {
+            id: 'background-trailer',
+            label: 'Trailer de fundo na Biblioteca',
+            sublabel: 'Toca sem som atrás do jogo selecionado (Pixelnite, PS5, Steam Deck e Xbox). Usa internet',
+            checked: Boolean(settings.backgroundTrailerEnabled),
+            badge: settings.backgroundTrailerEnabled ? 'Ativado' : 'Desativado',
+            active: Boolean(settings.backgroundTrailerEnabled),
+            icon: 'film',
+            onSelect: onToggleBackgroundTrailer,
+          },
+          {
             id: 'pick-intro',
             label: `Vídeo de abertura (${currentTheme.label})`,
             sublabel: introName
@@ -920,6 +932,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     onSelectTheme,
     onStopActiveGame,
     onTestTrophyNotification,
+    onToggleBackgroundTrailer,
     onToggleFullscreen,
     onToggleStartFullscreen,
     onToggleTrophyNotifications,
