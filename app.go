@@ -232,7 +232,9 @@ func (a *App) ShouldStartFullscreen() bool {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	go func() {
-		if a.syncLocalSteamPlaytimes() && a.ctx != nil {
+		changedPlaytime := a.syncLocalSteamPlaytimes()
+		changedArt := a.refreshStaleSteamArtwork()
+		if (changedPlaytime || changedArt) && a.ctx != nil {
 			runtime.EventsEmit(a.ctx, "library:updated", nil)
 		}
 	}()
@@ -258,6 +260,53 @@ func (a *App) startup(ctx context.Context) {
 			}
 		})
 	}
+}
+
+func (a *App) refreshStaleSteamArtwork() bool {
+	if a.store == nil {
+		return false
+	}
+	games := a.store.List()
+	staleIDs := make([]int, 0)
+	staleGames := make([]library.Game, 0)
+	for _, g := range games {
+		if g.SteamAppID <= 0 {
+			continue
+		}
+		if library.NeedsHashedSteamCover(g.CoverURL) ||
+			strings.TrimSpace(g.HeroURL) == "" ||
+			strings.Contains(g.HeroURL, "cdn.cloudflare.steamstatic.com") {
+			staleIDs = append(staleIDs, g.SteamAppID)
+			staleGames = append(staleGames, g)
+		}
+	}
+	if len(staleIDs) == 0 {
+		return false
+	}
+	batchArt := metadata.FetchSteamStoreAssetsBatch(staleIDs)
+	if len(batchArt) == 0 {
+		return false
+	}
+	updatedAny := false
+	for _, g := range staleGames {
+		art, ok := batchArt[g.SteamAppID]
+		if !ok || (art.CoverURL == "" && art.HeroURL == "") {
+			continue
+		}
+		if art.CoverURL == g.CoverURL && art.HeroURL == g.HeroURL {
+			continue
+		}
+		if _, _, err := a.store.UpsertSteamGame(library.SteamUpsertInput{
+			SteamAppID:      g.SteamAppID,
+			Title:           g.Title,
+			CoverURL:        art.CoverURL,
+			HeroURL:         art.HeroURL,
+			CreateIfMissing: false,
+		}); err == nil {
+			updatedAny = true
+		}
+	}
+	return updatedAny
 }
 
 func (a *App) domReady(ctx context.Context) {
@@ -477,6 +526,10 @@ func (a *App) GetRunningSessions() map[string]int64 {
 
 func (a *App) SearchMetadata(query string) ([]metadata.SearchResult, error) {
 	return metadata.SearchSteamPTBR(query)
+}
+
+func (a *App) PreviewMetadataByAppID(appID int) (metadata.GameMetadata, error) {
+	return metadata.FetchSteamDetailsPTBR(appID)
 }
 
 func (a *App) AutoFetchMetadata(gameID string) (library.Game, error) {
@@ -827,6 +880,18 @@ func (a *App) DeleteCapture(id string) error {
 	return a.captures.Delete(id)
 }
 
+// CopyCaptureToClipboard copies a saved screenshot image directly to the Windows clipboard.
+func (a *App) CopyCaptureToClipboard(id string) error {
+	if a.captures == nil {
+		return errors.New("galeria de capturas indisponível")
+	}
+	path, err := a.captures.FilePathByID(id)
+	if err != nil {
+		return err
+	}
+	return captures.CopyImageFileToClipboard(path)
+}
+
 // OpenCapturesFolder opens the local captures directory in Windows Explorer.
 func (a *App) OpenCapturesFolder() error {
 	return captures.OpenFolderInExplorer(a.captures.Dir())
@@ -1076,6 +1141,15 @@ func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error
 		InstalledCount:  len(installedMap),
 	}
 
+	// Fetch exact hashed Steam CDN artwork URLs in batch so demos & new releases never 404.
+	appIDsForArt := make([]int, 0, len(candidates))
+	for _, g := range candidates {
+		if g.AppID > 0 {
+			appIDsForArt = append(appIDsForArt, g.AppID)
+		}
+	}
+	batchArt := metadata.FetchSteamStoreAssetsBatch(appIDsForArt)
+
 	// Upsert games & playtime.
 	achTargets := make([]steam.OwnedGame, 0)
 	for idx, g := range candidates {
@@ -1092,7 +1166,10 @@ func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error
 		}
 
 		coverURL, heroURL := "", ""
-		if !existingAppIDs[g.AppID] || mode == "installed" || mode == "all" {
+		if art, ok := batchArt[g.AppID]; ok && (art.CoverURL != "" || art.HeroURL != "") {
+			coverURL = art.CoverURL
+			heroURL = art.HeroURL
+		} else if !existingAppIDs[g.AppID] || mode == "installed" || mode == "all" {
 			coverURL, heroURL = steam.FastArtworkURLs(g.AppID)
 		}
 

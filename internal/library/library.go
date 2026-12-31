@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"pixelnite/internal/appdata"
 	"pixelnite/internal/metadata"
 )
 
@@ -59,8 +60,9 @@ type Game struct {
 	AchievementsTotal    int            `json:"achievementsTotal,omitempty"`
 	AchievementsUnlocked int            `json:"achievementsUnlocked,omitempty"`
 	Achievements         []Achievement  `json:"achievements,omitempty"`
-	CompletionStatus     string         `json:"completionStatus,omitempty"`
-	Tags                 []string       `json:"tags,omitempty"`
+	CompletionStatus       string         `json:"completionStatus,omitempty"`
+	CompletionStatusManual bool           `json:"completionStatusManual,omitempty"`
+	Tags                   []string       `json:"tags,omitempty"`
 	Platform             string         `json:"platform,omitempty"`
 	EmulatorID           string         `json:"emulatorId,omitempty"`
 	RomPath              string         `json:"romPath,omitempty"`
@@ -169,11 +171,7 @@ type Store struct {
 
 // NewStore opens or initializes the library JSON store.
 func NewStore() (*Store, error) {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		configDir = "."
-	}
-	dir := filepath.Join(configDir, "pixelnite")
+	dir := appdata.Dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -189,6 +187,11 @@ func NewStoreAt(filePath string) (*Store, error) {
 	if err := s.load(); err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	if s.reconcileStatusesLocked(time.Now().UTC()) {
+		_ = s.saveLocked()
+	}
+	s.mu.Unlock()
 	return s, nil
 }
 
@@ -285,10 +288,11 @@ func (s *Store) Add(input GameInput) (Game, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.games = append(s.games, g)
+	s.reconcileStatusesLocked(time.Now().UTC())
 	if err := s.saveLocked(); err != nil {
 		return Game{}, err
 	}
-	return g, nil
+	return s.games[len(s.games)-1], nil
 }
 
 // AddBatch adds multiple games in a single write, skipping empty or duplicate executable paths.
@@ -353,6 +357,7 @@ func (s *Store) AddBatch(inputs []GameInput) ([]Game, error) {
 	}
 
 	if len(added) > 0 {
+		s.reconcileStatusesLocked(time.Now().UTC())
 		if err := s.saveLocked(); err != nil {
 			return nil, err
 		}
@@ -386,7 +391,11 @@ func (s *Store) Update(id string, input GameInput) (Game, error) {
 			s.games[i].CoverDataURL = input.CoverDataURL
 			s.games[i].HeroDataURL = input.HeroDataURL
 			s.games[i].EmulateXInput = input.EmulateXInput
-			s.games[i].CompletionStatus = normalizeCompletionStatus(input.CompletionStatus)
+			newStatus := normalizeCompletionStatus(input.CompletionStatus)
+			if newStatus != s.games[i].CompletionStatus {
+				s.games[i].CompletionStatus = newStatus
+				s.games[i].CompletionStatusManual = (newStatus != "")
+			}
 			s.games[i].Tags = normalizeTags(input.Tags)
 			s.games[i].Platform = strings.TrimSpace(input.Platform)
 			s.games[i].EmulatorID = strings.TrimSpace(input.EmulatorID)
@@ -435,6 +444,7 @@ func (s *Store) ApplyMetadata(id string, meta metadata.GameMetadata) (Game, erro
 				})
 			}
 			s.games[i].Achievements = achs
+			s.reconcileStatusesLocked(time.Now().UTC())
 
 			if err := s.saveLocked(); err != nil {
 				return Game{}, err
@@ -461,6 +471,7 @@ func (s *Store) UpdateUnlockedAchievements(id string, unlocked int, unlockedIDs 
 					}
 				}
 			}
+			s.reconcileStatusesLocked(time.Now().UTC())
 			if err := s.saveLocked(); err != nil {
 				return Game{}, err
 			}
@@ -576,11 +587,16 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 		if in.LastPlayedAt != "" && in.LastPlayedAt > g.LastPlayedAt {
 			g.LastPlayedAt = in.LastPlayedAt
 		}
-		if strings.TrimSpace(g.CoverURL) == "" && strings.TrimSpace(in.CoverURL) != "" {
-			g.CoverURL = strings.TrimSpace(in.CoverURL)
+		inCover := strings.TrimSpace(in.CoverURL)
+		curCover := strings.TrimSpace(g.CoverURL)
+		inIsPortrait := strings.Contains(inCover, "library_600x900") || strings.Contains(inCover, "library_capsule")
+		if inCover != "" && needsHashedSteamCover(curCover) && (!inIsPortrait || curCover == "") {
+			g.CoverURL = inCover
 		}
-		if strings.TrimSpace(g.HeroURL) == "" && strings.TrimSpace(in.HeroURL) != "" {
-			g.HeroURL = strings.TrimSpace(in.HeroURL)
+		inHero := strings.TrimSpace(in.HeroURL)
+		curHero := strings.TrimSpace(g.HeroURL)
+		if inHero != "" && (curHero == "" || strings.Contains(curHero, "cdn.cloudflare.steamstatic.com")) {
+			g.HeroURL = inHero
 		}
 		if len(in.Achievements) > 0 {
 			merged, unlocked := mergeAchievements(g.Achievements, in.Achievements)
@@ -601,6 +617,7 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 				g.AchievementsUnlocked = in.AchievementsUnlocked
 			}
 		}
+		s.reconcileStatusesLocked(time.Now().UTC())
 		if err := s.saveLocked(); err != nil {
 			return Game{}, false, err
 		}
@@ -634,10 +651,11 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 		g.AchievementsTotal = len(g.Achievements)
 	}
 	s.games = append(s.games, g)
+	s.reconcileStatusesLocked(time.Now().UTC())
 	if err := s.saveLocked(); err != nil {
 		return Game{}, false, err
 	}
-	return g, true, nil
+	return s.games[len(s.games)-1], true, nil
 }
 
 // UpsertStoreGame inserts a game detected from a storefront launcher or links an existing match.
@@ -682,10 +700,11 @@ func (s *Store) UpsertStoreGame(source, title, execPath, workDir string) (Game, 
 		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}
 	s.games = append(s.games, g)
+	s.reconcileStatusesLocked(time.Now().UTC())
 	if err := s.saveLocked(); err != nil {
 		return Game{}, false, err
 	}
-	return g, true, nil
+	return s.games[len(s.games)-1], true, nil
 }
 
 // BatchUpdate applies status, tags, platform, XInput, or deletion across multiple games in a single write.
@@ -727,7 +746,9 @@ func (s *Store) BatchUpdate(input BatchUpdateInput) ([]Game, error) {
 				continue
 			}
 			if input.SetCompletionStatus != nil {
-				s.games[i].CompletionStatus = normalizeCompletionStatus(*input.SetCompletionStatus)
+				newStatus := normalizeCompletionStatus(*input.SetCompletionStatus)
+				s.games[i].CompletionStatus = newStatus
+				s.games[i].CompletionStatusManual = (newStatus != "")
 			}
 			if input.SetEmulateXInput != nil {
 				s.games[i].EmulateXInput = *input.SetEmulateXInput
@@ -773,22 +794,245 @@ func (s *Store) Delete(id string) error {
 	return errors.New("jogo não encontrado")
 }
 
-// RecordSession adds playtime and updates LastPlayedAt.
+// MarkLaunched marks a game as launched now and moves it to "playing" (unless already completed/platinum).
+func (s *Store) MarkLaunched(id string) error {
+	now := time.Now().UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.games {
+		if s.games[i].ID == id {
+			s.games[i].LastPlayedAt = now.Format(time.RFC3339)
+			if s.games[i].CompletionStatus != "completed" && s.games[i].CompletionStatus != "beaten_100" {
+				s.games[i].CompletionStatus = "playing"
+				s.games[i].CompletionStatusManual = false
+			}
+			s.reconcileStatusesLocked(now)
+			return s.saveLocked()
+		}
+	}
+	return nil
+}
+
+// RecordSession adds playtime, updates LastPlayedAt, and reconciles automatic completion statuses.
 func (s *Store) RecordSession(id string, durationSeconds int64) error {
 	if durationSeconds < 0 {
 		durationSeconds = 0
 	}
+	now := time.Now().UTC()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for i := range s.games {
 		if s.games[i].ID == id {
 			s.games[i].PlayTimeSeconds += durationSeconds
-			s.games[i].LastPlayedAt = time.Now().UTC().Format(time.RFC3339)
+			s.games[i].LastPlayedAt = now.Format(time.RFC3339)
+			if s.games[i].CompletionStatus != "completed" && s.games[i].CompletionStatus != "beaten_100" {
+				s.games[i].CompletionStatus = "playing"
+				s.games[i].CompletionStatusManual = false
+			}
+			s.reconcileStatusesLocked(now)
 			return s.saveLocked()
 		}
 	}
 	return nil
+}
+
+var platinumKeywords = []string{
+	"platin",
+	"todos os troféus",
+	"todos os trofeus",
+	"todas as conquistas",
+	"all achievements",
+	"all trophies",
+	"unlock all trophies",
+	"unlock all achievements",
+}
+
+var storyCompletionKeywords = []string{
+	"conclua a história",
+	"conclua a historia",
+	"complete a história",
+	"complete a historia",
+	"termine a história",
+	"termine a historia",
+	"finalizar a história",
+	"finalizar a historia",
+	"finalize a história",
+	"finalize a historia",
+	"modo história",
+	"modo historia",
+	"campanha principal",
+	"conclua a campanha",
+	"complete a campanha",
+	"termine a campanha",
+	"termine o jogo",
+	"conclua o jogo",
+	"complete o jogo",
+	"zere o jogo",
+	"zerar o jogo",
+	"capítulo final",
+	"capitulo final",
+	"missão final",
+	"missao final",
+	"epílogo",
+	"epilogo",
+	"créditos finais",
+	"creditos finais",
+	"complete the story",
+	"finish the story",
+	"complete the main story",
+	"finish the main story",
+	"complete the campaign",
+	"finish the campaign",
+	"beat the game",
+	"complete the game",
+	"finish the game",
+	"story complete",
+	"campaign complete",
+	"main quest complete",
+	"final chapter",
+	"final mission",
+	"epilogue",
+	"end credits",
+}
+
+func hasPlatinumAchievement(g Game) bool {
+	if g.AchievementsTotal > 0 && g.AchievementsUnlocked >= g.AchievementsTotal {
+		return true
+	}
+	for _, a := range g.Achievements {
+		if !a.Unlocked {
+			continue
+		}
+		hay := strings.ToLower(a.Name + " " + a.Description)
+		for _, kw := range platinumKeywords {
+			if strings.Contains(hay, kw) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasStoryCompletionAchievement(g Game) bool {
+	for _, a := range g.Achievements {
+		if !a.Unlocked {
+			continue
+		}
+		hay := strings.ToLower(a.Name + " " + a.Description + " " + a.APIName)
+		for _, kw := range storyCompletionKeywords {
+			if strings.Contains(hay, kw) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reconcileStatusesLocked automatically updates completion statuses based on trophies,
+// elapsed time since last played, and backlog order. Caller must hold s.mu.
+func (s *Store) reconcileStatusesLocked(now time.Time) bool {
+	changed := false
+	const pausedAfter = 252 * time.Hour     // 1.5 weeks (10.5 days)
+	const droppedAfter = 30 * 24 * time.Hour // 1 month
+
+	for i := range s.games {
+		g := &s.games[i]
+		prev := g.CompletionStatus
+		if hasPlatinumAchievement(*g) {
+			g.CompletionStatus = "beaten_100"
+		} else if g.CompletionStatus != "completed" && !g.CompletionStatusManual && hasStoryCompletionAchievement(*g) {
+			g.CompletionStatus = "completed"
+		} else if !g.CompletionStatusManual && g.CompletionStatus != "completed" && g.CompletionStatus != "beaten_100" && strings.TrimSpace(g.LastPlayedAt) != "" {
+			if lp, err := time.Parse(time.RFC3339, strings.TrimSpace(g.LastPlayedAt)); err == nil {
+				elapsed := now.Sub(lp)
+				if elapsed >= droppedAfter {
+					g.CompletionStatus = "dropped"
+				} else if elapsed >= pausedAfter {
+					g.CompletionStatus = "on_hold"
+				} else {
+					g.CompletionStatus = "playing"
+				}
+			}
+		}
+		if g.CompletionStatus != prev {
+			changed = true
+		}
+	}
+
+	// Backlog rule: the last unstarted game added before the most recently active "playing" game.
+	playingIdx := -1
+	var bestLastPlayed time.Time
+	var bestCreated time.Time
+	for i := range s.games {
+		g := &s.games[i]
+		if g.CompletionStatus != "playing" {
+			continue
+		}
+		lp, _ := time.Parse(time.RFC3339, strings.TrimSpace(g.LastPlayedAt))
+		cr, _ := time.Parse(time.RFC3339, strings.TrimSpace(g.CreatedAt))
+		if playingIdx < 0 || lp.After(bestLastPlayed) || (lp.Equal(bestLastPlayed) && cr.After(bestCreated)) {
+			playingIdx = i
+			bestLastPlayed = lp
+			bestCreated = cr
+		}
+	}
+
+	backlogIdx := -1
+	if playingIdx >= 0 && !bestCreated.IsZero() {
+		var latestBeforePlaying time.Time
+		for i := range s.games {
+			g := &s.games[i]
+			if strings.TrimSpace(g.LastPlayedAt) != "" || g.PlayTimeSeconds > 0 || g.CompletionStatusManual {
+				continue
+			}
+			if g.CompletionStatus != "" && g.CompletionStatus != "backlog" {
+				continue
+			}
+			cr, err := time.Parse(time.RFC3339, strings.TrimSpace(g.CreatedAt))
+			if err != nil || !cr.Before(bestCreated) {
+				continue
+			}
+			if backlogIdx < 0 || cr.After(latestBeforePlaying) {
+				backlogIdx = i
+				latestBeforePlaying = cr
+			}
+		}
+	}
+
+	for i := range s.games {
+		g := &s.games[i]
+		if strings.TrimSpace(g.LastPlayedAt) != "" || g.PlayTimeSeconds > 0 || g.CompletionStatusManual {
+			continue
+		}
+		if g.CompletionStatus != "" && g.CompletionStatus != "backlog" {
+			continue
+		}
+		want := ""
+		if i == backlogIdx {
+			want = "backlog"
+		}
+		if g.CompletionStatus != want {
+			g.CompletionStatus = want
+			changed = true
+		}
+	}
+
+	return changed
+}
+
+// NeedsHashedSteamCover reports whether a stored Steam cover URL is empty, unhashed, or portrait-only.
+func NeedsHashedSteamCover(u string) bool {
+	return needsHashedSteamCover(u)
+}
+
+func needsHashedSteamCover(u string) bool {
+	s := strings.TrimSpace(u)
+	return s == "" ||
+		strings.Contains(s, "cdn.cloudflare.steamstatic.com") ||
+		strings.Contains(s, "library_600x900") ||
+		strings.Contains(s, "library_capsule")
 }
 
 func newID() string {

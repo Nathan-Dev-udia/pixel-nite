@@ -11,6 +11,7 @@ const STORE_LABELS: Record<StoreID, { name: string; color: string }> = {
 
 interface StoreSyncModalProps {
   storeId: StoreID | null;
+  embedded?: boolean;
   onClose: () => void;
   onScanStore: (storeId: StoreID) => Promise<StoreGame[]>;
   onImportGames: (
@@ -22,6 +23,7 @@ interface StoreSyncModalProps {
 
 export const StoreSyncModal: React.FC<StoreSyncModalProps> = ({
   storeId,
+  embedded = false,
   onClose,
   onScanStore,
   onImportGames,
@@ -102,22 +104,9 @@ export const StoreSyncModal: React.FC<StoreSyncModalProps> = ({
     }
   };
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal store-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <h2 style={{ color: meta.color }}>{meta.name}</h2>
-            <small className="scan-subtitle">
-              Jogos detectados automaticamente nesta loja no seu PC
-            </small>
-          </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
-          </button>
-        </div>
-
-        <div className="modal-body store-modal-body">
+  const innerContent = (
+    <>
+        <div className={embedded ? 'store-modal-body gm-embedded-body' : 'modal-body store-modal-body'}>
           {loading ? (
             <div className="steam-waiting-row">
               <span className="steam-spinner" aria-hidden="true" />
@@ -196,7 +185,7 @@ export const StoreSyncModal: React.FC<StoreSyncModalProps> = ({
           {error && <div className="steam-error-box">{error}</div>}
         </div>
 
-        <div className="modal-footer">
+        <div className={embedded ? 'gm-embedded-footer' : 'modal-footer'}>
           <button
             type="button"
             className="btn btn-secondary"
@@ -206,9 +195,11 @@ export const StoreSyncModal: React.FC<StoreSyncModalProps> = ({
             Reescanear
           </button>
           <div className="footer-right">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              Fechar
-            </button>
+            {!embedded && (
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                Fechar
+              </button>
+            )}
             {games.length > 0 && (
               <button
                 type="button"
@@ -223,6 +214,36 @@ export const StoreSyncModal: React.FC<StoreSyncModalProps> = ({
             )}
           </div>
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="gm-embedded-store">
+        <div className="gm-embedded-store-head">
+          <strong style={{ color: meta.color }}>{meta.name}</strong>
+          <small>Jogos detectados automaticamente nesta loja no seu PC</small>
+        </div>
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal store-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div>
+            <h2 style={{ color: meta.color }}>{meta.name}</h2>
+            <small className="scan-subtitle">
+              Jogos detectados automaticamente nesta loja no seu PC
+            </small>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
+            ✕
+          </button>
+        </div>
+        {innerContent}
       </div>
     </div>
   );

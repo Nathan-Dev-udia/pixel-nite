@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-windows:
@@ -96,15 +98,78 @@ jobs:
           Copy-Item sidecar/bin/* dist/bundle/sidecar/bin/ -Recurse -Force
           Compress-Archive -Path dist/bundle/* -DestinationPath dist/pixelnite-windows-amd64.zip -Force
           Copy-Item build/bin/pixelnite-amd64-installer.exe dist/Pixelnite-Setup-windows-amd64.exe -Force
-          $hashLines = @(
-            "Pixelnite-Setup-windows-amd64.exe",
-            "pixelnite-windows-amd64.zip"
-          ) | ForEach-Object {
-            $h = (Get-FileHash -Algorithm SHA256 -Path (Join-Path "dist" $_)).Hash.ToLowerInvariant()
-            "$h  $_"
+
+      - name: Upload unsigned installer artifact (SignPath)
+        id: upload-unsigned
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: dist/Pixelnite-Setup-windows-amd64.exe
+
+      - name: Sign installer with SignPath.io (optional)
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed
+
+      - name: Replace installer with signed binary
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          if (Test-Path "dist/signed/Pixelnite-Setup-windows-amd64.exe") {
+            Copy-Item "dist/signed/Pixelnite-Setup-windows-amd64.exe" "dist/Pixelnite-Setup-windows-amd64.exe" -Force
           }
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $exeHash = (Get-FileHash -Algorithm SHA256 -Path "dist/Pixelnite-Setup-windows-amd64.exe").Hash.ToLowerInvariant()
+          $zipHash = (Get-FileHash -Algorithm SHA256 -Path "dist/pixelnite-windows-amd64.zip").Hash.ToLowerInvariant()
+          $hashLines = @(
+            "$exeHash  Pixelnite-Setup-windows-amd64.exe",
+            "$zipHash  pixelnite-windows-amd64.zip"
+          )
           $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
           [System.IO.File]::WriteAllText((Resolve-Path "dist").Path + "\SHA256SUMS.txt", (($hashLines -join "`n") + "`n"), $utf8NoBom)
+          echo "EXE_SHA256=$exeHash" >> $env:GITHUB_ENV
+          echo "ZIP_SHA256=$zipHash" >> $env:GITHUB_ENV
+
+      - name: Upload installer to VirusTotal (optional)
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VIRUSTOTAL_API_KEY)) {
+            Write-Output "VIRUSTOTAL_API_KEY não configurada; pulando envio automático."
+            exit 0
+          }
+          $headers = @{ "x-apikey" = $env:VIRUSTOTAL_API_KEY }
+          $uploadUrlResp = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/files/upload_url" -Headers $headers -Method Get
+          $uploadUrl = $uploadUrlResp.data
+          if (-not $uploadUrl) {
+            Write-Warning "Não foi possível obter URL de upload do VirusTotal."
+            exit 0
+          }
+          $filePath = (Resolve-Path "dist/Pixelnite-Setup-windows-amd64.exe").Path
+          curl.exe -sS -f -X POST -H "x-apikey: $env:VIRUSTOTAL_API_KEY" -F "file=@$filePath" "$uploadUrl" | Out-Null
+          Write-Output "Instalador enviado ao VirusTotal para análise (SHA-256: $env:EXE_SHA256)."
+
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/Pixelnite-Setup-windows-amd64.exe
+            dist/pixelnite-windows-amd64.zip
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
@@ -122,21 +187,39 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $prevTag = git describe --tags --abbrev=0 "$tag^" 2>$null
           if ($prevTag) {
-            $commits = git log "$prevTag..HEAD" --no-merges --pretty=format:"- %s"
+            $rawCommits = git log "$prevTag..HEAD" --no-merges --pretty=format:"%s"
             $compare = "https://github.com/${{ github.repository }}/compare/$prevTag...$tag"
           } else {
-            $commits = git log -n 10 --no-merges --pretty=format:"- %s"
+            $rawCommits = git log -n 10 --no-merges --pretty=format:"%s"
             $compare = "https://github.com/${{ github.repository }}/commits/$tag"
           }
           $notes = @("## Novidades desta versão ($tag)", "")
-          if ($commits) {
-            $notes += $commits
+          if ($rawCommits) {
+            foreach ($line in ($rawCommits -split "`n")) {
+              $clean = ($line -replace '\s*\[(skip ci|ci skip)\]\s*', '').Trim()
+              if ($clean) { $notes += "- $clean" }
+            }
           } else {
             $notes += "- Melhorias gerais, correções e ajustes de desempenho."
           }
           $notes += ""
+          $notes += "## Verificação de Integridade & Segurança"
+          $notes += ""
+          $notes += "| Arquivo | SHA-256 | VirusTotal |"
+          $notes += "| --- | --- | --- |"
+          $notes += "| ``Pixelnite-Setup-windows-amd64.exe`` | ``$env:EXE_SHA256`` | [Ver relatório](https://www.virustotal.com/gui/file/$env:EXE_SHA256) |"
+          $notes += "| ``pixelnite-windows-amd64.zip`` | ``$env:ZIP_SHA256`` | [Ver relatório](https://www.virustotal.com/gui/file/$env:ZIP_SHA256) |"
+          $notes += ""
+          $notes += '```powershell'
+          $notes += 'Get-FileHash -Algorithm SHA256 .\Pixelnite-Setup-windows-amd64.exe'
+          $notes += '```'
+          $notes += ""
+          $notes += "> Builds públicas geradas automaticamente pelo GitHub Actions com atestação de proveniência."
+          $notes += "> Veja [`SECURITY.md`](https://github.com/${{ github.repository }}/blob/main/SECURITY.md) e [`CODE_SIGNING_POLICY.md`](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md)."
+          $notes += ""
           $notes += "**Full Changelog**: $compare"
-          $notes -join "`n" | Set-Content -Path dist/release-notes.md -Encoding UTF8
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText((Resolve-Path "dist").Path + "\release-notes.md", (($notes -join "`n") + "`n"), $utf8NoBom)
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

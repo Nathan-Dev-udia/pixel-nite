@@ -58,6 +58,10 @@ export function ConnectSteamAccount(arg1, arg2) {
   return window['go']['main']['App']['ConnectSteamAccount'](arg1, arg2);
 }
 
+export function CopyCaptureToClipboard(arg1) {
+  return window['go']['main']['App']['CopyCaptureToClipboard'](arg1);
+}
+
 export function DeleteCapture(arg1) {
   return window['go']['main']['App']['DeleteCapture'](arg1);
 }
@@ -248,6 +252,10 @@ export function PickIntroVideo() {
 
 export function PreviewControllerConfig(arg1) {
   return window['go']['main']['App']['PreviewControllerConfig'](arg1);
+}
+
+export function PreviewMetadataByAppID(arg1) {
+  return window['go']['main']['App']['PreviewMetadataByAppID'](arg1);
 }
 
 export function RefreshBridgeStatus() {

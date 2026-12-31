@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Capture } from '../types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capture, Game } from '../types';
 
 interface CapturesViewProps {
   captures: Capture[];
+  games?: Game[];
   capturing?: boolean;
   variant?: 'default' | 'ps4';
   onBack?: () => void;
   onCaptureNow: () => void;
   onImportImage: () => void;
+  onCopyCapture?: (id: string) => Promise<void> | void;
   onDeleteCapture: (id: string) => void;
   onOpenFolder: () => void;
 }
@@ -30,61 +32,116 @@ function captureUrl(fileName: string): string {
 
 export const CapturesView: React.FC<CapturesViewProps> = ({
   captures,
+  games = [],
   capturing = false,
   variant = 'default',
   onBack,
   onCaptureNow,
   onImportImage,
+  onCopyCapture,
   onDeleteCapture,
   onOpenFolder,
 }) => {
-  const [gameFilter, setGameFilter] = useState<string>('all');
+  const [selectedGameFolder, setSelectedGameFolder] = useState<string | null>(null);
   const [ps4Folder, setPs4Folder] = useState<string | null>(null);
   const [ps4FocusIdx, setPs4FocusIdx] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
-  const gameOptions = useMemo(() => {
+  const handleCopy = useCallback(
+    async (id: string) => {
+      if (!onCopyCapture) return;
+      try {
+        await onCopyCapture(id);
+        setCopiedId(id);
+        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1800);
+      } catch {
+        setCopiedId(null);
+      }
+    },
+    [onCopyCapture]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const gameCoverByTitle = useMemo(() => {
     const map = new Map<string, string>();
-    for (const c of captures) {
-      const key = c.gameTitle || 'Captura de Tela';
-      if (!map.has(key)) map.set(key, key);
+    for (const g of games) {
+      const img = g.coverDataUrl || g.coverUrl || g.heroDataUrl || g.heroUrl || '';
+      if (img && g.title) map.set(g.title, img);
     }
-    return [...map.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [captures]);
+    return map;
+  }, [games]);
+
+  const gameFolders = useMemo(() => {
+    const map = new Map<
+      string,
+      { title: string; count: number; latestFile: string; latestDate: string; coverUrl: string }
+    >();
+    for (const c of captures) {
+      const title = c.gameTitle || 'Captura de Tela';
+      const existing = map.get(title);
+      if (existing) {
+        existing.count += 1;
+        if (c.createdAt > existing.latestDate) {
+          existing.latestDate = c.createdAt;
+          existing.latestFile = c.fileName;
+        }
+      } else {
+        map.set(title, {
+          title,
+          count: 1,
+          latestFile: c.fileName,
+          latestDate: c.createdAt,
+          coverUrl: gameCoverByTitle.get(title) || '',
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  }, [captures, gameCoverByTitle]);
 
   const visibleCaptures = useMemo(() => {
     if (variant === 'ps4') {
       if (!ps4Folder || ps4Folder === '__all__') return captures;
       return captures.filter((c) => (c.gameTitle || 'Captura de Tela') === ps4Folder);
     }
-    if (gameFilter === 'all') return captures;
-    return captures.filter((c) => (c.gameTitle || 'Captura de Tela') === gameFilter);
-  }, [captures, gameFilter, ps4Folder, variant]);
+    if (!selectedGameFolder) return captures;
+    return captures.filter((c) => (c.gameTitle || 'Captura de Tela') === selectedGameFolder);
+  }, [captures, selectedGameFolder, ps4Folder, variant]);
 
   const ps4Folders = useMemo(() => {
-    const map = new Map<string, { title: string; count: number; latestFile: string }>();
-    for (const c of captures) {
-      const title = c.gameTitle || 'Captura de Tela';
-      const existing = map.get(title);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(title, { title, count: 1, latestFile: c.fileName });
-      }
-    }
     return [
       { id: '__all__', title: 'Todos', count: captures.length, latestFile: '' },
-      ...[...map.values()]
-        .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
-        .map((item) => ({ id: item.title, ...item })),
+      ...gameFolders.map((item) => ({ id: item.title, ...item })),
     ];
-  }, [captures]);
+  }, [captures.length, gameFolders]);
 
   useEffect(() => {
-    if (gameFilter !== 'all' && !gameOptions.includes(gameFilter)) {
-      setGameFilter('all');
+    if (
+      selectedGameFolder !== null &&
+      !gameFolders.some((f) => f.title === selectedGameFolder)
+    ) {
+      setSelectedGameFolder(null);
     }
-  }, [gameFilter, gameOptions]);
+  }, [selectedGameFolder, gameFolders]);
+
+  useEffect(() => {
+    if (variant !== 'default' || selectedGameFolder === null || lightboxIndex !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setSelectedGameFolder(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [variant, selectedGameFolder, lightboxIndex]);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -103,6 +160,13 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
       if (e.key === 'Escape') {
         e.stopPropagation();
         setLightboxIndex(null);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && onCopyCapture) {
+        const cap = visibleCaptures[lightboxIndex];
+        if (cap) {
+          e.preventDefault();
+          e.stopPropagation();
+          handleCopy(cap.id);
+        }
       } else if (e.key === 'ArrowRight') {
         setLightboxIndex((curr) =>
           curr === null ? null : (curr + 1) % visibleCaptures.length
@@ -117,7 +181,7 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [lightboxIndex, visibleCaptures.length]);
+  }, [lightboxIndex, visibleCaptures, onCopyCapture, handleCopy]);
 
   useEffect(() => {
     if (variant !== 'ps4' || ps4Folder === null || lightboxIndex !== null) return;
@@ -159,6 +223,16 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
               </span>
             </div>
             <div className="capture-lightbox-actions">
+              {onCopyCapture && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => handleCopy(activeCapture.id)}
+                  title="Copiar imagem (Ctrl+C)"
+                >
+                  {copiedId === activeCapture.id ? '✓ Copiada!' : 'Copiar imagem'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
@@ -380,11 +454,30 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
     <section className="captures-view" aria-label="Galeria de capturas de tela">
       <div className="captures-header">
         <div>
-          <h2>Capturas de Tela</h2>
-          <p className="captures-subtitle">
-            {captures.length} captura(s) salva(s) · Pressione <kbd>F12</kbd> durante qualquer
-            jogo para printar na hora.
-          </p>
+          {selectedGameFolder !== null ? (
+            <div className="captures-breadcrumb">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setSelectedGameFolder(null)}
+              >
+                ← Voltar para jogos
+              </button>
+              <div>
+                <h2>{selectedGameFolder}</h2>
+                <p className="captures-subtitle">
+                  {visibleCaptures.length} {visibleCaptures.length === 1 ? 'captura' : 'capturas'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <h2>Capturas de Tela</h2>
+              <p className="captures-subtitle">
+                {captures.length} captura(s) em {gameFolders.length} {gameFolders.length === 1 ? 'jogo' : 'jogos'} · Pressione <kbd>F12</kbd> durante um jogo para printar.
+              </p>
+            </>
+          )}
         </div>
 
         <div className="captures-actions">
@@ -413,38 +506,7 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
         </div>
       </div>
 
-      {gameOptions.length > 1 && (
-        <div className="captures-filters" role="tablist" aria-label="Filtrar capturas por jogo">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={gameFilter === 'all'}
-            className={`trophies-filter-pill ${gameFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setGameFilter('all')}
-          >
-            Todos <span>{captures.length}</span>
-          </button>
-          {gameOptions.map((title) => {
-            const count = captures.filter(
-              (c) => (c.gameTitle || 'Captura de Tela') === title
-            ).length;
-            return (
-              <button
-                key={title}
-                type="button"
-                role="tab"
-                aria-selected={gameFilter === title}
-                className={`trophies-filter-pill ${gameFilter === title ? 'active' : ''}`}
-                onClick={() => setGameFilter(title)}
-              >
-                {title} <span>{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {visibleCaptures.length === 0 ? (
+      {captures.length === 0 ? (
         <div className="captures-empty">
           <span className="captures-empty-icon" aria-hidden="true">
             📸
@@ -472,6 +534,32 @@ export const CapturesView: React.FC<CapturesViewProps> = ({
               🖼 Importar imagem
             </button>
           </div>
+        </div>
+      ) : selectedGameFolder === null ? (
+        <div className="captures-folder-grid">
+          {gameFolders.map((folder) => (
+            <button
+              key={folder.title}
+              type="button"
+              className="capture-folder-card"
+              onClick={() => setSelectedGameFolder(folder.title)}
+            >
+              <div className="capture-folder-thumb">
+                <img
+                  src={captureUrl(folder.latestFile)}
+                  alt={folder.title}
+                  loading="lazy"
+                />
+                <span className="capture-folder-badge">
+                  {folder.count} {folder.count === 1 ? 'captura' : 'capturas'}
+                </span>
+              </div>
+              <div className="capture-meta">
+                <strong title={folder.title}>{folder.title}</strong>
+                <span>Última: {formatCaptureDate(folder.latestDate)}</span>
+              </div>
+            </button>
+          ))}
         </div>
       ) : (
         <div className="captures-grid">

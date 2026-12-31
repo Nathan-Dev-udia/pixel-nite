@@ -101,6 +101,9 @@ func TestCleanTitleForSearchAndParseSteamSearch(t *testing.T) {
 	if got := CleanTitleForSearch("Dying Light 2 Stay Human: Reloaded Edition"); got != "Dying Light 2 Stay Human" {
 		t.Fatalf("unexpected cleaned title: %q", got)
 	}
+	if got := CleanTitleForSearch("Dying Light 2: Stay Human Digital Extras Edition"); got != "Dying Light 2: Stay Human" {
+		t.Fatalf("unexpected cleaned title: %q", got)
+	}
 	if got := CleanTitleForSearch("Need for Speed Heat Deluxe Edition"); got != "Need for Speed Heat" {
 		t.Fatalf("unexpected cleaned title: %q", got)
 	}
@@ -108,6 +111,36 @@ func TestCleanTitleForSearchAndParseSteamSearch(t *testing.T) {
 	hits := parseSteamSearchResultsHTML(sampleHTML)
 	if len(hits) != 1 || hits[0].AppID != 227300 || hits[0].Title != "Euro Truck Simulator 2" {
 		t.Fatalf("unexpected parsed hits: %+v", hits)
+	}
+}
+
+func TestTitlesMatchAndPickBestSteamMatch(t *testing.T) {
+	if !titlesMatch("Dying Light 2: Stay Human Digital Extras Edition", "Dying Light 2 Stay Human: Reloaded Edition") {
+		t.Fatal("expected Dying Light 2 editions to match")
+	}
+	if !titlesMatch("The Witcher 3: Wild Hunt - Complete Edition", "The Witcher 3: Wild Hunt") {
+		t.Fatal("expected Witcher 3 editions to match")
+	}
+	if titlesMatch("Dying Light 2: Stay Human Digital Extras Edition", "World Express") {
+		t.Fatal("did not expect Dying Light 2 to match World Express")
+	}
+	if titlesMatch("Dying Light 2: Stay Human Digital Extras Edition", "Wild Express") {
+		t.Fatal("did not expect Dying Light 2 to match Wild Express")
+	}
+	if titlesMatch("Dying Light 2: Stay Human Digital Extras Edition", "Dying Light") {
+		t.Fatal("did not expect Dying Light 2 to match Dying Light 1")
+	}
+
+	hits := []GameDealGroup{
+		{SteamAppID: 999999, Title: "Wild Express"},
+		{SteamAppID: 534380, Title: "Dying Light 2 Stay Human: Reloaded Edition"},
+	}
+	gotID, ok := pickBestSteamMatch("Dying Light 2: Stay Human Digital Extras Edition", hits)
+	if !ok || gotID != 534380 {
+		t.Fatalf("expected appID 534380, got %d (ok=%v)", gotID, ok)
+	}
+	if _, ok := pickBestSteamMatch("Dying Light 2: Stay Human Digital Extras Edition", []GameDealGroup{{SteamAppID: 123, Title: "Totally Different Game"}}); ok {
+		t.Fatal("expected no match when no hit matches title")
 	}
 }
 

@@ -1,18 +1,54 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CompletionStatus, Game, GameInput, InputMode, LaunchOption, SearchResult } from '../types';
+import {
+  CompletionStatus,
+  Game,
+  GameInput,
+  InputMode,
+  LaunchOption,
+  SearchResult,
+  SteamLocalAccount,
+  SteamProfile,
+  SteamSettings,
+  SteamSyncOptions,
+  SteamSyncProgress,
+  SteamSyncSummary,
+  StoreGame,
+  StoreID,
+  StoreImportResult,
+} from '../types';
 import { PromptItem } from './ButtonPrompt';
+import { SteamModal } from './SteamModal';
+import { StoreBrandIcon } from './StoreBrandIcon';
+import { StoreSyncModal } from './StoreSyncModal';
 
-type FocusRowId = 'name' | 'xinput' | 'artwork' | 'advanced' | 'pick-exe' | 'footer';
+type FocusRowId = 'pick-exe' | 'artwork' | 'name' | 'xinput' | 'advanced' | 'footer';
+type AddModeTab = 'manual' | 'stores';
+type ConnectStoreId = 'steam' | StoreID;
 
 const STATUS_CHOICES: Array<{ value: CompletionStatus; label: string }> = [
-  { value: '', label: 'Não definido' },
+  { value: '', label: 'Não iniciado' },
   { value: 'playing', label: 'Jogando' },
   { value: 'backlog', label: 'Na fila (Backlog)' },
   { value: 'completed', label: 'Zerado' },
-  { value: 'beaten_100', label: 'Platinado / 100%' },
+  { value: 'beaten_100', label: 'Platinado' },
   { value: 'on_hold', label: 'Pausado' },
   { value: 'dropped', label: 'Abandonado' },
 ];
+
+const CONNECT_STORES: Array<{ id: ConnectStoreId; label: string }> = [
+  { id: 'steam', label: 'Steam' },
+  { id: 'epic', label: 'Epic Games' },
+  { id: 'gog', label: 'GOG' },
+  { id: 'xbox', label: 'Xbox / Game Pass' },
+  { id: 'ubisoft', label: 'Ubisoft' },
+  { id: 'ea', label: 'EA App' },
+];
+
+export interface OnlinePreviewData {
+  title?: string;
+  coverUrl?: string;
+  heroUrl?: string;
+}
 
 interface GameModalProps {
   isOpen: boolean;
@@ -21,12 +57,75 @@ interface GameModalProps {
   isDesktopMode?: boolean;
   navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
   onClose: () => void;
-  onSave: (input: GameInput, id?: string) => Promise<void>;
+  onSave: (input: GameInput, id?: string, selectedAppId?: number) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
   onPickExecutable: () => Promise<string>;
   onPickCoverImage: () => Promise<string>;
   onSearchOnline?: (query: string) => Promise<SearchResult[]>;
+  onPreviewOnline?: (appId: number) => Promise<OnlinePreviewData | null>;
   onApplyOnline?: (gameId: string, appId: number) => Promise<Game>;
+  steamSettings?: SteamSettings;
+  steamSyncProgress?: SteamSyncProgress | null;
+  onDetectLocalSteamAccounts?: () => Promise<SteamLocalAccount[]>;
+  onStartSteamLogin?: () => Promise<SteamProfile>;
+  onCancelSteamLogin?: () => Promise<void>;
+  onConnectSteamManual?: (identifier: string, apiKey: string) => Promise<SteamProfile>;
+  onDisconnectSteam?: () => Promise<void>;
+  onSyncSteam?: (opts: SteamSyncOptions) => Promise<SteamSyncSummary>;
+  onScanStore?: (storeId: StoreID) => Promise<StoreGame[]>;
+  onImportStoreGames?: (
+    storeId: StoreID,
+    games: StoreGame[],
+    fetchMetadata: boolean
+  ) => Promise<StoreImportResult>;
+}
+
+const GENERIC_EXE_NAME_RE =
+  /^(game|launcher|start|play|client|app|bin|main|bootstrapper|setup|shipping|.*-win(32|64)-shipping)$/i;
+const GENERIC_DIR_NAME_RE =
+  /^(bin|binaries|win64|win32|game|games|x64|x86|shipping|release|build|dist|retail)$/i;
+const REPACK_NOISE_RE =
+  /\b(resynced|repack|fitgirl|dodi|elamigos|portable|codex|rune|skidrow|goldberg|tenoke|empress|gog|goty|remastered|definitive|deluxe|ultimate|complete|edition|crack|fix|update|v\d+(\.\d+)*|build\s*\d+)\b/gi;
+
+function cleanNameSegment(raw: string): string {
+  return raw
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[_.]+/g, ' ')
+    .replace(/-/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractExeAndFolderTitles(fullPath: string): { exeTitle: string; folderTitle: string } {
+  const parts = fullPath.split(/[\\/]+/).filter(Boolean);
+  if (parts.length === 0) return { exeTitle: '', folderTitle: '' };
+  const rawFile = parts[parts.length - 1].replace(/\.exe$/i, '');
+  const exeTitle = GENERIC_EXE_NAME_RE.test(rawFile.trim()) ? '' : cleanNameSegment(rawFile);
+
+  let folderTitle = '';
+  for (let i = parts.length - 2; i >= 0; i--) {
+    const folder = parts[i].trim();
+    if (!folder || /^[a-z]:$/i.test(folder) || GENERIC_DIR_NAME_RE.test(folder)) {
+      continue;
+    }
+    const cleaned = cleanNameSegment(folder)
+      .replace(REPACK_NOISE_RE, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleaned.length >= 2) {
+      folderTitle = cleaned;
+      break;
+    }
+  }
+  return { exeTitle, folderTitle };
+}
+
+function inferGameTitleFromPath(fullPath: string): string {
+  const { exeTitle, folderTitle } = extractExeAndFolderTitles(fullPath);
+  return exeTitle || folderTitle;
 }
 
 function formatCompactPlayTime(seconds?: number): string {
@@ -49,8 +148,22 @@ export const GameModal: React.FC<GameModalProps> = ({
   onPickExecutable,
   onPickCoverImage,
   onSearchOnline,
+  onPreviewOnline,
   onApplyOnline,
+  steamSettings,
+  steamSyncProgress,
+  onDetectLocalSteamAccounts,
+  onStartSteamLogin,
+  onCancelSteamLogin,
+  onConnectSteamManual,
+  onDisconnectSteam,
+  onSyncSteam,
+  onScanStore,
+  onImportStoreGames,
 }) => {
+  const isGamepadMode = inputMode !== 'keyboard';
+  const [addMode, setAddMode] = useState<AddModeTab>('manual');
+  const [selectedStore, setSelectedStore] = useState<ConnectStoreId>('steam');
   const [title, setTitle] = useState('');
   const [executablePath, setExecutablePath] = useState('');
   const [workingDir, setWorkingDir] = useState('');
@@ -58,7 +171,10 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [coverDataUrl, setCoverDataUrl] = useState('');
   const [heroDataUrl, setHeroDataUrl] = useState('');
   const [onlineCoverUrl, setOnlineCoverUrl] = useState('');
+  const [onlineCoverFallback, setOnlineCoverFallback] = useState('');
   const [onlineHeroUrl, setOnlineHeroUrl] = useState('');
+  const [coverImgBroken, setCoverImgBroken] = useState(false);
+  const [heroImgBroken, setHeroImgBroken] = useState(false);
   const [emulateXInput, setEmulateXInput] = useState(true);
   const [completionStatus, setCompletionStatus] = useState<CompletionStatus>('');
   const [platform, setPlatform] = useState('');
@@ -81,6 +197,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [onlineResults, setOnlineResults] = useState<SearchResult[]>([]);
   const [onlineIndex, setOnlineIndex] = useState(0);
   const [applyingAppId, setApplyingAppId] = useState<number | null>(null);
+  const [pendingAppId, setPendingAppId] = useState<number | null>(null);
 
   const [focusRow, setFocusRow] = useState<FocusRowId>('xinput');
   const [artBtnIdx, setArtBtnIdx] = useState(0);
@@ -90,19 +207,28 @@ export const GameModal: React.FC<GameModalProps> = ({
   const onlineItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const savingRef = useRef(false);
 
-  const canSearchOnline = Boolean(editingGame && onSearchOnline && onApplyOnline);
+  const canSearchOnline = Boolean(onSearchOnline && (editingGame ? onApplyOnline : true));
+  const hasStoreConnections = Boolean(
+    onDetectLocalSteamAccounts || onScanStore
+  );
   const isSteamGame =
     editingGame?.source === 'steam' ||
     executablePath.trim().toLowerCase().startsWith('steam://');
 
   useEffect(() => {
     if (!isOpen) return;
+    setAddMode('manual');
+    setSelectedStore('steam');
     setError('');
     setOnlineOpen(false);
     setOnlineResults([]);
     setOnlineLoading(false);
     setOnlineIndex(0);
     setApplyingAppId(null);
+    setPendingAppId(null);
+    setOnlineCoverFallback('');
+    setCoverImgBroken(false);
+    setHeroImgBroken(false);
     setConfirmDelete(false);
     setArtBtnIdx(0);
 
@@ -151,7 +277,7 @@ export const GameModal: React.FC<GameModalProps> = ({
       setPreLaunchScript('');
       setPostExitScript('');
       setDesktopSection('general');
-      setAdvancedOpen(true);
+      setAdvancedOpen(false);
       setFocusRow('pick-exe');
       setFooterBtnIdx(1);
     }
@@ -164,26 +290,113 @@ export const GameModal: React.FC<GameModalProps> = ({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [onlineOpen, onlineIndex]);
 
+  useEffect(() => {
+    setCoverImgBroken(false);
+  }, [coverDataUrl, onlineCoverUrl]);
+
+  useEffect(() => {
+    setHeroImgBroken(false);
+  }, [heroDataUrl, onlineHeroUrl]);
+
+  const previewSeqRef = useRef(0);
+
+  const applySteamPreview = useCallback(
+    async (item: SearchResult) => {
+      const seq = ++previewSeqRef.current;
+      const tiny = item.tinyImage || '';
+      const headerFallback = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appId}/header.jpg`;
+      setPendingAppId(item.appId);
+      setTitle(item.name);
+      setCoverDataUrl('');
+      setHeroDataUrl('');
+      setOnlineCoverFallback(tiny || headerFallback);
+      setOnlineCoverUrl(tiny || headerFallback);
+      setOnlineHeroUrl(headerFallback || tiny);
+      setCoverImgBroken(false);
+      setHeroImgBroken(false);
+
+      if (onPreviewOnline) {
+        try {
+          const meta = await onPreviewOnline(item.appId);
+          if (previewSeqRef.current !== seq || !meta) return;
+          if (meta.title) setTitle(meta.title);
+          if (meta.coverUrl) {
+            setOnlineCoverUrl(meta.coverUrl);
+            setCoverImgBroken(false);
+          }
+          if (meta.heroUrl || meta.coverUrl) {
+            setOnlineHeroUrl(meta.heroUrl || meta.coverUrl || headerFallback);
+            setHeroImgBroken(false);
+          }
+        } catch {
+          // Keep tiny/header preview if details request fails.
+        }
+      }
+    },
+    [onPreviewOnline]
+  );
+
   const handlePickExe = useCallback(async () => {
     try {
       const selected = await onPickExecutable();
       if (!selected) return;
       setExecutablePath(selected);
-      setTitle((prev) => {
-        if (prev.trim()) return prev;
-        const parts = selected.split(/[\\/]/);
-        const fileName = parts[parts.length - 1] || '';
-        return fileName.replace(/\.exe$/i, '');
-      });
-      setWorkingDir((prev) => {
-        if (prev.trim()) return prev;
-        const idx = Math.max(selected.lastIndexOf('\\'), selected.lastIndexOf('/'));
-        return idx > 0 ? selected.slice(0, idx) : prev;
-      });
+      const dirIdx = Math.max(selected.lastIndexOf('\\'), selected.lastIndexOf('/'));
+      const inferredDir = dirIdx > 0 ? selected.slice(0, dirIdx) : '';
+      if (inferredDir) {
+        setWorkingDir((prev) => (!editingGame || !prev.trim() ? inferredDir : prev));
+      }
+      const { exeTitle, folderTitle } = extractExeAndFolderTitles(selected);
+      const primaryTitle = inferGameTitleFromPath(selected);
+      const shouldAutoSearch = Boolean(!editingGame && (exeTitle || folderTitle));
+      if (primaryTitle) {
+        setTitle((prev) => (!editingGame || !prev.trim() ? primaryTitle : prev));
+        setOnlineQuery(primaryTitle);
+      }
+      if (shouldAutoSearch && onSearchOnline) {
+        setError('');
+        setOnlineOpen(true);
+        setOnlineLoading(true);
+        setOnlineIndex(0);
+        try {
+          const candidates: string[] = [];
+          if (exeTitle) candidates.push(exeTitle);
+          if (folderTitle && folderTitle.toLowerCase() !== exeTitle.toLowerCase()) {
+            candidates.push(folderTitle);
+          }
+          const folderWords = folderTitle.split(/\s+/).filter(Boolean);
+          if (folderWords.length > 3) {
+            candidates.push(folderWords.slice(0, 3).join(' '));
+          }
+
+          let hits: SearchResult[] = [];
+          let matchedQuery = primaryTitle;
+          for (const q of candidates) {
+            const found = (await onSearchOnline(q)) || [];
+            if (found.length > 0) {
+              hits = found;
+              matchedQuery = q;
+              break;
+            }
+          }
+          setOnlineQuery(matchedQuery);
+          setOnlineResults(hits);
+          if (hits.length > 0) {
+            await applySteamPreview(hits[0]);
+          } else if (folderTitle) {
+            setTitle(folderTitle);
+            setOnlineQuery(folderTitle);
+          }
+        } catch (searchErr) {
+          setError(String(searchErr));
+        } finally {
+          setOnlineLoading(false);
+        }
+      }
     } catch (err) {
       setError(String(err));
     }
-  }, [onPickExecutable]);
+  }, [onPickExecutable, editingGame, onSearchOnline, applySteamPreview]);
 
   const handlePickCover = useCallback(async () => {
     try {
@@ -239,7 +452,12 @@ export const GameModal: React.FC<GameModalProps> = ({
 
   const handleApplyOnlineResult = useCallback(
     async (item: SearchResult) => {
-      if (!editingGame || !onApplyOnline || applyingAppId !== null) return;
+      if (applyingAppId !== null) return;
+      if (!editingGame || !onApplyOnline) {
+        await applySteamPreview(item);
+        setOnlineOpen(false);
+        return;
+      }
       setError('');
       setApplyingAppId(item.appId);
       try {
@@ -256,7 +474,7 @@ export const GameModal: React.FC<GameModalProps> = ({
         setApplyingAppId(null);
       }
     },
-    [editingGame, onApplyOnline, applyingAppId]
+    [editingGame, onApplyOnline, applyingAppId, applySteamPreview]
   );
 
   const handleSave = useCallback(async () => {
@@ -264,7 +482,7 @@ export const GameModal: React.FC<GameModalProps> = ({
     setError('');
     if (!executablePath.trim()) {
       setError('Selecione o executável (.exe) do jogo.');
-      setAdvancedOpen(true);
+      if (editingGame) setAdvancedOpen(true);
       setFocusRow('pick-exe');
       return;
     }
@@ -289,7 +507,8 @@ export const GameModal: React.FC<GameModalProps> = ({
           preLaunchScript: preLaunchScript.trim(),
           postExitScript: postExitScript.trim(),
         },
-        editingGame?.id
+        editingGame?.id,
+        pendingAppId ?? undefined
       );
       onClose();
     } catch (err) {
@@ -315,6 +534,7 @@ export const GameModal: React.FC<GameModalProps> = ({
     preLaunchScript,
     postExitScript,
     editingGame,
+    pendingAppId,
     onSave,
     onClose,
   ]);
@@ -413,11 +633,14 @@ export const GameModal: React.FC<GameModalProps> = ({
   }, [editingGame, onDelete, confirmDelete, handleDelete, onClose, saving, handleSave]);
 
   const visibleRows = useMemo<FocusRowId[]>(() => {
-    const rows: FocusRowId[] = ['name', 'xinput', 'artwork', 'advanced'];
+    if (!editingGame) {
+      return ['pick-exe', 'artwork', 'name', 'xinput', 'advanced', 'footer'];
+    }
+    const rows: FocusRowId[] = ['artwork', 'name', 'xinput', 'advanced'];
     if (advancedOpen) rows.push('pick-exe');
     rows.push('footer');
     return rows;
-  }, [advancedOpen]);
+  }, [editingGame, advancedOpen]);
 
   useEffect(() => {
     if (!visibleRows.includes(focusRow)) {
@@ -571,10 +794,14 @@ export const GameModal: React.FC<GameModalProps> = ({
 
   const displayedCover = coverDataUrl || onlineCoverUrl;
   const displayedHero = heroDataUrl || onlineHeroUrl;
+  const showingStoresTab = !editingGame && addMode === 'stores';
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal game-modal-compact" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`modal game-modal-compact ${showingStoresTab ? 'is-stores-tab' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <h2>{editingGame ? 'Editar jogo' : 'Adicionar jogo'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
@@ -582,6 +809,76 @@ export const GameModal: React.FC<GameModalProps> = ({
           </button>
         </div>
 
+        {!editingGame && hasStoreConnections && (
+          <div className="dm-tabs gm-mode-tabs" role="tablist" aria-label="Modo de adição">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={addMode === 'manual'}
+              className={addMode === 'manual' ? 'active' : ''}
+              onClick={() => setAddMode('manual')}
+            >
+              Adicionar manualmente
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={addMode === 'stores'}
+              className={addMode === 'stores' ? 'active' : ''}
+              onClick={() => setAddMode('stores')}
+            >
+              Conectar lojas
+            </button>
+          </div>
+        )}
+
+        {showingStoresTab ? (
+          <div className="modal-body gm-stores-body">
+            <div className="gm-store-pills" role="tablist" aria-label="Escolher loja">
+              {CONNECT_STORES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedStore === st.id}
+                  className={`gm-store-pill ${selectedStore === st.id ? 'active' : ''}`}
+                  onClick={() => setSelectedStore(st.id)}
+                >
+                  <StoreBrandIcon storeId={st.id} storeName={st.label} size={16} />
+                  <span>{st.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {selectedStore === 'steam' && steamSettings && onDetectLocalSteamAccounts && onStartSteamLogin && onCancelSteamLogin && onConnectSteamManual && onDisconnectSteam && onSyncSteam ? (
+              <SteamModal
+                isOpen={true}
+                embedded={true}
+                steamSettings={steamSettings}
+                progress={steamSyncProgress || null}
+                onClose={onClose}
+                onDetectLocalAccounts={onDetectLocalSteamAccounts}
+                onStartLogin={onStartSteamLogin}
+                onCancelLogin={onCancelSteamLogin}
+                onConnectManual={onConnectSteamManual}
+                onDisconnect={onDisconnectSteam}
+                onSync={onSyncSteam}
+              />
+            ) : selectedStore !== 'steam' && onScanStore && onImportStoreGames ? (
+              <StoreSyncModal
+                storeId={selectedStore}
+                embedded={true}
+                onClose={onClose}
+                onScanStore={onScanStore}
+                onImportGames={onImportStoreGames}
+              />
+            ) : (
+              <div className="store-empty-box">
+                <strong>Integração indisponível nesta sessão.</strong>
+              </div>
+            )}
+          </div>
+        ) : (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -615,60 +912,67 @@ export const GameModal: React.FC<GameModalProps> = ({
             </div>
           )}
 
-          {/* Row 1: Name */}
-          <label
-            className={`field gm-row ${focusRow === 'name' ? 'focused' : ''}`}
-            onMouseEnter={() => setFocusRow('name')}
-          >
-            <span>Nome do jogo</span>
-            <input
-              ref={nameInputRef}
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Hollow Knight"
-            />
-          </label>
-
-          {/* Row 2: XInput Toggle */}
-          <label
-            className={`toggle-card gm-row gm-toggle-row ${
-              focusRow === 'xinput' ? 'focused' : ''
-            }`}
-            onMouseEnter={() => setFocusRow('xinput')}
-          >
-            <input
-              type="checkbox"
-              checked={emulateXInput}
-              onChange={(e) => setEmulateXInput(e.target.checked)}
-            />
-            <div>
-              <strong>Emular controle Xbox 360 (XInput)</strong>
-              <small>
-                Ativa o input-bridge automaticamente ao abrir o jogo e desliga ao fechar.
+          {/* Row 1 (new game): Executable Path (.exe) */}
+          {!editingGame && (
+            <div className={`field gm-row ${isGamepadMode && focusRow === 'pick-exe' ? 'focused' : ''}`}>
+              <span>Caminho do jogo (executável .exe)</span>
+              <div className="input-row">
+                <input
+                  type="text"
+                  value={executablePath}
+                  onChange={(e) => setExecutablePath(e.target.value)}
+                  placeholder="C:\Jogos\MeuJogo\game.exe"
+                />
+                <button
+                  type="button"
+                  className={`btn ${executablePath.trim() ? 'btn-secondary' : 'btn-primary'} ${
+                    isGamepadMode && focusRow === 'pick-exe' ? 'gm-btn-focused' : ''
+                  }`}
+                  onClick={handlePickExe}
+                >
+                  Procurar
+                </button>
+              </div>
+              <small style={{ color: 'var(--text-muted, #94a3b8)', fontSize: 12 }}>
+                Ao escolher o .exe, buscamos o nome, a capa e o banner automaticamente.
               </small>
             </div>
-            <span className={`gm-switch-pill ${emulateXInput ? 'on' : ''}`}>
-              {emulateXInput ? 'Ligado' : 'Desligado'}
-            </span>
-          </label>
+          )}
 
-          {/* Row 3: Artwork */}
-          <div
-            className={`gm-art-card gm-row ${focusRow === 'artwork' ? 'focused' : ''}`}
-            onMouseEnter={() => setFocusRow('artwork')}
-          >
+          {/* Row 2: Buscar capa e banner */}
+          <div className={`gm-art-card gm-row ${isGamepadMode && focusRow === 'artwork' ? 'focused' : ''}`}>
+            <span className="gm-field-label">Buscar capa e banner</span>
             <div className="gm-art-previews">
               <div className="cover-preview gm-mini-cover">
-                {displayedCover ? (
-                  <img src={displayedCover} alt="Prévia da capa" />
+                {displayedCover && !coverImgBroken ? (
+                  <img
+                    src={displayedCover}
+                    alt="Prévia da capa"
+                    onError={() => {
+                      if (!coverDataUrl && onlineCoverFallback && onlineCoverUrl !== onlineCoverFallback) {
+                        setOnlineCoverUrl(onlineCoverFallback);
+                      } else {
+                        setCoverImgBroken(true);
+                      }
+                    }}
+                  />
                 ) : (
                   <span>Capa</span>
                 )}
               </div>
               <div className="hero-preview gm-mini-hero">
-                {displayedHero ? (
-                  <img src={displayedHero} alt="Prévia do banner" />
+                {displayedHero && !heroImgBroken ? (
+                  <img
+                    src={displayedHero}
+                    alt="Prévia do banner"
+                    onError={() => {
+                      if (!heroDataUrl && onlineCoverFallback && onlineHeroUrl !== onlineCoverFallback) {
+                        setOnlineHeroUrl(onlineCoverFallback);
+                      } else {
+                        setHeroImgBroken(true);
+                      }
+                    }}
+                  />
                 ) : (
                   <span>Banner</span>
                 )}
@@ -677,7 +981,7 @@ export const GameModal: React.FC<GameModalProps> = ({
 
             <div className="gm-art-buttons">
               {artworkButtons.map((btn, idx) => {
-                const isBtnFocused = focusRow === 'artwork' && artBtnIdx === idx;
+                const isBtnFocused = isGamepadMode && focusRow === 'artwork' && artBtnIdx === idx;
                 return (
                   <button
                     key={btn.id}
@@ -685,10 +989,6 @@ export const GameModal: React.FC<GameModalProps> = ({
                     className={`btn btn-sm ${btn.primary ? 'btn-primary' : 'btn-secondary'} ${
                       isBtnFocused ? 'gm-btn-focused' : ''
                     }`}
-                    onMouseEnter={() => {
-                      setFocusRow('artwork');
-                      setArtBtnIdx(idx);
-                    }}
                     onClick={btn.onSelect}
                   >
                     {btn.label}
@@ -748,9 +1048,8 @@ export const GameModal: React.FC<GameModalProps> = ({
                         onlineItemRefs.current[idx] = el;
                       }}
                       type="button"
-                      className={`online-result-item ${idx === onlineIndex ? 'focused' : ''}`}
+                      className={`online-result-item ${isGamepadMode && idx === onlineIndex ? 'focused' : ''}`}
                       disabled={applyingAppId !== null}
-                      onMouseEnter={() => setOnlineIndex(idx)}
                       onClick={() => handleApplyOnlineResult(item)}
                     >
                       {item.tinyImage ? (
@@ -760,7 +1059,7 @@ export const GameModal: React.FC<GameModalProps> = ({
                       )}
                       <span className="online-result-name">{item.name}</span>
                       <span className="online-apply-badge">
-                        {applyingAppId === item.appId ? 'Aplicando...' : 'Aplicar'}
+                        {applyingAppId === item.appId ? 'Aplicando...' : pendingAppId === item.appId ? 'Selecionado' : 'Aplicar'}
                       </span>
                     </button>
                   ))
@@ -768,6 +1067,40 @@ export const GameModal: React.FC<GameModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Row 3: Name */}
+          <label className={`field gm-row ${isGamepadMode && focusRow === 'name' ? 'focused' : ''}`}>
+            <span>Nome do jogo</span>
+            <input
+              ref={nameInputRef}
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ex: Hollow Knight"
+            />
+          </label>
+
+          {/* Row 4: XInput Toggle */}
+          <label
+            className={`toggle-card gm-row gm-toggle-row ${
+              isGamepadMode && focusRow === 'xinput' ? 'focused' : ''
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={emulateXInput}
+              onChange={(e) => setEmulateXInput(e.target.checked)}
+            />
+            <div>
+              <strong>Emular controle Xbox 360 (XInput)</strong>
+              <small>
+                Ativa o input-bridge automaticamente ao abrir o jogo e desliga ao fechar.
+              </small>
+            </div>
+            <span className={`gm-switch-pill ${emulateXInput ? 'on' : ''}`}>
+              {emulateXInput ? 'Ligado' : 'Desligado'}
+            </span>
+          </label>
 
           {/* Desktop-only Curation: Status, Platform, Tags, Multi Launch Options & Scripts */}
           {isDesktopMode && (
@@ -798,30 +1131,22 @@ export const GameModal: React.FC<GameModalProps> = ({
 
               {desktopSection === 'general' && (
                 <div className="gm-desktop-body">
-                  <div className="field-grid">
-                    <label className="field">
-                      <span>Status de conclusão</span>
-                      <select
-                        value={completionStatus}
-                        onChange={(e) => setCompletionStatus(e.target.value as CompletionStatus)}
-                      >
-                        {STATUS_CHOICES.map((ch) => (
-                          <option key={ch.value || 'none'} value={ch.value}>
-                            {ch.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>Plataforma</span>
-                      <input
-                        type="text"
-                        value={platform}
-                        placeholder="Ex.: PC, PlayStation 2, Switch..."
-                        onChange={(e) => setPlatform(e.target.value)}
-                      />
-                    </label>
-                  </div>
+                  <label className="field">
+                    <span>Status de conclusão</span>
+                    <select
+                      value={completionStatus}
+                      onChange={(e) => setCompletionStatus(e.target.value as CompletionStatus)}
+                    >
+                      {STATUS_CHOICES.map((ch) => (
+                        <option key={ch.value || 'none'} value={ch.value}>
+                          {ch.label}
+                        </option>
+                      ))}
+                    </select>
+                    <small style={{ color: 'var(--text-muted, #94a3b8)', fontSize: 11.5 }}>
+                      Atualiza automaticamente ao jogar, conquistar troféus ou ficar inativo.
+                    </small>
+                  </label>
 
                   <div className="field">
                     <span>Tags personalizadas</span>
@@ -961,43 +1286,45 @@ export const GameModal: React.FC<GameModalProps> = ({
             </div>
           )}
 
-          {/* Row 4: Collapsible Advanced Section */}
+          {/* Row 5: Collapsible Advanced Section */}
           <button
             type="button"
-            className={`gm-advanced-toggle gm-row ${focusRow === 'advanced' ? 'focused' : ''}`}
+            className={`gm-advanced-toggle gm-row ${isGamepadMode && focusRow === 'advanced' ? 'focused' : ''}`}
             aria-expanded={advancedOpen}
-            onMouseEnter={() => setFocusRow('advanced')}
             onClick={() => setAdvancedOpen((v) => !v)}
           >
-            <span>Opções avançadas (executável, pasta e argumentos)</span>
+            <span>
+              {editingGame
+                ? 'Opções avançadas (executável, pasta e argumentos)'
+                : 'Opções avançadas (pasta de trabalho e argumentos)'}
+            </span>
             <span>{advancedOpen ? '▲' : '▼'}</span>
           </button>
 
           {advancedOpen && (
             <div className="gm-advanced-body">
-              <div
-                className={`field gm-row ${focusRow === 'pick-exe' ? 'focused' : ''}`}
-                onMouseEnter={() => setFocusRow('pick-exe')}
-              >
-                <span>Executável (.exe ou link Steam)</span>
-                <div className="input-row">
-                  <input
-                    type="text"
-                    value={executablePath}
-                    onChange={(e) => setExecutablePath(e.target.value)}
-                    placeholder="C:\Jogos\MeuJogo\game.exe"
-                  />
-                  <button
-                    type="button"
-                    className={`btn btn-secondary ${
-                      focusRow === 'pick-exe' ? 'gm-btn-focused' : ''
-                    }`}
-                    onClick={handlePickExe}
-                  >
-                    Procurar
-                  </button>
+              {editingGame && (
+                <div className={`field gm-row ${isGamepadMode && focusRow === 'pick-exe' ? 'focused' : ''}`}>
+                  <span>Executável (.exe ou link Steam)</span>
+                  <div className="input-row">
+                    <input
+                      type="text"
+                      value={executablePath}
+                      onChange={(e) => setExecutablePath(e.target.value)}
+                      placeholder="C:\Jogos\MeuJogo\game.exe"
+                    />
+                    <button
+                      type="button"
+                      className={`btn btn-secondary ${
+                        isGamepadMode && focusRow === 'pick-exe' ? 'gm-btn-focused' : ''
+                      }`}
+                      onClick={handlePickExe}
+                    >
+                      Procurar
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="field-grid">
                 <label className="field">
@@ -1024,23 +1351,16 @@ export const GameModal: React.FC<GameModalProps> = ({
 
           {error && <div className="error-banner">{error}</div>}
 
-          {/* Row 5: Footer */}
-          <div
-            className={`modal-footer gm-footer ${focusRow === 'footer' ? 'focused' : ''}`}
-            onMouseEnter={() => setFocusRow('footer')}
-          >
+          {/* Row 6: Footer */}
+          <div className={`modal-footer gm-footer ${isGamepadMode && focusRow === 'footer' ? 'focused' : ''}`}>
             <div className="gm-footer-left">
               {footerButtons.slice(0, editingGame && onDelete ? 1 : 0).map((btn, idx) => {
-                const isBtnFocused = focusRow === 'footer' && footerBtnIdx === idx;
+                const isBtnFocused = isGamepadMode && focusRow === 'footer' && footerBtnIdx === idx;
                 return (
                   <button
                     key={btn.id}
                     type="button"
                     className={`btn btn-danger ${isBtnFocused ? 'gm-btn-focused' : ''}`}
-                    onMouseEnter={() => {
-                      setFocusRow('footer');
-                      setFooterBtnIdx(idx);
-                    }}
                     onClick={btn.onSelect}
                     disabled={saving}
                   >
@@ -1053,7 +1373,7 @@ export const GameModal: React.FC<GameModalProps> = ({
             <div className="footer-right">
               {footerButtons.slice(editingGame && onDelete ? 1 : 0).map((btn, offset) => {
                 const idx = offset + (editingGame && onDelete ? 1 : 0);
-                const isBtnFocused = focusRow === 'footer' && footerBtnIdx === idx;
+                const isBtnFocused = isGamepadMode && focusRow === 'footer' && footerBtnIdx === idx;
                 return (
                   <button
                     key={btn.id}
@@ -1061,10 +1381,6 @@ export const GameModal: React.FC<GameModalProps> = ({
                     className={`btn ${
                       btn.kind === 'primary' ? 'btn-primary' : 'btn-ghost'
                     } ${isBtnFocused ? 'gm-btn-focused' : ''}`}
-                    onMouseEnter={() => {
-                      setFocusRow('footer');
-                      setFooterBtnIdx(idx);
-                    }}
                     onClick={btn.onSelect}
                     disabled={saving}
                   >
@@ -1075,12 +1391,15 @@ export const GameModal: React.FC<GameModalProps> = ({
             </div>
           </div>
 
-          <div className="gm-prompts">
-            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-            <PromptItem mode={inputMode} action="confirm" label="Confirmar" />
-            <PromptItem mode={inputMode} action="back" label="Fechar" />
-          </div>
+          {isGamepadMode && (
+            <div className="gm-prompts">
+              <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+              <PromptItem mode={inputMode} action="confirm" label="Confirmar" />
+              <PromptItem mode={inputMode} action="back" label="Fechar" />
+            </div>
+          )}
         </form>
+        )}
       </div>
     </div>
   );

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"pixelnite/internal/appdata"
 )
 
 // ControllerSettings holds DS4 lightbar preferences and advanced input calibration.
@@ -40,7 +42,7 @@ type Settings struct {
 	StartFullscreen            bool               `json:"startFullscreen"`
 	UISoundsEnabled            bool               `json:"uiSoundsEnabled"`
 	TrophyNotificationsEnabled bool               `json:"trophyNotificationsEnabled"`
-	Theme                      string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox" | "steamdeck"
+	Theme                      string             `json:"theme"` // "pixelnite" | "ps5" | "ps4" | "xbox" | "steamdeck" | "switch"
 	ScanFolders           []string           `json:"scanFolders"`
 	Controller            ControllerSettings `json:"controller"`
 	Steam                 SteamSettings      `json:"steam"`
@@ -92,11 +94,7 @@ func defaultSettings() Settings {
 
 // NewStore opens or creates the settings store.
 func NewStore() (*Store, error) {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		configDir = "."
-	}
-	dir := filepath.Join(configDir, "pixelnite")
+	dir := appdata.Dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -140,7 +138,7 @@ func (s *Store) normalizeLocked() {
 	}
 	s.data.IntroVideoVolume = clampInt(s.data.IntroVideoVolume, 0, 100)
 	switch s.data.Theme {
-	case "pixelnite", "ps5", "ps4", "xbox", "steamdeck":
+	case "pixelnite", "ps5", "ps4", "xbox", "steamdeck", "switch":
 	default:
 		s.data.Theme = "pixelnite"
 	}
@@ -148,7 +146,7 @@ func (s *Store) normalizeLocked() {
 	cleanedVideos := map[string]string{}
 	for key, val := range s.data.IntroVideoByTheme {
 		switch key {
-		case "pixelnite", "ps5", "ps4", "xbox", "steamdeck":
+		case "pixelnite", "ps5", "ps4", "xbox", "steamdeck", "switch":
 			trimmed := strings.TrimSpace(val)
 			if trimmed != "" {
 				cleanedVideos[key] = trimmed

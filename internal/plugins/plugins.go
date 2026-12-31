@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"pixelnite/internal/appdata"
 	"pixelnite/internal/winproc"
 )
 
@@ -84,11 +85,7 @@ type Manager struct {
 
 // NewManager opens or initializes the default plugins manager under %AppData%/pixelnite/.
 func NewManager() (*Manager, error) {
-	cfgDir, err := os.UserConfigDir()
-	if err != nil {
-		cfgDir = "."
-	}
-	base := filepath.Join(cfgDir, "pixelnite")
+	base := appdata.Dir()
 	return NewManagerAt(filepath.Join(base, "plugins"), filepath.Join(base, "global-scripts.json"))
 }
 

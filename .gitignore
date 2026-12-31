@@ -14,3 +14,15 @@ drivers/*.exe
 .DS_Store
 Thumbs.db
 arqu/
+
+# Local databases & user data (never commit)
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+library.json
+settings.json
+wishlist.json
+emulators.json
+global-scripts.json
+captures.json

@@ -73,3 +73,24 @@ func TestStoreLifecycleAndSecurity(t *testing.T) {
 		t.Fatalf("expected capture file to be removed, stat err=%v", err)
 	}
 }
+
+func TestEncodeImageAsDIB(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	// Top-left (0,0): red, Bottom-left (0,1): blue
+	img.SetRGBA(0, 0, color.RGBA{R: 255, G: 0, B: 0, A: 255})
+	img.SetRGBA(0, 1, color.RGBA{R: 0, G: 0, B: 255, A: 255})
+
+	dib := encodeImageAsDIB(img)
+	const wantLen = 40 + 2*2*4
+	if len(dib) != wantLen {
+		t.Fatalf("expected DIB len %d, got %d", wantLen, len(dib))
+	}
+	// Bottom-up: first pixel in buffer is bottom-left (0,1) = blue -> BGRA(255, 0, 0, 255)
+	if dib[40] != 255 || dib[41] != 0 || dib[42] != 0 || dib[43] != 255 {
+		t.Fatalf("expected bottom-left BGRA(255,0,0,255), got (%d,%d,%d,%d)", dib[40], dib[41], dib[42], dib[43])
+	}
+	// Top-left (0,0) sits on row 1 of bottom-up DIB (offset 40 + 2*4 = 48): red -> BGRA(0, 0, 255, 255)
+	if dib[48] != 0 || dib[49] != 0 || dib[50] != 255 || dib[51] != 255 {
+		t.Fatalf("expected top-left BGRA(0,0,255,255), got (%d,%d,%d,%d)", dib[48], dib[49], dib[50], dib[51])
+	}
+}

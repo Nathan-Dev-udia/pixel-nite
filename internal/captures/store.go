@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"pixelnite/internal/appdata"
 )
 
 // Capture stores metadata for a saved screenshot or imported capture.
@@ -39,11 +41,7 @@ type Store struct {
 
 // NewStore opens or creates the default captures store.
 func NewStore() (*Store, error) {
-	cfgDir, err := os.UserConfigDir()
-	if err != nil {
-		return nil, err
-	}
-	return NewStoreAtDir(filepath.Join(cfgDir, "pixelnite", "captures"))
+	return NewStoreAtDir(filepath.Join(appdata.Dir(), "captures"))
 }
 
 // NewStoreAtDir opens or creates a captures store in the specified directory.
@@ -244,6 +242,23 @@ func (s *Store) ImportFile(srcPath, gameID, gameTitle string) (Capture, error) {
 		return Capture{}, err
 	}
 	return cap, nil
+}
+
+// FilePathByID resolves the full on-disk path for a capture ID, rejecting missing or unsafe filenames.
+func (s *Store) FilePathByID(id string) (string, error) {
+	s.mu.RLock()
+	fileName := ""
+	for _, c := range s.items {
+		if c.ID == id {
+			fileName = c.FileName
+			break
+		}
+	}
+	s.mu.RUnlock()
+	if fileName == "" {
+		return "", errors.New("captura não encontrada")
+	}
+	return s.FilePath(fileName)
 }
 
 // Delete removes a capture entry and its underlying file.

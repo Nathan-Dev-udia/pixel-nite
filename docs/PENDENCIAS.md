@@ -21,18 +21,23 @@ Lista de melhorias concluídas e itens planejados para as próximas versões do 
 - [x] **Instalador Windows (NSIS), CI/CD e atualização in-place** — GitHub Actions gerando instalador + bundle `.zip` + `SHA256SUMS.txt` com release notes automáticas e atualização direta pelo controle.
 - [x] **Sidecar C# (`Pixelnite.InputBridge`) standalone** — publicado como executável único `self-contained` (`win-x64`), sem exigir `.NET 10 Runtime` instalado no PC do usuário.
 - [x] **Auto-updater endurecido** — allowlist de domínios HTTPS oficiais do GitHub (incluindo redirecionamentos) e validação `SHA-256` antes de extrair ou executar atualizações.
-- [x] **Fundo animado no tema PS4, tela cheia inicial e volume do vídeo de abertura** — ondas suaves em movimento contínuo no PS4, opção para iniciar sempre em tela cheia e slider de volume (0–100%).
+- [x] **Fundo animado no tema PS4, tela cheia inicial e volume do vídeo de abertura** — ondas suaves em movimento contínuo no PS4, opção para iniciar sempre em tela cheia e slider de volume (0–100%, em passos de 10).
+- [x] **Layouts dedicados Nintendo Switch (Dark) e Xbox Series X|S** — telas `Home`, `Todos os Softwares`, `Álbum`, `Perfil/Atividade`, `Meus jogos e apps` e `Configurações` dedicadas, fiéis às referências visuais.
+- [x] **Capturas agrupadas por jogo + Copiar imagem nativo (`Ctrl+C`)** — pastas por jogo no Desktop e cópia direta para a área de transferência do Windows via Win32 `CF_DIB`.
+- [x] **Modal "Adicionar jogo" em 2 abas + Status automático** — aba manual (`.exe` em primeiro lugar com busca/prévia automática na Steam) e aba `Conectar lojas`; status automático (`Não iniciado`, `Jogando`, `Na fila`, `Zerado`, `Platinado`, `Pausado` após 10,5 dias e `Abandonado` após 30 dias).
+- [x] **Loja aprimorada & auto-cura de capas Steam** — carrosséis paginados sem cortes, categoria `Simulação` filtrada, validação estrita de títulos/AppIDs, novo ícone/nome `"Loja"` e atualização automática de capas antigas da Steam no startup.
+- [x] **Banco de dados `dev` isolado & segurança de release (Issue #1)** — `%AppData%\pixelnite-dev\` separado da produção, `CODE_SIGNING_POLICY.md`, `actions/attest-build-provenance@v2`, `SHA256SUMS.txt` e hooks opcionais de VirusTotal e SignPath.io.
 
 ## Próximas melhorias planejadas
 
 ### Interface & Temas
-- [ ] **Editor e criador de layouts/temas declarativos** — permitir personalizar e criar novos fronts (sem execução de código arbitrário) com preview ao vivo e **exportação/importação segura em JSON/ZIP** pela comunidade.
-- [ ] **Trailer de fundo automático na Biblioteca** — reproduzir opcionalmente o trailer do jogo em segundo plano na tela de detalhes da biblioteca.
+- [ ] **Editor e criador de layouts/temas declarativos** ([#6](https://github.com/Nathan-Dev-udia/pixel-nite/issues/6)) — permitir personalizar e criar novos fronts (sem execução de código arbitrário) com preview ao vivo e **exportação/importação segura em JSON/ZIP** pela comunidade.
+- [ ] **Trailer de fundo automático na Biblioteca** ([#7](https://github.com/Nathan-Dev-udia/pixel-nite/issues/7)) — reproduzir opcionalmente o trailer do jogo em segundo plano na tela de detalhes da biblioteca.
 
 ### Integrações & Nuvem
-- [ ] **Integração opcional com Hydra Launcher** — importar jogos e metadados gerenciados pelo Hydra.
-- [ ] **Sincronização em nuvem (ex.: Firebase)** — salvar e sincronizar biblioteca, tempo jogado, configurações e backups entre dispositivos.
+- [ ] **Integração opcional com Hydra Launcher** ([#8](https://github.com/Nathan-Dev-udia/pixel-nite/issues/8)) — importar jogos e metadados gerenciados pelo Hydra.
+- [ ] **Sincronização em nuvem (ex.: Firebase)** ([#9](https://github.com/Nathan-Dev-udia/pixel-nite/issues/9)) — salvar e sincronizar biblioteca, tempo jogado, configurações e backups entre dispositivos.
 
 ### Distribuição & Segurança
-- [ ] **Assinatura digital (code signing) do instalador Windows** — avaliar SignPath.io (open-source) ou Azure Trusted Signing para eliminar o aviso do Windows Defender SmartScreen.
-- [ ] **Link de relatório do VirusTotal nas notas da release** — publicar link público do scan do instalador junto ao `SHA256SUMS.txt`.
+- [ ] **Assinatura digital (code signing) do instalador Windows** ([#1](https://github.com/Nathan-Dev-udia/pixel-nite/issues/1)) — avaliar SignPath.io (open-source) ou Azure Trusted Signing para eliminar o aviso do Windows Defender SmartScreen.
+- [ ] **Link de relatório do VirusTotal nas notas da release** ([#1](https://github.com/Nathan-Dev-udia/pixel-nite/issues/1)) — publicar link público do scan do instalador junto ao `SHA256SUMS.txt`.

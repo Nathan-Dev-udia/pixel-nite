@@ -11,6 +11,7 @@ import {
 
 interface SteamModalProps {
   isOpen: boolean;
+  embedded?: boolean;
   steamSettings: SteamSettings;
   progress: SteamSyncProgress | null;
   onClose: () => void;
@@ -37,6 +38,7 @@ function formatSyncTime(iso?: string): string {
 
 export const SteamModal: React.FC<SteamModalProps> = ({
   isOpen,
+  embedded = false,
   steamSettings,
   progress,
   onClose,
@@ -157,22 +159,9 @@ export const SteamModal: React.FC<SteamModalProps> = ({
       ? Math.min(100, Math.round((progress.current / progress.total) * 100))
       : 0;
 
-  return (
-    <div className="modal-backdrop" onClick={handleClose}>
-      <div className="modal steam-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <h2>Sincronizar com a Steam</h2>
-            <small className="scan-subtitle">
-              Conecte sua conta para importar jogos, horas jogadas e conquistas
-            </small>
-          </div>
-          <button type="button" className="icon-btn" onClick={handleClose} aria-label="Fechar">
-            ✕
-          </button>
-        </div>
-
-        <div className="modal-body steam-modal-body">
+  const innerContent = (
+    <>
+      <div className={embedded ? 'steam-modal-body gm-embedded-body' : 'modal-body steam-modal-body'}>
           {!isConnected ? (
             <>
               <section className="steam-card steam-login-hero">
@@ -386,10 +375,12 @@ export const SteamModal: React.FC<SteamModalProps> = ({
           {error && <div className="steam-error-box">{error}</div>}
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={handleClose}>
-            Fechar
-          </button>
+        <div className={embedded ? 'gm-embedded-footer' : 'modal-footer'}>
+          {!embedded && (
+            <button type="button" className="btn btn-secondary" onClick={handleClose}>
+              Fechar
+            </button>
+          )}
           {isConnected && (
             <button
               type="button"
@@ -401,6 +392,28 @@ export const SteamModal: React.FC<SteamModalProps> = ({
             </button>
           )}
         </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="gm-embedded-store">{innerContent}</div>;
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={handleClose}>
+      <div className="modal steam-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div>
+            <h2>Sincronizar com a Steam</h2>
+            <small className="scan-subtitle">
+              Conecte sua conta para importar jogos, horas jogadas e conquistas
+            </small>
+          </div>
+          <button type="button" className="icon-btn" onClick={handleClose} aria-label="Fechar">
+            ✕
+          </button>
+        </div>
+        {innerContent}
       </div>
     </div>
   );

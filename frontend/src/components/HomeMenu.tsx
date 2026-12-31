@@ -91,6 +91,7 @@ export interface HomeMenuProps {
   capturesCount: number;
   clockText: string;
   settings: AppSettings;
+  displayTheme?: UITheme;
   inputMode: InputMode;
   navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
   onClose: () => void;
@@ -409,6 +410,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   capturesCount,
   clockText,
   settings,
+  displayTheme,
   inputMode,
   navHandlerRef,
   onClose,
@@ -445,12 +447,14 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   installingVigem,
   onInstallVigem,
 }) => {
-  const theme = settings.theme;
+  const theme = displayTheme || settings.theme;
   const isDrillDown = theme === 'ps5' || theme === 'ps4';
+  const showShortcuts = isFullscreen || inputMode !== 'keyboard';
   const currentTheme = getThemeDefinition(theme);
   const activeIntroPath = settings.introVideoByTheme?.[settings.theme] || '';
   const introName = fileNameFromPath(activeIntroPath);
   const connectedCount = controllers.length > 0 ? controllers.length : fallbackControllers.length;
+  const [editingSliderId, setEditingSliderId] = useState<string | null>(null);
 
   const categories: SettingsCategoryDef[] = useMemo(() => {
     const controllerSummary =
@@ -477,8 +481,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
         items: [
           {
             id: 'add-game',
-            label: 'Adicionar jogo manualmente',
-            sublabel: 'Escolher executável .exe e capa manualmente',
+            label: 'Adicionar jogos e sincronizar lojas',
+            sublabel: 'Importar da Steam, Epic, GOG e outras lojas ou adicionar .exe manualmente',
             icon: 'plus',
             onSelect: onAddGame,
           },
@@ -751,19 +755,16 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           {
             id: 'intro-volume',
             label: 'Volume do vídeo de abertura',
-            sublabel: 'Volume ao iniciar o app (0% = mudo · clique ou ✕ para alternar)',
+            sublabel: 'Ajuste de 0% a 100% em passos de 10 (clique ou aperte X/Enter e use as setas)',
             badge:
               (settings.introVideoVolume ?? 100) === 0
                 ? 'Mudo (0%)'
                 : `${settings.introVideoVolume ?? 100}%`,
             rangeValue: settings.introVideoVolume ?? 100,
-            onRangeChange: onChangeIntroVolume,
+            onRangeChange: (val) => onChangeIntroVolume(Math.max(0, Math.min(100, Math.round(val / 10) * 10))),
             icon: 'sparkle',
             onSelect: () => {
-              const cur = settings.introVideoVolume ?? 100;
-              const next =
-                cur > 75 ? 75 : cur > 50 ? 50 : cur > 25 ? 25 : cur > 0 ? 0 : 100;
-              onChangeIntroVolume(next);
+              setEditingSliderId((prev) => (prev === 'intro-volume' ? null : 'intro-volume'));
             },
           },
           ...(activeIntroPath
@@ -944,6 +945,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       setItemIndex(0);
       setPaneFocus('categories');
       setActiveCategoryId(isDrillDown ? null : 'games');
+      setEditingSliderId(null);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, isDrillDown]);
@@ -993,6 +995,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     setCatIndex(idx);
     setActiveCategoryId(cat.id);
     setItemIndex(0);
+    setEditingSliderId(null);
     if (focusItems) setPaneFocus('items');
   }, []);
 
@@ -1005,6 +1008,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     paneFocus,
     isDrillDown,
     theme,
+    editingSliderId,
     onClose,
     openCategory,
   });
@@ -1017,6 +1021,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     paneFocus,
     isDrillDown,
     theme,
+    editingSliderId,
     onClose,
     openCategory,
   };
@@ -1029,6 +1034,28 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       const st = navStateRef.current;
       const cats = st.categories;
       const catCount = cats.length;
+
+      // Inline slider editing mode (steps of 10)
+      if (st.editingSliderId) {
+        const activeList = st.activeCategory?.items || [];
+        const focusedSlider = activeList.find((it) => it.id === st.editingSliderId);
+        if (focusedSlider && typeof focusedSlider.rangeValue === 'number' && focusedSlider.onRangeChange) {
+          if (action === 'right' || action === 'up') {
+            focusedSlider.onRangeChange(Math.min(100, Math.round((focusedSlider.rangeValue + 10) / 10) * 10));
+            return;
+          }
+          if (action === 'left' || action === 'down') {
+            focusedSlider.onRangeChange(Math.max(0, Math.round((focusedSlider.rangeValue - 10) / 10) * 10));
+            return;
+          }
+          if (action === 'confirm' || action === 'back') {
+            setEditingSliderId(null);
+            return;
+          }
+        } else {
+          setEditingSliderId(null);
+        }
+      }
 
       // Drill-down themes (PS5, PS4)
       if (st.isDrillDown) {
@@ -1194,37 +1221,105 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
     );
   };
 
-  const renderSystemSummary = () => (
-    <div className="settings-sys-grid">
-      <div className="settings-sys-stat">
-        <span>Visual ativo</span>
-        <strong>{currentTheme.label}</strong>
+  const renderSliderControl = (item: SettingsOptionItem) => {
+    if (typeof item.rangeValue !== 'number' || !item.onRangeChange) return null;
+    const isEditing = editingSliderId === item.id;
+    const val = Math.max(0, Math.min(100, Math.round(item.rangeValue / 10) * 10));
+    return (
+      <div
+        className={`hm-slider-group ${isEditing ? 'is-editing' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="hm-slider-step"
+          aria-label={`Diminuir ${item.label}`}
+          onClick={() => item.onRangeChange?.(Math.max(0, val - 10))}
+        >
+          −
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={10}
+          value={val}
+          className="hm-inline-slider"
+          style={{ ['--slider-pct' as string]: `${val}%` }}
+          aria-label={item.label}
+          onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
+        />
+        <button
+          type="button"
+          className="hm-slider-step"
+          aria-label={`Aumentar ${item.label}`}
+          onClick={() => item.onRangeChange?.(Math.min(100, val + 10))}
+        >
+          +
+        </button>
       </div>
-      <div className="settings-sys-stat">
-        <span>Jogos</span>
-        <strong>{gamesCount}</strong>
+    );
+  };
+
+  const renderBadge = (item: SettingsOptionItem) => {
+    if (!item.badge) return null;
+    const isVigemItem = item.id === 'refresh-bridge-sys' || item.id === 'refresh-bridge-ctrl';
+    const vigemOnline = Boolean(bridge?.vigemInstalled || bridge?.mode === 'emulating');
+    const stateClass = isVigemItem
+      ? vigemOnline
+        ? 'is-online'
+        : 'is-offline'
+      : item.active
+      ? 'is-active'
+      : '';
+    return (
+      <span className={`settings-badge ${stateClass}`}>
+        {isVigemItem ? (
+          <span className={`settings-status-dot ${vigemOnline ? 'is-online' : 'is-offline'}`} />
+        ) : (
+          item.active && <SettingsIcon name="check" className="settings-badge-check" />
+        )}
+        {item.badge}
+      </span>
+    );
+  };
+
+  const renderSystemSummary = () => {
+    const vigemOnline = Boolean(bridge?.vigemInstalled || bridge?.mode === 'emulating');
+    return (
+      <div className="settings-sys-grid">
+        <div className="settings-sys-stat">
+          <span>Visual ativo</span>
+          <strong>{currentTheme.label}</strong>
+        </div>
+        <div className="settings-sys-stat">
+          <span>Jogos</span>
+          <strong>{gamesCount}</strong>
+        </div>
+        <div className="settings-sys-stat">
+          <span>Capturas</span>
+          <strong>{capturesCount}</strong>
+        </div>
+        <div className="settings-sys-stat">
+          <span>Exibição</span>
+          <strong>{isFullscreen ? 'Tela cheia' : 'Janela'}</strong>
+        </div>
+        <div className={`settings-sys-stat wide ${vigemOnline ? 'is-online' : 'is-offline'}`}>
+          <span>Driver ViGEmBus &amp; Sidecar</span>
+          <strong className="settings-vigem-status">
+            <span className={`settings-status-dot ${vigemOnline ? 'is-online' : 'is-offline'}`} />
+            {bridge?.mode === 'emulating'
+              ? 'XInput emulando'
+              : bridge?.vigemInstalled
+              ? 'ViGEmBus pronto'
+              : 'ViGEmBus ausente'}
+          </strong>
+          {bridge?.message && <small>{bridge.message}</small>}
+        </div>
       </div>
-      <div className="settings-sys-stat">
-        <span>Capturas</span>
-        <strong>{capturesCount}</strong>
-      </div>
-      <div className="settings-sys-stat">
-        <span>Exibição</span>
-        <strong>{isFullscreen ? 'Tela cheia' : 'Janela'}</strong>
-      </div>
-      <div className="settings-sys-stat wide">
-        <span>Driver ViGEmBus &amp; Sidecar</span>
-        <strong>
-          {bridge?.mode === 'emulating'
-            ? 'XInput emulando'
-            : bridge?.vigemInstalled
-            ? 'ViGEmBus pronto'
-            : 'ViGEmBus ausente'}
-        </strong>
-        {bridge?.message && <small>{bridge.message}</small>}
-      </div>
-    </div>
-  );
+    );
+  };
 
   const renderCategoryContextPanel = (cat: SettingsCategoryDef, focusedItem?: SettingsOptionItem) => {
     const showTelemetry = cat.id === 'controller';
@@ -1296,35 +1391,38 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       </div>
     ) : null;
 
-  const renderFooterPrompts = (drillDownLevel: 'root' | 'sub' | 'split') => (
-    <footer className="settings-prompts">
-      {drillDownLevel === 'split' ? (
-        <>
-          <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-          <PromptItem mode={inputMode} action="shoulders" label="Categorias" />
-          <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
-          <PromptItem
-            mode={inputMode}
-            action="back"
-            label={paneFocus === 'items' ? 'Categorias' : 'Fechar'}
-          />
-        </>
-      ) : (
-        <>
-          <PromptItem mode={inputMode} action="dpad-ud" label="Mover" />
-          {drillDownLevel === 'sub' && (
-            <PromptItem mode={inputMode} action="shoulders" label="Categoria" />
-          )}
-          <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
-          <PromptItem
-            mode={inputMode}
-            action="back"
-            label={drillDownLevel === 'sub' ? 'Voltar' : 'Fechar'}
-          />
-        </>
-      )}
-    </footer>
-  );
+  const renderFooterPrompts = (drillDownLevel: 'root' | 'sub' | 'split') => {
+    if (!showShortcuts) return null;
+    return (
+      <footer className="settings-prompts">
+        {drillDownLevel === 'split' ? (
+          <>
+            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+            <PromptItem mode={inputMode} action="shoulders" label="Categorias" />
+            <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
+            <PromptItem
+              mode={inputMode}
+              action="back"
+              label={paneFocus === 'items' ? 'Categorias' : 'Fechar'}
+            />
+          </>
+        ) : (
+          <>
+            <PromptItem mode={inputMode} action="dpad-ud" label="Mover" />
+            {drillDownLevel === 'sub' && (
+              <PromptItem mode={inputMode} action="shoulders" label="Categoria" />
+            )}
+            <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
+            <PromptItem
+              mode={inputMode}
+              action="back"
+              label={drillDownLevel === 'sub' ? 'Voltar' : 'Fechar'}
+            />
+          </>
+        )}
+      </footer>
+    );
+  };
 
   // =========================================================================
   // 1. PlayStation 5 Layout (faithful to arqu/PS5/configs.png)
@@ -1389,7 +1487,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             <div className="ps5-cfg-root-wrap">
               <div className="ps5-cfg-list" role="menu" aria-label="Categorias de configuração">
                 {categories.map((cat, idx) => {
-                  const focused = idx === catIndex;
+                  const focused = showShortcuts && idx === catIndex;
                   return (
                     <button
                       key={cat.id}
@@ -1399,7 +1497,6 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                       type="button"
                       role="menuitem"
                       className={`ps5-cfg-row ${focused ? 'focused' : ''}`}
-                      onMouseEnter={() => setCatIndex(idx)}
                       onClick={() => openCategory(cat, idx, true)}
                     >
                       <span className="ps5-cfg-row-icon">
@@ -1423,7 +1520,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
               <div className="ps5-cfg-sub-list-wrap">
                 <div className="ps5-cfg-list" role="menu" aria-label={activeCategory.label}>
                   {activeCategory.items.map((item, idx) => {
-                    const focused = idx === itemIndex;
+                    const focused = showShortcuts && idx === itemIndex;
                     return (
                       <button
                         key={item.id}
@@ -1435,8 +1532,10 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                         className={`ps5-cfg-row ps5-cfg-sub-row ${focused ? 'focused' : ''} ${
                           item.danger ? 'danger' : ''
                         } ${item.active ? 'active' : ''}`}
-                        onMouseEnter={() => setItemIndex(idx)}
-                        onClick={item.onSelect}
+                        onClick={() => {
+                          setItemIndex(idx);
+                          item.onSelect();
+                        }}
                       >
                         <span className="ps5-cfg-row-icon">
                           <SettingsIcon name={item.icon} />
@@ -1468,26 +1567,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                               {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                             </span>
                           )}
-                          {typeof item.rangeValue === 'number' && item.onRangeChange && (
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              value={item.rangeValue}
-                              className="hm-inline-slider"
-                              aria-label={item.label}
-                              onClick={(e) => e.stopPropagation()}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
-                            />
-                          )}
-                          {item.badge && (
-                            <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
-                              {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
-                              {item.badge}
-                            </span>
-                          )}
+                          {renderSliderControl(item)}
+                          {renderBadge(item)}
                         </span>
                       </button>
                     );
@@ -1575,7 +1656,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             <div className="ps4-cfg-root-wrap">
               <div className="ps4-cfg-list" role="menu" aria-label="Categorias de configuração">
                 {categories.map((cat, idx) => {
-                  const focused = idx === catIndex;
+                  const focused = showShortcuts && idx === catIndex;
                   return (
                     <button
                       key={cat.id}
@@ -1585,7 +1666,6 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                       type="button"
                       role="menuitem"
                       className={`ps4-cfg-row ${focused ? 'focused' : ''}`}
-                      onMouseEnter={() => setCatIndex(idx)}
                       onClick={() => openCategory(cat, idx, true)}
                     >
                       <span className="ps4-cfg-icon">
@@ -1609,7 +1689,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
               <div className="ps4-cfg-sub-list-wrap">
                 <div className="ps4-cfg-list" role="menu" aria-label={activeCategory.label}>
                   {activeCategory.items.map((item, idx) => {
-                    const focused = idx === itemIndex;
+                    const focused = showShortcuts && idx === itemIndex;
                     return (
                       <button
                         key={item.id}
@@ -1621,8 +1701,10 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                         className={`ps4-cfg-row ps4-cfg-sub-row ${focused ? 'focused' : ''} ${
                           item.danger ? 'danger' : ''
                         } ${item.active ? 'active' : ''}`}
-                        onMouseEnter={() => setItemIndex(idx)}
-                        onClick={item.onSelect}
+                        onClick={() => {
+                          setItemIndex(idx);
+                          item.onSelect();
+                        }}
                       >
                         <span className="ps4-cfg-icon">
                           <SettingsIcon name={item.icon} />
@@ -1652,26 +1734,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                               {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                             </span>
                           )}
-                          {typeof item.rangeValue === 'number' && item.onRangeChange && (
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              value={item.rangeValue}
-                              className="hm-inline-slider"
-                              aria-label={item.label}
-                              onClick={(e) => e.stopPropagation()}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
-                            />
-                          )}
-                          {item.badge && (
-                            <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
-                              {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
-                              {item.badge}
-                            </span>
-                          )}
+                          {renderSliderControl(item)}
+                          {renderBadge(item)}
                         </span>
                       </button>
                     );
@@ -1693,17 +1757,21 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
         </div>
 
         <footer className="ps4-footer-bar">
-          <div className="ps4-footer-prompts">
-            <PromptItem mode={inputMode} action="confirm" label="Entrar" />
-            <PromptItem
-              mode={inputMode}
-              action="back"
-              label={activeCategory ? 'Voltar' : 'Fechar'}
-            />
-            {activeCategory && (
-              <PromptItem mode={inputMode} action="shoulders" label="Categoria" />
-            )}
-          </div>
+          {showShortcuts ? (
+            <div className="ps4-footer-prompts">
+              <PromptItem mode={inputMode} action="confirm" label="Entrar" />
+              <PromptItem
+                mode={inputMode}
+                action="back"
+                label={activeCategory ? 'Voltar' : 'Fechar'}
+              />
+              {activeCategory && (
+                <PromptItem mode={inputMode} action="shoulders" label="Categoria" />
+              )}
+            </div>
+          ) : (
+            <div />
+          )}
           <div className="ps4-footer-user">
             <img src={ondaPixelLogo} alt="Onda Pixel" />
             <span>Onda Pixel</span>
@@ -1736,7 +1804,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             </div>
             {categories.map((cat, idx) => {
               const selected = cat.id === currentCat.id;
-              const focused = selected && paneFocus === 'categories';
+              const focused = showShortcuts && selected && paneFocus === 'categories';
               return (
                 <button
                   key={cat.id}
@@ -1745,13 +1813,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                   }}
                   type="button"
                   className={`sd-cfg-cat ${selected ? 'selected' : ''} ${focused ? 'focused' : ''}`}
-                  onMouseEnter={() => {
-                    setCatIndex(idx);
-                    setActiveCategoryId(cat.id);
-                    setItemIndex(0);
-                    setPaneFocus('categories');
-                  }}
-                  onClick={() => openCategory(cat, idx, true)}
+                  onClick={() => openCategory(cat, idx, false)}
                 >
                   <SettingsIcon name={cat.icon} />
                   <span>{cat.label}</span>
@@ -1789,7 +1851,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
 
             <div className="sd-cfg-rows">
               {currentCat.items.map((item, idx) => {
-                const focused = paneFocus === 'items' && idx === itemIndex;
+                const focused = showShortcuts && paneFocus === 'items' && idx === itemIndex;
                 return (
                   <button
                     key={item.id}
@@ -1800,10 +1862,6 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                     className={`sd-cfg-row ${focused ? 'focused' : ''} ${
                       item.active ? 'active' : ''
                     } ${item.danger ? 'danger' : ''}`}
-                    onMouseEnter={() => {
-                      setPaneFocus('items');
-                      setItemIndex(idx);
-                    }}
                     onClick={() => {
                       setPaneFocus('items');
                       setItemIndex(idx);
@@ -1838,26 +1896,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                           {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                         </span>
                       )}
-                      {typeof item.rangeValue === 'number' && item.onRangeChange && (
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={item.rangeValue}
-                          className="hm-inline-slider"
-                          aria-label={item.label}
-                          onClick={(e) => e.stopPropagation()}
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
-                        />
-                      )}
-                      {item.badge && (
-                        <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
-                          {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
-                          {item.badge}
-                        </span>
-                      )}
+                      {renderSliderControl(item)}
+                      {renderBadge(item)}
                     </span>
                   </button>
                 );
@@ -1871,12 +1911,152 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             <span className="sd-steam-pill">PIXEL</span>
             <span>FECHAR</span>
           </button>
-          <div className="sd-bottom-prompts">
-            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-            <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
-            <PromptItem mode={inputMode} action="back" label="Voltar" />
-          </div>
+          {showShortcuts && (
+            <div className="sd-bottom-prompts">
+              <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+              <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
+              <PromptItem mode={inputMode} action="back" label="Voltar" />
+            </div>
+          )}
         </footer>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 2.75 Nintendo Switch Layout (faithful to arqu/nitendoswitch/)
+  // =========================================================================
+  if (theme === 'switch') {
+    const currentCat = activeCategory || categories[0];
+
+    return (
+      <div
+        className="settings-screen settings-theme-switch"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configurações do Sistema"
+      >
+        <header className="sw-sub-header">
+          <div className="sw-sub-title">
+            <SettingsIcon name="system" />
+            <h1>Configurações do Sistema</h1>
+          </div>
+          <div className="sw-sub-actions">
+            {renderRunningBanner()}
+            <span className="sw-clock">{clockText}</span>
+            <button
+              type="button"
+              className="sw-lr-btn"
+              onClick={onClose}
+              aria-label="Fechar configurações"
+            >
+              Fechar
+            </button>
+          </div>
+        </header>
+
+        <div className="sw-profile-layout sw-cfg-layout">
+          <nav className="sw-profile-nav" aria-label="Categorias">
+            {categories.map((cat, idx) => {
+              const selected = cat.id === currentCat.id;
+              const focused = showShortcuts && selected && paneFocus === 'categories';
+              return (
+                <button
+                  key={cat.id}
+                  ref={(el) => {
+                    catRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  className={`sw-side-item ${selected ? 'active' : ''} ${focused ? 'focused' : ''}`}
+                  onClick={() => openCategory(cat, idx, false)}
+                >
+                  <SettingsIcon name={cat.icon} />
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <section className="sw-cfg-content">
+            <div className="sw-cfg-head">
+              <h2>{currentCat.label}</h2>
+              <p>{currentCat.description}</p>
+            </div>
+
+            {currentCat.id === 'controller' && (
+              <div className="sw-cfg-extra">{renderTelemetryBlock()}</div>
+            )}
+
+            {currentCat.id === 'system' && (
+              <div className="sw-cfg-extra">{renderSystemSummary()}</div>
+            )}
+
+            <div className="sw-cfg-list">
+              {currentCat.items.map((item, idx) => {
+                const focused = showShortcuts && paneFocus === 'items' && idx === itemIndex;
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    className={`sw-cfg-row ${focused ? 'focused' : ''} ${
+                      item.active ? 'active' : ''
+                    } ${item.danger ? 'danger' : ''}`}
+                    onClick={() => {
+                      setPaneFocus('items');
+                      setItemIndex(idx);
+                      item.onSelect();
+                    }}
+                  >
+                    <span className="sw-cfg-row-icon">
+                      <SettingsIcon name={item.icon} />
+                    </span>
+                    <span className="sw-cfg-row-text">
+                      <strong>{item.label}</strong>
+                      {item.sublabel && <small>{item.sublabel}</small>}
+                    </span>
+                    <span className="ps5-cfg-row-end">
+                      {item.ledColor && (
+                        <span
+                          className="settings-led-dot"
+                          style={{
+                            backgroundColor: item.ledColor,
+                            boxShadow:
+                              settings.controller.lightbarMode === 'off'
+                                ? 'none'
+                                : `0 0 8px ${item.ledColor}`,
+                          }}
+                        />
+                      )}
+                      {typeof item.checked === 'boolean' && (
+                        <span
+                          className={`settings-checkbox ${item.checked ? 'is-checked' : ''}`}
+                          aria-hidden="true"
+                        >
+                          {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
+                        </span>
+                      )}
+                      {renderSliderControl(item)}
+                      {renderBadge(item)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        {showShortcuts && (
+          <footer className="sw-bottom-bar">
+            <div />
+            <div className="sw-prompts">
+              <span className="sw-prompt"><kbd>B</kbd> Voltar</span>
+              <span className="sw-prompt"><kbd>A</kbd> OK</span>
+            </div>
+          </footer>
+        )}
       </div>
     );
   }
@@ -1919,7 +2099,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           <nav className="xbox-cfg-rail" aria-label="Categorias">
             {categories.map((cat, idx) => {
               const selected = cat.id === currentCat.id;
-              const focused = selected && paneFocus === 'categories';
+              const focused = showShortcuts && selected && paneFocus === 'categories';
               return (
                 <button
                   key={cat.id}
@@ -1928,13 +2108,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                   }}
                   type="button"
                   className={`xbox-cfg-cat ${selected ? 'selected' : ''} ${focused ? 'focused' : ''}`}
-                  onMouseEnter={() => {
-                    setCatIndex(idx);
-                    setActiveCategoryId(cat.id);
-                    setItemIndex(0);
-                    setPaneFocus('categories');
-                  }}
-                  onClick={() => openCategory(cat, idx, true)}
+                  onClick={() => openCategory(cat, idx, false)}
                 >
                   <SettingsIcon name={cat.icon} />
                   <span>{cat.label}</span>
@@ -1959,7 +2133,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
 
             <div className="xbox-cfg-tile-grid">
               {currentCat.items.map((item, idx) => {
-                const focused = paneFocus === 'items' && idx === itemIndex;
+                const focused = showShortcuts && paneFocus === 'items' && idx === itemIndex;
                 return (
                   <button
                     key={item.id}
@@ -1970,10 +2144,6 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                     className={`xbox-cfg-tile ${focused ? 'focused' : ''} ${
                       item.active ? 'active' : ''
                     } ${item.danger ? 'danger' : ''}`}
-                    onMouseEnter={() => {
-                      setPaneFocus('items');
-                      setItemIndex(idx);
-                    }}
                     onClick={() => {
                       setPaneFocus('items');
                       setItemIndex(idx);
@@ -2005,26 +2175,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                             {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                           </span>
                         )}
-                        {typeof item.rangeValue === 'number' && item.onRangeChange && (
-                          <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            step={5}
-                            value={item.rangeValue}
-                            className="hm-inline-slider"
-                            aria-label={item.label}
-                            onClick={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                            onChange={(e) => item.onRangeChange?.(Number(e.target.value))}
-                          />
-                        )}
-                        {item.badge && (
-                          <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
-                            {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
-                            {item.badge}
-                          </span>
-                        )}
+                        {renderSliderControl(item)}
+                        {renderBadge(item)}
                       </span>
                     </div>
                     <strong>{item.label}</strong>
@@ -2064,7 +2216,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
           <nav className="nx-cfg-nav" aria-label="Categorias">
             {categories.map((cat, idx) => {
               const selected = cat.id === currentCat.id;
-              const focused = selected && paneFocus === 'categories';
+              const focused = showShortcuts && selected && paneFocus === 'categories';
               return (
                 <button
                   key={cat.id}
@@ -2073,13 +2225,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                   }}
                   type="button"
                   className={`nx-cfg-cat ${selected ? 'selected' : ''} ${focused ? 'focused' : ''}`}
-                  onMouseEnter={() => {
-                    setCatIndex(idx);
-                    setActiveCategoryId(cat.id);
-                    setItemIndex(0);
-                    setPaneFocus('categories');
-                  }}
-                  onClick={() => openCategory(cat, idx, true)}
+                  onClick={() => openCategory(cat, idx, false)}
                 >
                   <SettingsIcon name={cat.icon} />
                   <span className="nx-cfg-cat-label">{cat.label}</span>
@@ -2131,7 +2277,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
 
             <div className="nx-cfg-items">
               {currentCat.items.map((item, idx) => {
-                const focused = paneFocus === 'items' && idx === itemIndex;
+                const focused = showShortcuts && paneFocus === 'items' && idx === itemIndex;
                 return (
                   <button
                     key={item.id}
@@ -2142,10 +2288,6 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                     className={`nx-cfg-item ${focused ? 'focused' : ''} ${
                       item.active ? 'active' : ''
                     } ${item.danger ? 'danger' : ''}`}
-                    onMouseEnter={() => {
-                      setPaneFocus('items');
-                      setItemIndex(idx);
-                    }}
                     onClick={() => {
                       setPaneFocus('items');
                       setItemIndex(idx);
@@ -2172,13 +2314,19 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                           }}
                         />
                       )}
-                      {item.badge && (
-                        <span className={`settings-badge ${item.active ? 'is-active' : ''}`}>
-                          {item.active && <SettingsIcon name="check" className="settings-badge-check" />}
-                          {item.badge}
+                      {typeof item.checked === 'boolean' && (
+                        <span
+                          className={`settings-checkbox ${item.checked ? 'is-checked' : ''}`}
+                          aria-hidden="true"
+                        >
+                          {item.checked && <SettingsIcon name="check" className="settings-checkbox-icon" />}
                         </span>
                       )}
-                      <SettingsIcon name="chevron" className="nx-cfg-item-chevron" />
+                      {renderSliderControl(item)}
+                      {renderBadge(item)}
+                      {typeof item.rangeValue !== 'number' && (
+                        <SettingsIcon name="chevron" className="nx-cfg-item-chevron" />
+                      )}
                     </span>
                   </button>
                 );

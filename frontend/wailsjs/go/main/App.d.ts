@@ -11,8 +11,8 @@ import {inputbridge} from '../models';
 import {emulators} from '../models';
 import {plugins} from '../models';
 import {stores} from '../models';
-import {scanner} from '../models';
 import {metadata} from '../models';
+import {scanner} from '../models';
 
 export function AddGame(arg1:library.GameInput):Promise<library.Game>;
 
@@ -41,6 +41,8 @@ export function CloseActiveGame():Promise<void>;
 export function CompareStoreGameOffers(arg1:number,arg2:string):Promise<deals.GameDealGroup>;
 
 export function ConnectSteamAccount(arg1:string,arg2:string):Promise<steam.Profile>;
+
+export function CopyCaptureToClipboard(arg1:string):Promise<void>;
 
 export function DeleteCapture(arg1:string):Promise<void>;
 
@@ -137,6 +139,8 @@ export function PickExecutable():Promise<string>;
 export function PickIntroVideo():Promise<string>;
 
 export function PreviewControllerConfig(arg1:settings.ControllerSettings):Promise<void>;
+
+export function PreviewMetadataByAppID(arg1:number):Promise<metadata.GameMetadata>;
 
 export function RefreshBridgeStatus():Promise<inputbridge.Status>;
 

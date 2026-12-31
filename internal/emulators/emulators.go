@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"pixelnite/internal/appdata"
 )
 
 // EmulatorPreset defines a built-in template for popular emulators.
@@ -138,11 +140,7 @@ type Store struct {
 
 // NewStore opens or creates the default emulator profile store.
 func NewStore() (*Store, error) {
-	cfgDir, err := os.UserConfigDir()
-	if err != nil {
-		cfgDir = "."
-	}
-	dir := filepath.Join(cfgDir, "pixelnite")
+	dir := appdata.Dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}

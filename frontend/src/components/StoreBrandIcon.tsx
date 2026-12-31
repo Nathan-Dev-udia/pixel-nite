@@ -1,4 +1,68 @@
-import React from 'react';
+import React, { useId } from 'react';
+
+export const PixelniteStoreEmblem: React.FC<{ size?: number; className?: string }> = ({
+  size = 24,
+  className,
+}) => {
+  const uid = useId().replace(/:/g, '');
+  const bgId = `pn-store-bg-${uid}`;
+  const sheenId = `pn-store-sheen-${uid}`;
+  const sparkId = `pn-store-spark-${uid}`;
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      width={size}
+      height={size}
+      style={{ width: size, height: size, flexShrink: 0, display: 'block' }}
+      className={className}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={bgId} x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#22d3ee" />
+          <stop offset="52%" stopColor="#3b82f6" />
+          <stop offset="100%" stopColor="#7c3aed" />
+        </linearGradient>
+        <linearGradient id={sheenId} x1="24" y1="2" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={sparkId} x1="18" y1="18" x2="31" y2="33" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#e0f2fe" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="44" height="44" rx="13" fill={`url(#${bgId})`} />
+      <rect x="2.75" y="2.75" width="42.5" height="42.5" rx="12.25" fill="none" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="1.5" />
+      <path d="M15 2h18c6.6 0 12 5.4 12 12v3C37 12.5 11 12.5 3 17v-3C3 7.4 8.4 2 15 2Z" fill={`url(#${sheenId})`} />
+      {/* Stylized storefront handle / portal arch */}
+      <path
+        d="M17.5 17v-2a6.5 6.5 0 0 1 13 0v2"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeOpacity="0.95"
+      />
+      {/* Gamepad/tag diamond body with integrated play prism */}
+      <path
+        d="M13 18.2a2.5 2.5 0 0 1 2.48-2.2h17.04a2.5 2.5 0 0 1 2.48 2.2l1.62 14.3A4.5 4.5 0 0 1 32.15 37.5h-16.3a4.5 4.5 0 0 1-4.47-5l1.62-14.3Z"
+        fill="#0f172a"
+        fillOpacity="0.24"
+        stroke="#ffffff"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M21 22.1l8.6 5.05L21 32.2V22.1Z"
+        fill={`url(#${sparkId})`}
+        stroke="#ffffff"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
 
 export interface StoreBrandMeta {
   id: string;
@@ -131,12 +195,6 @@ export const StoreBrandIcon: React.FC<StoreBrandIconProps> = ({
         </svg>
       );
     default:
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={style} className={className} aria-hidden="true">
-          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-          <path d="M3 6h18" />
-          <path d="M16 10a4 4 0 0 1-8 0" />
-        </svg>
-      );
+      return <PixelniteStoreEmblem size={size} className={className} />;
   }
 };

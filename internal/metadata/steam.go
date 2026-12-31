@@ -266,11 +266,20 @@ func AutoFetchPTBR(title string) (GameMetadata, error) {
 	return FetchSteamDetailsPTBR(hits[0].AppID)
 }
 
+type SteamArtworkPair struct {
+	CoverURL  string
+	HeaderURL string
+	HeroURL   string
+}
+
 type storeBrowseResponse struct {
 	Response struct {
 		StoreItems []struct {
+			AppID  int `json:"appid"`
 			Assets struct {
 				AssetURLFormat   string `json:"asset_url_format"`
+				Header           string `json:"header"`
+				MainCapsule      string `json:"main_capsule"`
 				LibraryCapsule   string `json:"library_capsule"`
 				LibraryCapsule2x string `json:"library_capsule_2x"`
 				LibraryHero      string `json:"library_hero"`
@@ -280,54 +289,112 @@ type storeBrowseResponse struct {
 	} `json:"response"`
 }
 
-func fetchSteamStoreAssets(appID int) (string, string) {
-	input := fmt.Sprintf(`{"ids":[{"appid":%d}],"context":{"language":"brazilian","country_code":"BR"},"data_request":{"include_assets":true}}`, appID)
-	endpoint := "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + url.QueryEscape(input)
-	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
-	if err != nil {
-		return "", ""
-	}
-	req.Header.Set("User-Agent", "Pixelnite/1.0")
-
-	resp, err := httpCli.Do(req)
-	if err != nil {
-		return "", ""
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", ""
-	}
-
-	var parsed storeBrowseResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return "", ""
-	}
-	if len(parsed.Response.StoreItems) == 0 {
-		return "", ""
-	}
-
-	assets := parsed.Response.StoreItems[0].Assets
-	if assets.AssetURLFormat == "" {
-		return "", ""
-	}
-	const base = "https://shared.fastly.steamstatic.com/store_item_assets/"
-	buildURL := func(file string) string {
-		if file == "" {
-			return ""
+// FetchSteamStoreAssetsBatch fetches exact hashed Steam CDN artwork URLs (header, capsule, hero)
+// for a list of AppIDs in batches of 30.
+func FetchSteamStoreAssetsBatch(appIDs []int) map[int]SteamArtworkPair {
+	result := make(map[int]SteamArtworkPair, len(appIDs))
+	seen := make(map[int]bool, len(appIDs))
+	unique := make([]int, 0, len(appIDs))
+	for _, id := range appIDs {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
 		}
-		return base + strings.Replace(assets.AssetURLFormat, "${FILENAME}", file, 1)
+	}
+	if len(unique) == 0 {
+		return result
 	}
 
-	cover := buildURL(assets.LibraryCapsule2x)
-	if cover == "" {
-		cover = buildURL(assets.LibraryCapsule)
+	const base = "https://shared.fastly.steamstatic.com/store_item_assets/"
+	const batchSize = 30
+	for start := 0; start < len(unique); start += batchSize {
+		end := start + batchSize
+		if end > len(unique) {
+			end = len(unique)
+		}
+		idObjs := make([]map[string]int, 0, end-start)
+		for _, id := range unique[start:end] {
+			idObjs = append(idObjs, map[string]int{"appid": id})
+		}
+		payload := map[string]any{
+			"ids":          idObjs,
+			"context":      map[string]string{"language": "brazilian", "country_code": "BR"},
+			"data_request": map[string]bool{"include_assets": true},
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			continue
+		}
+		endpoint := "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + url.QueryEscape(string(raw))
+		req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+		if err != nil {
+			continue
+		}
+		req.Header.Set("User-Agent", "Pixelnite/1.0")
+		resp, err := httpCli.Do(req)
+		if err != nil {
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			continue
+		}
+		var parsed storeBrowseResponse
+		err = json.NewDecoder(resp.Body).Decode(&parsed)
+		_ = resp.Body.Close()
+		if err != nil {
+			continue
+		}
+		for _, item := range parsed.Response.StoreItems {
+			if item.AppID <= 0 || item.Assets.AssetURLFormat == "" {
+				continue
+			}
+			buildURL := func(file string) string {
+				if file == "" {
+					return ""
+				}
+				return base + strings.Replace(item.Assets.AssetURLFormat, "${FILENAME}", file, 1)
+			}
+			header := buildURL(item.Assets.Header)
+			mainCap := buildURL(item.Assets.MainCapsule)
+			if header == "" {
+				header = mainCap
+			}
+			cover := header
+			if cover == "" {
+				cover = buildURL(item.Assets.LibraryCapsule2x)
+			}
+			if cover == "" {
+				cover = buildURL(item.Assets.LibraryCapsule)
+			}
+			hero := buildURL(item.Assets.LibraryHero2x)
+			if hero == "" {
+				hero = buildURL(item.Assets.LibraryHero)
+			}
+			if hero == "" {
+				hero = mainCap
+			}
+			if hero == "" {
+				hero = header
+			}
+			if cover != "" || hero != "" {
+				result[item.AppID] = SteamArtworkPair{
+					CoverURL:  cover,
+					HeaderURL: header,
+					HeroURL:   hero,
+				}
+			}
+		}
 	}
-	hero := buildURL(assets.LibraryHero2x)
-	if hero == "" {
-		hero = buildURL(assets.LibraryHero)
+	return result
+}
+
+func fetchSteamStoreAssets(appID int) (string, string) {
+	batch := FetchSteamStoreAssetsBatch([]int{appID})
+	if pair, ok := batch[appID]; ok {
+		return pair.CoverURL, pair.HeroURL
 	}
-	return cover, hero
+	return "", ""
 }
 
 func resolveCoverURL(appID int, headerFallback string) string {

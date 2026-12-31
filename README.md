@@ -73,7 +73,7 @@ O app separa claramente duas experiências:
 - **Zero telemetria e sem senhas:** integração Steam via OpenID oficial; todos os dados ficam apenas em `%AppData%\pixelnite\`.
 - **Leve e nativo:** executável Go + Wails com ~14 MB (usa o WebView2 do próprio Windows, sem Electron) e sidecar C# **standalone** (`self-contained`, não exige `.NET 10 Runtime`).
 
-Consulte [`SECURITY.md`](SECURITY.md) para detalhes, verificação de hash e como reportar vulnerabilidades.
+Consulte [`SECURITY.md`](SECURITY.md) e [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) para detalhes, verificação de hash, política de assinatura e reporte de vulnerabilidades.
 
 ---
 

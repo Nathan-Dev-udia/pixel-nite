@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PromptItem } from './ButtonPrompt';
 import { HlsVideoPlayer, HlsVideoPlayerHandle } from './HlsVideoPlayer';
-import { getStoreBrandMeta, normalizeStoreBrandId, StoreBrandIcon } from './StoreBrandIcon';
+import { getStoreBrandMeta, normalizeStoreBrandId, PixelniteStoreEmblem, StoreBrandIcon } from './StoreBrandIcon';
 import { GameDealGroup, GameMediaInfo, GameReviewsInfo, InputMode, StoreOffer, UITheme, WishlistItem } from '../types';
 
 export type StoreTab = 'featured' | 'collections' | 'promos' | 'wishlist' | 'search';
@@ -72,6 +72,7 @@ const CATEGORY_FILTERS: Array<{ id: StoreCategory; label: string }> = [
 interface StoreDealsViewProps {
   theme: UITheme;
   inputMode: InputMode;
+  isFullscreen?: boolean;
   navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
   wishlist: WishlistItem[];
   initialDetailDeal?: GameDealGroup | null;
@@ -338,9 +339,139 @@ type MediaGalleryItem =
   | { kind: 'trailer'; id: string; name: string; thumbUrl: string; hlsUrl: string; mp4Url: string; webmUrl: string }
   | { kind: 'screenshot'; id: string; thumbUrl: string; fullUrl: string };
 
+function useWindowWidth(): number {
+  const [width, setWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return width;
+}
+
+function chunkItems<T>(items: T[], size: number): T[][] {
+  if (size <= 0) return [items];
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
+}
+
+const StoreCarousel: React.FC<{
+  children: React.ReactNode;
+  slideClassName: string;
+  pageSize: number;
+  activeItemIndex?: number;
+  syncActiveIndex?: boolean;
+  resetKey?: string;
+  renderSlide?: (items: React.ReactNode[], slideIdx: number) => React.ReactNode;
+}> = ({
+  children,
+  slideClassName,
+  pageSize,
+  activeItemIndex,
+  syncActiveIndex = false,
+  resetKey,
+  renderSlide,
+}) => {
+  const childArray = useMemo(() => React.Children.toArray(children), [children]);
+  const pages = useMemo(() => chunkItems(childArray, Math.max(1, pageSize)), [childArray, pageSize]);
+  const pageCount = pages.length;
+  const [pageIdx, setPageIdx] = useState(0);
+  const prevActiveRef = useRef<number | undefined>(activeItemIndex);
+
+  useEffect(() => {
+    setPageIdx(0);
+  }, [resetKey]);
+
+  useEffect(() => {
+    setPageIdx((prev) => Math.min(prev, Math.max(0, pageCount - 1)));
+  }, [pageCount]);
+
+  useEffect(() => {
+    const prev = prevActiveRef.current;
+    prevActiveRef.current = activeItemIndex;
+    if (!syncActiveIndex) return;
+    if (typeof activeItemIndex !== 'number' || activeItemIndex < 0) return;
+    if (activeItemIndex === prev) return;
+    const targetPage = Math.floor(activeItemIndex / Math.max(1, pageSize));
+    if (targetPage >= 0 && targetPage < pageCount) {
+      setPageIdx(targetPage);
+    }
+  }, [activeItemIndex, syncActiveIndex, pageSize, pageCount]);
+
+  const canPrev = pageIdx > 0;
+  const canNext = pageIdx < pageCount - 1;
+
+  return (
+    <div className="sdv-carousel-wrap">
+      {canPrev && (
+        <button
+          type="button"
+          className="sdv-carousel-arrow prev"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPageIdx((p) => Math.max(0, p - 1));
+          }}
+          aria-label="Página anterior"
+          title="Anterior"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+      )}
+      <div className="sdv-carousel-viewport">
+        <div
+          className="sdv-carousel-rail"
+          style={{ transform: `translateX(-${pageIdx * 100}%)` }}
+        >
+          {pages.map((pageItems, sIdx) => (
+            <div key={`slide-${sIdx}`} className={`sdv-carousel-slide ${slideClassName}`}>
+              {renderSlide ? renderSlide(pageItems, sIdx) : pageItems}
+            </div>
+          ))}
+        </div>
+      </div>
+      {canNext && (
+        <button
+          type="button"
+          className="sdv-carousel-arrow next"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPageIdx((p) => Math.min(pageCount - 1, p + 1));
+          }}
+          aria-label="Próxima página"
+          title="Próximo"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      )}
+      {pageCount > 1 && (
+        <div className="sdv-carousel-dots" aria-hidden="true">
+          {pages.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              className={`sdv-carousel-dot ${i === pageIdx ? 'active' : ''}`}
+              onClick={() => setPageIdx(i)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   theme,
   inputMode,
+  isFullscreen = false,
   navHandlerRef,
   wishlist,
   initialDetailDeal,
@@ -356,6 +487,13 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   onOpenOfferUrl,
   onBack,
 }) => {
+  const windowWidth = useWindowWidth();
+  const showFooterHints = inputMode !== 'keyboard' || Boolean(isFullscreen);
+  const mosaicClustersPerSlide = windowWidth >= 1060 ? 2 : 1;
+  const mosaicPageSize = mosaicClustersPerSlide * 3;
+  const promoPageSize = windowWidth >= 1180 ? 5 : windowWidth >= 880 ? 4 : 3;
+  const ps4MiniPageSize = windowWidth >= 1100 ? 4 : 3;
+
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab || 'featured');
   const [storeView, setStoreView] = useState<StoreViewFilter>('best');
   const [activeCategory, setActiveCategory] = useState<StoreCategory>('featured');
@@ -714,12 +852,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   const showcaseDeals = useMemo(() => {
     if (!isNovidadesHome) return visibleDeals;
-    return visibleDeals.slice(0, 9);
+    return visibleDeals.slice(0, 15);
   }, [isNovidadesHome, visibleDeals]);
 
   const promoShelfDeals = useMemo(() => {
     if (!isNovidadesHome) return [];
-    return visibleDeals.filter((g) => g.hasDiscount).slice(0, 12);
+    return visibleDeals.filter((g) => g.hasDiscount).slice(0, 24);
   }, [isNovidadesHome, visibleDeals]);
 
   const showCategoryBar =
@@ -2138,16 +2276,18 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           )}
         </div>
 
-        <div className="sdv-footer-hints">
-          <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-          <PromptItem mode={inputMode} action="prev-tab" label="Mídia / Preços (L1/R1)" />
-          <PromptItem
-            mode={inputMode}
-            action="confirm"
-            label={detailTab === 'media' ? 'Assistir / Ver' : detailFocus === 'offers' ? 'Abrir oferta' : 'Selecionar'}
-          />
-          <PromptItem mode={inputMode} action="back" label="Voltar" />
-        </div>
+        {showFooterHints && (
+          <div className="sdv-footer-hints">
+            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+            <PromptItem mode={inputMode} action="prev-tab" label="Mídia / Preços (L1/R1)" />
+            <PromptItem
+              mode={inputMode}
+              action="confirm"
+              label={detailTab === 'media' ? 'Assistir / Ver' : detailFocus === 'offers' ? 'Abrir oferta' : 'Selecionar'}
+            />
+            <PromptItem mode={inputMode} action="back" label="Voltar" />
+          </div>
+        )}
       </section>
     );
   }
@@ -2159,11 +2299,11 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     const ps4SectionLabel = PS4_NAV_ITEMS.find((it) => it.id === ps4Section)?.label || 'Loja';
 
     return (
-      <section className="sdv-root ps4-store-root sdv-theme-ps4" aria-label="Loja Pixelnite PS4">
+      <section className="sdv-root ps4-store-root sdv-theme-ps4" aria-label="Loja">
         <header className="ps4-store-topbar">
           <div className="ps4-store-brand">
-            <StoreBrandIcon size={22} />
-            <span>Loja Pixelnite</span>
+            <PixelniteStoreEmblem size={24} />
+            <span>Loja</span>
           </div>
 
           <button
@@ -2306,6 +2446,36 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                       </div>
 
                       {ps4SpotlightDeals.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="sdv-carousel-arrow prev ps4-spot-arrow"
+                            aria-label="Destaque anterior"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPs4SpotlightIdx((i) => (i - 1 + ps4SpotlightDeals.length) % ps4SpotlightDeals.length);
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="m15 18-6-6 6-6" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="sdv-carousel-arrow next ps4-spot-arrow"
+                            aria-label="Próximo destaque"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPs4SpotlightIdx((i) => (i + 1) % ps4SpotlightDeals.length);
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="m9 18 6-6-6-6" />
+                            </svg>
+                          </button>
+                        </>
+                      )}
+                      {ps4SpotlightDeals.length > 1 && (
                         <div className="ps4-store-dots" onClick={(e) => e.stopPropagation()}>
                           {ps4SpotlightDeals.map((d, i) => (
                             <button
@@ -2327,8 +2497,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                           VER TODOS ›
                         </button>
                       </div>
-                      <div className="ps4-store-mini-row">
-                        {deals.slice(0, 5).map((game) => {
+                      <StoreCarousel
+                        slideClassName="ps4-store-mini-slide"
+                        pageSize={ps4MiniPageSize}
+                        resetKey={`ps4-mini-${activeCategory}-${ps4MiniPageSize}`}
+                      >
+                        {deals.slice(0, 16).map((game) => {
                           const d = resolveDealDisplay(game, ps4EffectiveFilter);
                           const off = d.featuredOffer;
                           return (
@@ -2339,12 +2513,12 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                               onClick={() => openDetail(game)}
                             >
                               <DealCoverImg
-                    src={game.portraitCoverUrl || game.coverUrl}
-                    fallbackSrc={game.coverUrl}
-                    secondaryFallbackSrc={game.fallbackCoverUrl}
-                    steamAppId={game.steamAppId}
-                    alt={game.title}
-                  />
+                                src={game.portraitCoverUrl || game.coverUrl}
+                                fallbackSrc={game.coverUrl}
+                                secondaryFallbackSrc={game.fallbackCoverUrl}
+                                steamAppId={game.steamAppId}
+                                alt={game.title}
+                              />
                               {off?.isPromo && (
                                 <div className="ps4-store-ribbon">
                                   -{off.discountPercent}% · {off.storeName}
@@ -2360,7 +2534,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                             </button>
                           );
                         })}
-                      </div>
+                      </StoreCarousel>
                     </div>
                   </>
                 ) : (
@@ -2520,37 +2694,39 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
           </main>
         </div>
 
-        <div className="sdv-footer-hints">
-          <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-          <PromptItem mode={inputMode} action="prev-tab" label="Seção" />
-          <PromptItem
-            mode={inputMode}
-            action="confirm"
-            label={ps4PaneFocus === 'sidebar' ? 'Entrar' : 'Ver detalhes'}
-          />
-          <PromptItem
-            mode={inputMode}
-            action="back"
-            label={ps4PaneFocus === 'content' ? 'Menu lateral' : 'Voltar'}
-          />
-        </div>
+        {showFooterHints && (
+          <div className="sdv-footer-hints">
+            <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+            <PromptItem mode={inputMode} action="prev-tab" label="Seção" />
+            <PromptItem
+              mode={inputMode}
+              action="confirm"
+              label={ps4PaneFocus === 'sidebar' ? 'Entrar' : 'Ver detalhes'}
+            />
+            <PromptItem
+              mode={inputMode}
+              action="back"
+              label={ps4PaneFocus === 'content' ? 'Menu lateral' : 'Voltar'}
+            />
+          </div>
+        )}
       </section>
     );
   }
 
   // ── STORE HOME / MOSAIC VIEW (PS5 / Pixelnite / Xbox) ──
   return (
-    <section className={`sdv-root sdv-ps5-store sdv-theme-${theme}`} aria-label="Loja Pixelnite">
+    <section className={`sdv-root sdv-ps5-store sdv-theme-${theme}`} aria-label="Loja">
       <header className="sdv-store-header">
         <div className="sdv-store-brand-row">
           <button type="button" className="sdv-back-circle" onClick={onBack} title="Voltar (○ / Esc)" aria-label="Voltar">
             ←
           </button>
           <div className="sdv-store-logo" aria-hidden="true">
-            <StoreBrandIcon size={20} />
+            <PixelniteStoreEmblem size={38} />
           </div>
           <div className="sdv-store-titles">
-            <h2>Loja Pixelnite</h2>
+            <h2>Loja</h2>
             <span>
               {activeQuery
                 ? `Resultados para "${activeQuery}"`
@@ -2930,11 +3106,24 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
               </button>
             )}
           </div>
-        ) : (
-          <div className={showMosaic ? 'sdv-mosaic-grid' : 'sdv-square-grid'}>
+        ) : showMosaic ? (
+          <StoreCarousel
+            slideClassName={`sdv-mosaic-slide ${mosaicClustersPerSlide === 1 ? 'is-single' : ''}`}
+            pageSize={mosaicPageSize}
+            activeItemIndex={homeZone === 'mosaic' ? selectedIdx : undefined}
+            syncActiveIndex={inputMode !== 'keyboard'}
+            resetKey={`${activeTab}-${activeCategory}-${storeView}-${mosaicPageSize}`}
+            renderSlide={(items, slideIdx) =>
+              chunkItems(items, 3).map((cluster, cIdx) => (
+                <div key={`cluster-${slideIdx}-${cIdx}`} className="sdv-bento-cluster">
+                  {cluster}
+                </div>
+              ))
+            }
+          >
             {showcaseDeals.map((game, idx) => {
-              const isSelected = homeZone === 'mosaic' && idx === selectedIdx;
-              const isLarge = showMosaic && idx % 3 === 0;
+              const isSelected = showFooterHints && homeZone === 'mosaic' && idx === selectedIdx;
+              const isLarge = idx % 3 === 0;
               const saved = isWishlisted(game);
               const { featuredOffer, isFeaturedCheapest } = resolveDealDisplay(game, storeView);
               const meta = getStoreBrandMeta(featuredOffer?.storeId, featuredOffer?.storeName);
@@ -2946,6 +3135,71 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                   }}
                   type="button"
                   className={`sdv-tile ${isLarge ? 'is-large' : 'is-small'} ${isSelected ? 'selected' : ''}`}
+                  onMouseEnter={() => {
+                    if (inputMode !== 'keyboard') {
+                      setHomeZone('mosaic');
+                      setSelectedIdx(idx);
+                    }
+                  }}
+                  onClick={() => openDetail(game)}
+                >
+                  <DealCoverImg
+                    src={game.portraitCoverUrl || game.coverUrl}
+                    fallbackSrc={game.coverUrl}
+                    secondaryFallbackSrc={game.fallbackCoverUrl}
+                    steamAppId={game.steamAppId}
+                    alt={game.title}
+                  />
+                  <div className="sdv-tile-scrim" />
+
+                  <div className="sdv-tile-top">
+                    {featuredOffer?.isPromo ? (
+                      <span className="sdv-discount-badge">-{featuredOffer.discountPercent}%</span>
+                    ) : (
+                      <span />
+                    )}
+                    {saved && (
+                      <span className="sdv-heart-badge" title="Na sua lista de desejos" aria-label="Na lista de desejos">
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                        </svg>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="sdv-tile-bottom">
+                    <strong className="sdv-tile-title">{game.title}</strong>
+                    <div className="sdv-tile-meta">
+                      <span className={`sdv-tile-price ${isFeaturedCheapest && featuredOffer?.isPromo ? 'is-cheapest' : ''}`}>
+                        {featuredOffer ? shortPrice(featuredOffer.priceLabel) : 'Ver preço'}
+                      </span>
+                      {featuredOffer && (
+                        <span className="sdv-tile-store-pill" style={{ color: meta.color }}>
+                          <StoreBrandIcon storeId={featuredOffer.storeId} storeName={featuredOffer.storeName} size={12} />
+                          <span>{featuredOffer.storeName}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </StoreCarousel>
+        ) : (
+          <div className="sdv-square-grid">
+            {showcaseDeals.map((game, idx) => {
+              const isSelected = homeZone === 'mosaic' && idx === selectedIdx;
+              const saved = isWishlisted(game);
+              const { featuredOffer, isFeaturedCheapest } = resolveDealDisplay(game, storeView);
+              const meta = getStoreBrandMeta(featuredOffer?.storeId, featuredOffer?.storeName);
+              return (
+                <button
+                  key={`${game.id}-${idx}`}
+                  ref={(el) => {
+                    tileRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  className={`sdv-tile is-small ${isSelected ? 'selected' : ''}`}
                   onMouseEnter={() => {
                     setHomeZone('mosaic');
                     setSelectedIdx(idx);
@@ -3071,11 +3325,17 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
               <h3>Em promoção agora</h3>
               <span>{promoShelfDeals.length} oferta(s)</span>
             </div>
-            <div className="sdv-promo-row">
+            <StoreCarousel
+              slideClassName={`sdv-promo-slide cols-${promoPageSize}`}
+              pageSize={promoPageSize}
+              activeItemIndex={homeZone === 'promos' ? promoIdx : undefined}
+              syncActiveIndex={inputMode !== 'keyboard'}
+              resetKey={`promo-${storeView}-${promoPageSize}`}
+            >
               {promoShelfDeals.map((game, pIdx) => {
                 const { featuredOffer } = resolveDealDisplay(game, storeView);
                 const meta = getStoreBrandMeta(featuredOffer?.storeId, featuredOffer?.storeName);
-                const isSelected = homeZone === 'promos' && promoIdx === pIdx;
+                const isSelected = showFooterHints && homeZone === 'promos' && promoIdx === pIdx;
                 return (
                   <button
                     key={`promo-${game.id}-${pIdx}`}
@@ -3085,8 +3345,10 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                     type="button"
                     className={`sdv-promo-card ${isSelected ? 'selected' : ''}`}
                     onMouseEnter={() => {
-                      setHomeZone('promos');
-                      setPromoIdx(pIdx);
+                      if (inputMode !== 'keyboard') {
+                        setHomeZone('promos');
+                        setPromoIdx(pIdx);
+                      }
                     }}
                     onClick={() => openDetail(game)}
                   >
@@ -3115,7 +3377,7 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
                   </button>
                 );
               })}
-            </div>
+            </StoreCarousel>
           </div>
         )}
 
@@ -3169,15 +3431,17 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
         )}
       </div>
 
-      <div className="sdv-footer-hints">
-        <PromptItem mode={inputMode} action="dpad" label="Navegar (Destaques / Categorias / Lojas)" />
-        <PromptItem mode={inputMode} action="prev-tab" label="Abas (L1/R1)" />
-        {activeTab === 'wishlist' && (
-          <PromptItem mode={inputMode} action="edit" label="Remover da lista" />
-        )}
-        <PromptItem mode={inputMode} action="confirm" label={homeZone === 'vision' || homeZone === 'category' || homeZone === 'quick-cats' || homeZone === 'stores' ? 'Abrir seleção' : 'Ver detalhes'} />
-        <PromptItem mode={inputMode} action="back" label={activeCategory !== 'featured' || activeQuery ? 'Novidades' : 'Voltar'} />
-      </div>
+      {showFooterHints && (
+        <div className="sdv-footer-hints">
+          <PromptItem mode={inputMode} action="dpad" label="Navegar (Destaques / Categorias / Lojas)" />
+          <PromptItem mode={inputMode} action="prev-tab" label="Abas (L1/R1)" />
+          {activeTab === 'wishlist' && (
+            <PromptItem mode={inputMode} action="edit" label="Remover da lista" />
+          )}
+          <PromptItem mode={inputMode} action="confirm" label={homeZone === 'vision' || homeZone === 'category' || homeZone === 'quick-cats' || homeZone === 'stores' ? 'Abrir seleção' : 'Ver detalhes'} />
+          <PromptItem mode={inputMode} action="back" label={activeCategory !== 'featured' || activeQuery ? 'Novidades' : 'Voltar'} />
+        </div>
+      )}
     </section>
   );
 };

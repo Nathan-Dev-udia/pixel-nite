@@ -49,6 +49,7 @@ Compare o hash exibido com o valor correspondente em `SHA256SUMS.txt` da mesma r
 ## Sobre o aviso do Windows Defender SmartScreen
 
 Por ser um projeto open-source independente sem certificado comercial pago de assinatura de código (*code signing*), o Windows pode exibir o aviso do SmartScreen ao executar um instalador recém-publicado. Você pode sempre:
-1. Conferir o hash `SHA256SUMS.txt` da release.
-2. Inspecionar os logs públicos da build no GitHub Actions.
-3. Compilar o projeto diretamente do código-fonte seguindo o [`README.md`](README.md).
+1. Conferir o hash `SHA256SUMS.txt` e o link do VirusTotal nas notas da release.
+2. Verificar a atestação de proveniência (`actions/attest-build-provenance`) e os logs públicos da build no GitHub Actions.
+3. Consultar nossa política de assinatura digital em [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
+4. Compilar o projeto diretamente do código-fonte seguindo o [`README.md`](README.md).

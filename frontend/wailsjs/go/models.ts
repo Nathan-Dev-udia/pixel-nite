@@ -506,6 +506,7 @@ export namespace library {
 	    achievementsUnlocked?: number;
 	    achievements?: Achievement[];
 	    completionStatus?: string;
+	    completionStatusManual?: boolean;
 	    tags?: string[];
 	    platform?: string;
 	    emulatorId?: string;
@@ -543,6 +544,7 @@ export namespace library {
 	        this.achievementsUnlocked = source["achievementsUnlocked"];
 	        this.achievements = this.convertValues(source["achievements"], Achievement);
 	        this.completionStatus = source["completionStatus"];
+	        this.completionStatusManual = source["completionStatusManual"];
 	        this.tags = source["tags"];
 	        this.platform = source["platform"];
 	        this.emulatorId = source["emulatorId"];
@@ -633,6 +635,78 @@ export namespace library {
 
 export namespace metadata {
 	
+	export class Achievement {
+	    apiName?: string;
+	    name: string;
+	    description?: string;
+	    iconUrl: string;
+	    hidden?: boolean;
+	    unlocked: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Achievement(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.apiName = source["apiName"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.iconUrl = source["iconUrl"];
+	        this.hidden = source["hidden"];
+	        this.unlocked = source["unlocked"];
+	    }
+	}
+	export class GameMetadata {
+	    steamAppId: number;
+	    title: string;
+	    synopsis: string;
+	    developer: string;
+	    releaseDate: string;
+	    genres: string[];
+	    coverUrl: string;
+	    heroUrl: string;
+	    achievementsTotal: number;
+	    achievementsUnlocked: number;
+	    achievements: Achievement[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GameMetadata(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamAppId = source["steamAppId"];
+	        this.title = source["title"];
+	        this.synopsis = source["synopsis"];
+	        this.developer = source["developer"];
+	        this.releaseDate = source["releaseDate"];
+	        this.genres = source["genres"];
+	        this.coverUrl = source["coverUrl"];
+	        this.heroUrl = source["heroUrl"];
+	        this.achievementsTotal = source["achievementsTotal"];
+	        this.achievementsUnlocked = source["achievementsUnlocked"];
+	        this.achievements = this.convertValues(source["achievements"], Achievement);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class SearchResult {
 	    appId: number;
 	    name: string;

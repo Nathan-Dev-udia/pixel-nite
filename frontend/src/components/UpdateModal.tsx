@@ -15,6 +15,7 @@ interface UpdateModalProps {
   isOpen: boolean;
   theme: UITheme;
   inputMode: InputMode;
+  isFullscreen?: boolean;
   appVersion: string;
   updateInfo: UpdateInfo | null;
   promoNotifications?: PromoNotification[];
@@ -69,6 +70,8 @@ function getThemeLabel(theme: UITheme): string {
       return 'Guia · Notificações';
     case 'steamdeck':
       return 'Steam Deck · Notificações';
+    case 'switch':
+      return 'Nintendo Switch · Notificações';
     default:
       return 'Central de Notificações';
   }
@@ -187,6 +190,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   isOpen,
   theme,
   inputMode,
+  isFullscreen = false,
   appVersion,
   updateInfo,
   promoNotifications = [],
@@ -687,10 +691,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 ))}
               </div>
 
-              <div className="update-modal-hints">
-                <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
-                <PromptItem mode={inputMode} action="back" label="Fechar" />
-              </div>
+              {(isFullscreen || inputMode !== 'keyboard') && (
+                <div className="update-modal-hints">
+                  <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
+                  <PromptItem mode={inputMode} action="back" label="Fechar" />
+                </div>
+              )}
             </footer>
           </div>
         )}

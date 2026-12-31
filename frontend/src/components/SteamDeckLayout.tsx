@@ -65,11 +65,11 @@ const DECK_PROP_SECTIONS: Array<{ id: DeckPropSection; label: string }> = [
 ];
 
 const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: '', label: 'Sem status' },
+  { value: '', label: 'Não iniciado' },
   { value: 'playing', label: 'Jogando' },
   { value: 'backlog', label: 'Na fila' },
   { value: 'completed', label: 'Zerado' },
-  { value: 'beaten_100', label: '100% / Platina' },
+  { value: 'beaten_100', label: 'Platinado' },
   { value: 'on_hold', label: 'Pausado' },
   { value: 'dropped', label: 'Abandonado' },
 ];
@@ -112,6 +112,7 @@ export interface SteamDeckLayoutProps {
   onCaptureScreen: () => void;
   onImportCapture: () => void;
   onOpenCapturesFolder: () => void;
+  onCopyCapture?: (id: string) => Promise<void>;
   onDeleteCapture: (id: string) => Promise<void>;
   onOpenWishlistItemInStore: (item: WishlistItem) => void;
   onOpenOfferUrl: (url: string, meta?: { storeId?: string; steamAppId?: number; title?: string }) => void;
@@ -212,6 +213,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
   onCaptureScreen,
   onImportCapture,
   onOpenCapturesFolder,
+  onCopyCapture,
   onDeleteCapture,
   onOpenWishlistItemInStore,
   onOpenOfferUrl,
@@ -333,7 +335,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
       return [
         {
           id: 'open-store',
-          kicker: 'LOJA PIXELNITE',
+          kicker: 'LOJA',
           title: 'Comparar preços em Steam, Epic, Nuuvem e GOG',
           sub: 'Abrir Loja agora',
           image: getHeroImg(activeRecentGame),
@@ -1165,7 +1167,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
                     <ul className="sd-kv-list">
                       <li><span>Plataforma</span><strong>{currentGame.platform || 'PC'}</strong></li>
                       <li><span>Lançamento</span><strong>{currentGame.releaseDate || '—'}</strong></li>
-                      <li><span>Status</span><strong>{STATUS_OPTIONS.find((s) => s.value === (currentGame.completionStatus || ''))?.label || 'Sem status'}</strong></li>
+                      <li><span>Status</span><strong>{STATUS_OPTIONS.find((s) => s.value === (currentGame.completionStatus || ''))?.label || 'Não iniciado'}</strong></li>
                       <li><span>Emulação XInput</span><strong>{currentGame.emulateXInput ? 'Ativa' : 'Desativada'}</strong></li>
                     </ul>
                   </div>
@@ -1404,6 +1406,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
               onCaptureNow={onCaptureScreen}
               onImportImage={onImportCapture}
               onOpenFolder={onOpenCapturesFolder}
+              onCopyCapture={onCopyCapture}
               onDeleteCapture={onDeleteCapture}
             />
           </div>

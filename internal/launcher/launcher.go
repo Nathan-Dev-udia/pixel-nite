@@ -259,6 +259,8 @@ func (m *Manager) LaunchWithOption(gameID, optionID string) error {
 		return err
 	}
 
+	_ = m.store.MarkLaunched(game.ID)
+
 	m.mu.Lock()
 	startTime := time.Now()
 	m.running[game.ID] = cmd

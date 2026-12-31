@@ -16,6 +16,7 @@ import {
   CloseActiveGame,
   CompareStoreGameOffers,
   ConnectSteamAccount,
+  CopyCaptureToClipboard,
   DeleteCapture,
   DeleteEmulator,
   DeleteGame,
@@ -64,6 +65,7 @@ import {
   PickExecutable,
   PickIntroVideo,
   PreviewControllerConfig,
+  PreviewMetadataByAppID,
   RefreshBridgeStatus,
   RemoveFromWishlist,
   SaveEmulator,
@@ -97,9 +99,12 @@ import { LaunchOptionModal } from './components/LaunchOptionModal';
 import { PluginsModal } from './components/PluginsModal';
 import { QuickMenu } from './components/QuickMenu';
 import { ScanModal } from './components/ScanModal';
+import { NintendoSwitchLayout } from './components/NintendoSwitchLayout';
 import { SteamDeckLayout } from './components/SteamDeckLayout';
+import { XboxLayout } from './components/XboxLayout';
 import { SteamModal } from './components/SteamModal';
 import { StoreSyncModal } from './components/StoreSyncModal';
+import { PixelniteStoreEmblem } from './components/StoreBrandIcon';
 import { StoreDealsView } from './components/StoreDealsView';
 import { UpdateModal } from './components/UpdateModal';
 import { WishlistLibraryGrid } from './components/WishlistLibraryGrid';
@@ -238,7 +243,34 @@ function formatLastPlayed(iso?: string, isRunning?: boolean): string {
 }
 
 function getGameCardImage(game: Game): string {
-  return game.heroDataUrl || game.heroUrl || game.coverDataUrl || game.coverUrl || '';
+  if (game.coverDataUrl) return game.coverDataUrl;
+  if (
+    game.coverUrl &&
+    !game.coverUrl.includes('cdn.cloudflare.steamstatic.com') &&
+    !game.coverUrl.includes('library_600x900') &&
+    !game.coverUrl.includes('library_capsule')
+  ) {
+    return game.coverUrl;
+  }
+  if (game.steamAppId && game.steamAppId > 0) {
+    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${game.steamAppId}/header.jpg`;
+  }
+  return game.coverUrl || game.heroDataUrl || game.heroUrl || '';
+}
+
+function getGameCardFallbacks(game: Game, currentSrc: string): string[] {
+  const candidates = [
+    game.coverUrl || '',
+    game.heroDataUrl || '',
+    game.heroUrl || '',
+    game.steamAppId && game.steamAppId > 0
+      ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${game.steamAppId}/header.jpg`
+      : '',
+    game.steamAppId && game.steamAppId > 0
+      ? `https://cdn.akamai.steamstatic.com/steam/apps/${game.steamAppId}/header.jpg`
+      : '',
+  ].filter(Boolean);
+  return candidates.filter((u, idx) => u !== currentSrc && candidates.indexOf(u) === idx);
 }
 
 function formatPlayTime(seconds: number): string {
@@ -348,6 +380,14 @@ export default function App() {
     onClick?: () => void;
   } | null>(null);
   const [trophyToast, setTrophyToast] = useState<TrophyUnlockedEvent | null>(null);
+  const [controllerNotice, setControllerNotice] = useState<{
+    name: string;
+    sub: string;
+    fading: boolean;
+  } | null>(null);
+  const prevControllersKeyRef = useRef<Set<string>>(new Set());
+  const controllerNoticeFadeRef = useRef<number | null>(null);
+  const controllerNoticeClearRef = useRef<number | null>(null);
   const trophyToastQueueRef = useRef<TrophyUnlockedEvent[]>([]);
   const trophyToastTimerRef = useRef<number | null>(null);
   const wishlistToastTimerRef = useRef<number | null>(null);
@@ -394,6 +434,8 @@ export default function App() {
   const gameModalNavRef = useRef<((action: string) => void) | null>(null);
   const steamDeckNavRef = useRef<((action: string) => void) | null>(null);
   const steamDeckSidebarRef = useRef<(() => void) | null>(null);
+  const switchNavRef = useRef<((action: string) => void) | null>(null);
+  const xboxNavRef = useRef<((action: string) => void) | null>(null);
   const ps5SearchInputRef = useRef<HTMLInputElement | null>(null);
   const runningCountRef = useRef(0);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
@@ -774,6 +816,8 @@ export default function App() {
   const isPs5Layout = activeTheme.layout === 'ps5';
   const isPs4Layout = activeTheme.layout === 'ps4';
   const isSteamDeckLayout = activeTheme.layout === 'steamdeck';
+  const isSwitchLayout = activeTheme.layout === 'switch';
+  const isXboxLayout = activeTheme.layout === 'xbox';
   const isPs5Library = isPs5Layout && ps5View === 'library';
   const isPs4Library = isPs4Layout && ps4View === 'library';
   const isPs4Captures = isPs4Layout && ps4View === 'captures';
@@ -1080,6 +1124,8 @@ export default function App() {
     isDefaultLayout,
     sidebarFilter,
     genreFilter,
+    statusFilter,
+    tagFilter,
     sortBy,
     isConsoleRibbon,
     libraryTab,
@@ -1587,6 +1633,19 @@ export default function App() {
       showToast(`Erro ao importar imagem: ${String(err)}`);
     }
   }, [activeGame, selectedGame, showToast]);
+
+  const handleCopyCapture = useCallback(
+    async (id: string) => {
+      try {
+        await CopyCaptureToClipboard(id);
+        showToast('Imagem copiada para a área de transferência!');
+      } catch (err) {
+        showToast(`Erro ao copiar imagem: ${String(err)}`);
+        throw err;
+      }
+    },
+    [showToast]
+  );
 
   const handleDeleteCapture = useCallback(
     async (id: string) => {
@@ -3034,6 +3093,10 @@ export default function App() {
         if (!homeMenuOpen && !quickMenuOpen && !updateModalOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen && storeModalId === null && !isStoreView) {
           if (isSteamDeckLayout && steamDeckNavRef.current) {
             steamDeckNavRef.current('options');
+          } else if (isSwitchLayout && switchNavRef.current) {
+            switchNavRef.current('options');
+          } else if (isXboxLayout && xboxNavRef.current) {
+            xboxNavRef.current('options');
           } else {
             const target = isTrophiesView
               ? trophyGames[trophySelectedIndex] || activeGame || selectedGame
@@ -3072,6 +3135,40 @@ export default function App() {
           action === 'metadata'
         ) {
           steamDeckNavRef.current(action);
+        }
+        return;
+      }
+      if (isSwitchLayout && switchNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back' ||
+          action === 'prev_tab' ||
+          action === 'next_tab' ||
+          action === 'edit' ||
+          action === 'metadata'
+        ) {
+          switchNavRef.current(action);
+        }
+        return;
+      }
+      if (isXboxLayout && xboxNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back' ||
+          action === 'prev_tab' ||
+          action === 'next_tab' ||
+          action === 'edit' ||
+          action === 'metadata'
+        ) {
+          xboxNavRef.current(action);
         }
         return;
       }
@@ -3496,6 +3593,24 @@ export default function App() {
         if (e.key === 'Escape') { e.preventDefault(); steamDeckNavRef.current('back'); return; }
         if (e.key === 'Tab') { e.preventDefault(); steamDeckNavRef.current(e.shiftKey ? 'prev_tab' : 'next_tab'); return; }
       }
+      if (isSwitchLayout && !isStoreView && !ps4OptionsOpen && !homeMenuOpen && !quickMenuOpen && !updateModalOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen && storeModalId === null && !isTyping && switchNavRef.current) {
+        if (e.key === 'ArrowRight') { e.preventDefault(); switchNavRef.current('right'); return; }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); switchNavRef.current('left'); return; }
+        if (e.key === 'ArrowDown') { e.preventDefault(); switchNavRef.current('down'); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); switchNavRef.current('up'); return; }
+        if (e.key === 'Enter') { e.preventDefault(); switchNavRef.current('confirm'); return; }
+        if (e.key === 'Escape') { e.preventDefault(); switchNavRef.current('back'); return; }
+        if (e.key === 'Tab') { e.preventDefault(); switchNavRef.current(e.shiftKey ? 'prev_tab' : 'next_tab'); return; }
+      }
+      if (isXboxLayout && !isStoreView && !ps4OptionsOpen && !homeMenuOpen && !quickMenuOpen && !updateModalOpen && !modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen && storeModalId === null && !isTyping && xboxNavRef.current) {
+        if (e.key === 'ArrowRight') { e.preventDefault(); xboxNavRef.current('right'); return; }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); xboxNavRef.current('left'); return; }
+        if (e.key === 'ArrowDown') { e.preventDefault(); xboxNavRef.current('down'); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); xboxNavRef.current('up'); return; }
+        if (e.key === 'Enter') { e.preventDefault(); xboxNavRef.current('confirm'); return; }
+        if (e.key === 'Escape') { e.preventDefault(); xboxNavRef.current('back'); return; }
+        if (e.key === 'Tab') { e.preventDefault(); xboxNavRef.current(e.shiftKey ? 'prev_tab' : 'next_tab'); return; }
+      }
       if (e.key === 'Escape') {
         playSfxRef.current('back');
         if (storeModalId !== null) {
@@ -3860,13 +3975,20 @@ export default function App() {
     toggleHomeMenu,
   ]);
 
-  const handleSaveGame = async (input: GameInput, id?: string) => {
+  const handleSaveGame = async (input: GameInput, id?: string, selectedAppId?: number) => {
     const payload = libraryModels.GameInput.createFrom(input);
     if (id) {
       await UpdateGame(id, payload);
       showToast('Jogo atualizado.');
     } else {
-      await AddGame(payload);
+      const created = (await AddGame(payload)) as Game | undefined;
+      if (selectedAppId && selectedAppId > 0 && created?.id) {
+        try {
+          await ApplyMetadataByAppID(created.id, selectedAppId);
+        } catch {
+          // Keep the newly added game even if metadata fetch fails.
+        }
+      }
       showToast('Jogo adicionado à biblioteca!');
     }
     const list = await GetGames();
@@ -3899,6 +4021,49 @@ export default function App() {
   useEffect(() => {
     setHasFallbackCtrl(controllers.length > 0);
   }, [controllers.length]);
+
+  // Show a subtle slow-dissolve notification only when a controller connects.
+  useEffect(() => {
+    const activeItems: Array<{ key: string; name: string; sub: string }> =
+      telemetry.length > 0
+        ? telemetry.map((t) => ({
+            key: `t:${t.name}`,
+            name: t.name,
+            sub: t.isCharging
+              ? `Conectado · ⚡ ${t.batteryLabel}`
+              : t.batteryLabel
+              ? `Conectado · ${t.batteryLabel}`
+              : 'Conectado e pronto',
+          }))
+        : controllers.map((c) => ({
+            key: `w:${c.id}`,
+            name: shortenControllerName(c.id),
+            sub: 'Conectado e pronto',
+          }));
+
+    const nextKeys = new Set(activeItems.map((it) => it.key));
+    const newlyConnected = activeItems.find((it) => !prevControllersKeyRef.current.has(it.key));
+    prevControllersKeyRef.current = nextKeys;
+
+    if (newlyConnected && !isLowPowerGameMode) {
+      if (controllerNoticeFadeRef.current !== null) window.clearTimeout(controllerNoticeFadeRef.current);
+      if (controllerNoticeClearRef.current !== null) window.clearTimeout(controllerNoticeClearRef.current);
+      setControllerNotice({ name: newlyConnected.name, sub: newlyConnected.sub, fading: false });
+      controllerNoticeFadeRef.current = window.setTimeout(() => {
+        setControllerNotice((curr) => (curr ? { ...curr, fading: true } : null));
+      }, 2600);
+      controllerNoticeClearRef.current = window.setTimeout(() => {
+        setControllerNotice(null);
+      }, 4500);
+    }
+  }, [controllers, isLowPowerGameMode, telemetry]);
+
+  useEffect(() => {
+    return () => {
+      if (controllerNoticeFadeRef.current !== null) window.clearTimeout(controllerNoticeFadeRef.current);
+      if (controllerNoticeClearRef.current !== null) window.clearTimeout(controllerNoticeClearRef.current);
+    };
+  }, []);
   const selectedIsRunning = selectedGame ? runningIds.has(selectedGame.id) : false;
   const selectedLiveSeconds =
     selectedGame && selectedIsRunning && startedAtMap[selectedGame.id]
@@ -3995,13 +4160,6 @@ export default function App() {
                 >
                   PLUGINS
                 </button>
-                <button
-                  type="button"
-                  className="nx-nav-btn"
-                  onClick={handleOpenScanner}
-                >
-                  ESCANEAR
-                </button>
               </nav>
             </div>
 
@@ -4087,7 +4245,7 @@ export default function App() {
               >
                 {isFullscreen
                   ? 'Modo Desktop'
-                  : `Modo Console (${getThemeDefinition(settings.theme).label.replace('PlayStation ', 'PS')})`}
+                  : 'Modo Console'}
               </button>
 
               {isFullscreen && <span className="nx-clock">{clockText}</span>}
@@ -4116,43 +4274,6 @@ export default function App() {
                   </span>
                   <span className="nx-side-label">Todos os Jogos</span>
                   <span className="nx-side-count">{libraryCounts.all}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`nx-side-item ${sidebarFilter === 'recent' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSidebarFilter('recent');
-                    setGenreFilter('all');
-                  }}
-                >
-                  <span className="nx-side-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v5l3 2" />
-                    </svg>
-                  </span>
-                  <span className="nx-side-label">Recentes</span>
-                  <span className="nx-side-count">{libraryCounts.recent}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`nx-side-item ${sidebarFilter === 'running' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSidebarFilter('running');
-                    setGenreFilter('all');
-                  }}
-                >
-                  <span className="nx-side-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="6 4 20 12 6 20 6 4" />
-                    </svg>
-                  </span>
-                  <span className="nx-side-label">Em Execução</span>
-                  <span className={`nx-side-count ${libraryCounts.running > 0 ? 'live' : ''}`}>
-                    {libraryCounts.running}
-                  </span>
                 </button>
 
                 <button
@@ -4219,18 +4340,6 @@ export default function App() {
               <div className="nx-sidebar-section nx-recent-section">
                 <div className="nx-sidebar-title-row">
                   <span className="nx-sidebar-title">JOGADOS RECENTEMENTE</span>
-                  <button
-                    type="button"
-                    className="nx-mini-plus"
-                    onClick={() => {
-                      setEditingGame(null);
-                      setModalOpen(true);
-                    }}
-                    title="Adicionar novo jogo"
-                    aria-label="Adicionar novo jogo"
-                  >
-                    +
-                  </button>
                 </div>
 
                 {recentSidebarGames.length === 0 ? (
@@ -4286,103 +4395,38 @@ export default function App() {
                 )}
               </div>
 
-              <div className="nx-sidebar-footer">
-                <div className="nx-sidebar-title">CONTROLE & SISTEMA</div>
-
-                <div className="nx-sys-card">
-                  <div className="nx-sys-row">
-                    <span
-                      className={`nx-sys-dot ${
-                        telemetry.length > 0 || controllers.length > 0 ? 'ok' : ''
-                      }`}
-                    />
-                    <div className="nx-sys-info">
-                      <strong>
-                        {primaryTelemetry
-                          ? primaryTelemetry.name
-                          : controllers.length > 0
-                          ? shortenControllerName(controllers[0].id)
-                          : 'Nenhum controle'}
-                      </strong>
-                      <small>
-                        {primaryTelemetry
-                          ? `${primaryTelemetry.isCharging ? '⚡ ' : ''}${primaryTelemetry.batteryLabel}`
-                          : controllers.length > 0
-                          ? `${controllers.length} conectado(s)`
-                          : 'Conecte um controle ou use teclado'}
-                      </small>
+              {bridge && (!bridge.vigemInstalled || bridge.mode === 'unavailable') && (
+                <div className="nx-sidebar-footer">
+                  <div className="nx-sys-card is-warn" title={bridge.message || ''}>
+                    <div className="nx-sys-row">
+                      <span className="nx-sys-dot warn" />
+                      <div className="nx-sys-info">
+                        <strong>ViGEmBus com problema</strong>
+                        <small>{bridge.message || 'Driver necessário para emular controle Xbox 360'}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="nx-sys-btn"
+                        onClick={handleRefreshBridge}
+                        title="Reverificar driver e sidecar"
+                        aria-label="Reverificar driver e sidecar"
+                      >
+                        ↻
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="nx-sys-btn"
-                      onClick={handleOpenControllerSettings}
-                      title="Configurar controle"
-                      aria-label="Configurar controle"
-                    >
-                      ⚙
-                    </button>
+                    {!bridge.vigemInstalled && (
+                      <button
+                        type="button"
+                        className="nx-sys-install-btn"
+                        onClick={handleInstallVigem}
+                        disabled={installingVigem}
+                      >
+                        {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
+                      </button>
+                    )}
                   </div>
-                  {primaryTelemetry && primaryTelemetry.batteryPercent >= 0 && (
-                    <div className="nx-battery-track">
-                      <div
-                        className={`nx-battery-fill ${
-                          primaryTelemetry.isWired
-                            ? 'ok'
-                            : primaryTelemetry.batteryPercent <= 25
-                            ? 'low'
-                            : primaryTelemetry.batteryPercent <= 60
-                            ? 'mid'
-                            : 'ok'
-                        }`}
-                        style={{ width: `${Math.min(100, Math.max(4, primaryTelemetry.batteryPercent))}%` }}
-                      />
-                    </div>
-                  )}
                 </div>
-
-                <div className="nx-sys-card" title={bridge?.message || ''}>
-                  <div className="nx-sys-row">
-                    <span
-                      className={`nx-sys-dot ${
-                        bridge?.mode === 'emulating'
-                          ? 'active'
-                          : bridge?.mode === 'idle'
-                          ? 'ok'
-                          : 'warn'
-                      }`}
-                    />
-                    <div className="nx-sys-info">
-                      <strong>
-                        {bridge?.mode === 'emulating'
-                          ? 'XInput Emulando'
-                          : bridge?.vigemInstalled
-                          ? 'ViGEmBus Pronto'
-                          : 'ViGEmBus Ausente'}
-                      </strong>
-                      <small>{bridge?.message || 'Verificando driver...'}</small>
-                    </div>
-                    <button
-                      type="button"
-                      className="nx-sys-btn"
-                      onClick={handleRefreshBridge}
-                      title="Reverificar driver e sidecar"
-                      aria-label="Reverificar driver e sidecar"
-                    >
-                      ↻
-                    </button>
-                  </div>
-                  {bridge && !bridge.vigemInstalled && (
-                    <button
-                      type="button"
-                      className="nx-sys-install-btn"
-                      onClick={handleInstallVigem}
-                      disabled={installingVigem}
-                    >
-                      {installingVigem ? 'Instalando...' : 'Instalar ViGEmBus'}
-                    </button>
-                  )}
-                </div>
-              </div>
+              )}
             </aside>
 
             <main className="nx-main">
@@ -4418,10 +4462,12 @@ export default function App() {
                 <div className="nx-main-inner">
                   <CapturesView
                     captures={captures}
+                    games={games}
                     capturing={capturing}
                     onCaptureNow={handleCaptureScreen}
                     onImportImage={handleImportCapture}
-                    onDeleteCapture={handleDeleteCapture}
+                    onCopyCapture={handleCopyCapture}
+onDeleteCapture={handleDeleteCapture}
                     onOpenFolder={handleOpenCapturesFolder}
                   />
                 </div>
@@ -4610,21 +4656,23 @@ export default function App() {
                       <button
                         type="button"
                         className={`nx-filter-pill ${
-                          sidebarFilter === 'all' && genreFilter === 'all' ? 'active' : ''
+                          sidebarFilter === 'all' &&
+                          genreFilter === 'all' &&
+                          libraryStoreFilter === 'all' &&
+                          statusFilter === 'all' &&
+                          tagFilter === 'all'
+                            ? 'active'
+                            : ''
                         }`}
                         onClick={() => {
                           setSidebarFilter('all');
                           setGenreFilter('all');
+                          setLibraryStoreFilter('all');
+                          setStatusFilter('all');
+                          setTagFilter('all');
                         }}
                       >
                         Todos
-                      </button>
-                      <button
-                        type="button"
-                        className={`nx-filter-pill ${sidebarFilter === 'recent' ? 'active' : ''}`}
-                        onClick={() => setSidebarFilter('recent')}
-                      >
-                        Recentes
                       </button>
                       {availableLibraryStores.length > 0 && (
                         <>
@@ -4671,10 +4719,10 @@ export default function App() {
                         <option value="playing">Jogando</option>
                         <option value="backlog">Na fila</option>
                         <option value="completed">Zerado</option>
-                        <option value="beaten_100">Platinado / 100%</option>
+                        <option value="beaten_100">Platinado</option>
                         <option value="on_hold">Pausado</option>
                         <option value="dropped">Abandonado</option>
-                        <option value="">Sem status</option>
+                        <option value="">Não iniciado</option>
                       </select>
                       {allTags.length > 0 && (
                         <select
@@ -4781,6 +4829,9 @@ export default function App() {
                         onClick={() => {
                           setSidebarFilter('all');
                           setGenreFilter('all');
+                          setLibraryStoreFilter('all');
+                          setStatusFilter('all');
+                          setTagFilter('all');
                           setSearch('');
                         }}
                       >
@@ -4838,12 +4889,34 @@ export default function App() {
                           >
                             <div className="nx-card-media">
                               {cardImg ? (
-                                <img src={cardImg} alt={game.title} />
-                              ) : (
-                                <div className="nx-card-placeholder">
-                                  <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                                </div>
-                              )}
+                                <img
+                                  src={cardImg}
+                                  alt={game.title}
+                                  onError={(e) => {
+                                    const imgEl = e.currentTarget;
+                                    const tried = (imgEl.dataset.tried || '').split('|').filter(Boolean);
+                                    const nextCandidates = getGameCardFallbacks(game, imgEl.src).filter(
+                                      (u) => !tried.includes(u)
+                                    );
+                                    if (nextCandidates.length > 0) {
+                                      imgEl.dataset.tried = [...tried, imgEl.src].join('|');
+                                      imgEl.src = nextCandidates[0];
+                                    } else {
+                                      imgEl.style.display = 'none';
+                                      const ph = imgEl.nextElementSibling as HTMLElement | null;
+                                      if (ph && ph.classList.contains('nx-card-placeholder')) {
+                                        ph.style.display = 'grid';
+                                      }
+                                    }
+                                  }}
+                                />
+                              ) : null}
+                              <div
+                                className="nx-card-placeholder"
+                                style={cardImg ? { display: 'none' } : undefined}
+                              >
+                                <span>{game.title.slice(0, 2).toUpperCase()}</span>
+                              </div>
                               <div className="nx-card-scrim" aria-hidden="true" />
                               {(batchMode || selectedBatchIds.has(game.id)) && (
                                 <span
@@ -4855,29 +4928,11 @@ export default function App() {
                                   {selectedBatchIds.has(game.id) ? '✓' : ''}
                                 </span>
                               )}
-                              <span
-                                className={`nx-card-badge ${
-                                  isRunning ? 'is-running' : game.emulateXInput ? 'is-xinput' : ''
-                                }`}
-                              >
-                                {isRunning
-                                  ? `▶ RODANDO`
-                                  : game.completionStatus === 'playing'
-                                  ? 'JOGANDO'
-                                  : game.completionStatus === 'completed'
-                                  ? 'ZERADO'
-                                  : game.completionStatus === 'beaten_100'
-                                  ? 'PLATINADO'
-                                  : game.completionStatus === 'backlog'
-                                  ? 'NA FILA'
-                                  : game.completionStatus === 'on_hold'
-                                  ? 'PAUSADO'
-                                  : game.completionStatus === 'dropped'
-                                  ? 'ABANDONADO'
-                                  : game.emulateXInput
-                                  ? 'XINPUT'
-                                  : 'PRONTO'}
-                              </span>
+                              {isRunning && (
+                                <span className="nx-card-badge is-running">
+                                  ▶ RODANDO
+                                </span>
+                              )}
                             </div>
 
                             <div className="nx-card-footer">
@@ -4955,9 +5010,6 @@ export default function App() {
                               <strong>{formatLastPlayed(game.lastPlayedAt, isRunning)}</strong>
                             </div>
                             <div className="nx-list-badges">
-                              {game.emulateXInput && (
-                                <span className="nx-card-badge is-xinput static">XINPUT</span>
-                              )}
                               {isRunning && (
                                 <span className="nx-card-badge is-running static">
                                   {formatDurationClock(liveSec)}
@@ -4986,60 +5038,54 @@ export default function App() {
 
           <footer className="nx-statusbar">
             <div className="nx-status-left">
-              {inputMode === 'keyboard' ? (
-                <>
-                  <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-                  {isTrophiesView && trophyDetailGameId ? (
-                    <PromptItem mode={inputMode} action="back" label="Voltar" />
-                  ) : (
-                    <PromptItem
-                      mode={inputMode}
-                      action="confirm"
-                      label={isTrophiesView ? 'Ver troféus' : 'Jogar'}
-                    />
-                  )}
-                  <PromptItem mode={inputMode} action="shoulders" label="Abas" />
-                  <PromptItem mode={inputMode} action="home" label="Menu" />
-                  <PromptItem mode={inputMode} action="fullscreen" label="Tela cheia" />
-                </>
-              ) : (
-                <>
-                  <PromptItem mode={inputMode} action="dpad" label="Navegar" />
-                  {isTrophiesView && trophyDetailGameId ? (
-                    <PromptItem mode={inputMode} action="back" label="Voltar" />
-                  ) : (
-                    <PromptItem
-                      mode={inputMode}
-                      action="confirm"
-                      label={isTrophiesView ? 'Ver troféus' : 'Jogar'}
-                    />
-                  )}
-                  <PromptItem mode={inputMode} action="metadata" label="Info PT-BR" />
-                  <PromptItem mode={inputMode} action="edit" label="Editar" />
-                  <PromptItem mode={inputMode} action="shoulders" label="Abas" />
-                  <PromptItem mode={inputMode} action="home" label="Menu" />
-                </>
+              {(isFullscreen || inputMode !== 'keyboard') && (
+                inputMode === 'keyboard' ? (
+                  <>
+                    <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+                    {isTrophiesView && trophyDetailGameId ? (
+                      <PromptItem mode={inputMode} action="back" label="Voltar" />
+                    ) : (
+                      <PromptItem
+                        mode={inputMode}
+                        action="confirm"
+                        label={isTrophiesView ? 'Ver troféus' : 'Jogar'}
+                      />
+                    )}
+                    <PromptItem mode={inputMode} action="shoulders" label="Abas" />
+                    <PromptItem mode={inputMode} action="home" label="Menu" />
+                    <PromptItem mode={inputMode} action="fullscreen" label="Tela cheia" />
+                  </>
+                ) : (
+                  <>
+                    <PromptItem mode={inputMode} action="dpad" label="Navegar" />
+                    {isTrophiesView && trophyDetailGameId ? (
+                      <PromptItem mode={inputMode} action="back" label="Voltar" />
+                    ) : (
+                      <PromptItem
+                        mode={inputMode}
+                        action="confirm"
+                        label={isTrophiesView ? 'Ver troféus' : 'Jogar'}
+                      />
+                    )}
+                    <PromptItem mode={inputMode} action="metadata" label="Info PT-BR" />
+                    <PromptItem mode={inputMode} action="edit" label="Editar" />
+                    <PromptItem mode={inputMode} action="shoulders" label="Abas" />
+                    <PromptItem mode={inputMode} action="home" label="Menu" />
+                  </>
+                )
               )}
             </div>
 
             <div className="nx-status-right">
-              <span className="nx-status-chip">
-                <span
-                  className={`nx-status-dot ${
-                    bridge?.mode === 'emulating'
-                      ? 'active'
-                      : bridge?.vigemInstalled
-                      ? 'ok'
-                      : 'warn'
-                  }`}
-                />
-                {bridge?.mode === 'emulating'
-                  ? 'XInput Emulando'
-                  : bridge?.vigemInstalled
-                  ? 'ViGEmBus OK'
-                  : 'Sem ViGEmBus'}
-              </span>
-              <span className="nx-status-sep">•</span>
+              {bridge && (!bridge.vigemInstalled || bridge.mode === 'unavailable') && (
+                <>
+                  <span className="nx-status-chip">
+                    <span className="nx-status-dot warn" />
+                    ViGEmBus com problema
+                  </span>
+                  <span className="nx-status-sep">•</span>
+                </>
+              )}
               <span className="nx-status-chip">{libraryCounts.all} jogo(s)</span>
               <span className="nx-status-sep">•</span>
               <span className="nx-status-chip">
@@ -5098,6 +5144,7 @@ export default function App() {
           onCaptureScreen={handleCaptureScreen}
           onImportCapture={handleImportCapture}
           onOpenCapturesFolder={handleOpenCapturesFolder}
+          onCopyCapture={handleCopyCapture}
           onDeleteCapture={async (id) => {
             await DeleteCapture(id);
             const list = (await GetCaptures()) as Capture[];
@@ -5105,6 +5152,96 @@ export default function App() {
           }}
           onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
           onOpenOfferUrl={handleOpenStoreOffer}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
+        />
+      ) : isSwitchLayout ? (
+        <NintendoSwitchLayout
+          games={games}
+          runningIds={runningIds}
+          startedAtMap={startedAtMap}
+          nowMs={nowMs}
+          captures={captures}
+          wishlist={wishlist}
+          unreadNotifCount={unreadNotifCount}
+          controllers={telemetry}
+          fallbackControllers={controllers}
+          steamSettings={settings.steam}
+          clockText={clockText}
+          isFullscreen={isFullscreen}
+          inputMode={inputMode}
+          checkingWishlistPromos={checkingWishlistPromos}
+          canReturnToGame={canReturnToGame}
+          navHandlerRef={switchNavRef}
+          onLaunchGame={handleLaunchOrStop}
+          onResumeGame={handleResumeGame}
+          onStopGame={handleStopGame}
+          onCloseActiveGame={handleCloseActiveGame}
+          onEditGame={(g) => {
+            setEditingGame(g);
+            setModalOpen(true);
+          }}
+          onAutoFetchMetadata={handleAutoFetchMetadata}
+          onFetchAllMetadata={handleFetchAllMetadata}
+          fetchingMetaId={fetchingMetaId}
+          fetchingAll={fetchingAll}
+          onOpenStore={() => navigateToStore(null)}
+          onOpenSettings={() => setHomeMenuOpen(true)}
+          onOpenControllerSettings={handleOpenControllerSettings}
+          onOpenNotifications={handleOpenUpdateModal}
+          onOpenGameOptions={(g) => openGameOptions(g)}
+          onToggleFullscreen={handleToggleFullscreen}
+          onCaptureScreen={handleCaptureScreen}
+          onImportCapture={handleImportCapture}
+          onOpenCapturesFolder={handleOpenCapturesFolder}
+          onCopyCapture={handleCopyCapture}
+          onDeleteCapture={async (id) => {
+            await DeleteCapture(id);
+            const list = (await GetCaptures()) as Capture[];
+            setCaptures(list || []);
+          }}
+          onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
+        />
+      ) : isXboxLayout ? (
+        <XboxLayout
+          games={games}
+          runningIds={runningIds}
+          startedAtMap={startedAtMap}
+          nowMs={nowMs}
+          captures={captures}
+          wishlist={wishlist}
+          unreadNotifCount={unreadNotifCount}
+          controllers={telemetry}
+          fallbackControllers={controllers}
+          steamSettings={settings.steam}
+          clockText={clockText}
+          isFullscreen={isFullscreen}
+          inputMode={inputMode}
+          fetchingMetaId={fetchingMetaId}
+          fetchingAll={fetchingAll}
+          checkingWishlistPromos={checkingWishlistPromos}
+          navHandlerRef={xboxNavRef}
+          onLaunchGame={handleLaunchOrStop}
+          onOpenStore={() => navigateToStore(null)}
+          onOpenSettings={() => setHomeMenuOpen(true)}
+          onOpenControllerSettings={handleOpenControllerSettings}
+          onOpenNotifications={handleOpenUpdateModal}
+          onOpenGameOptions={(g) => openGameOptions(g)}
+          onAutoFetchMetadata={handleAutoFetchMetadata}
+          onFetchAllMetadata={handleFetchAllMetadata}
+          onToggleFullscreen={handleToggleFullscreen}
+          onCaptureScreen={handleCaptureScreen}
+          onImportCapture={handleImportCapture}
+          onOpenCapturesFolder={handleOpenCapturesFolder}
+          onCopyCapture={handleCopyCapture}
+          onDeleteCapture={async (id) => {
+            await DeleteCapture(id);
+            const list = (await GetCaptures()) as Capture[];
+            setCaptures(list || []);
+          }}
+          onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
           onRemoveFromWishlist={handleRemoveFromWishlist}
           onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
         />
@@ -5559,7 +5696,7 @@ export default function App() {
                     )}
                   </button>
 
-                  {/* Last Tile: Loja Pixelnite */}
+                  {/* Last Tile: Loja */}
                   <button
                     type="button"
                     ref={(el) => {
@@ -5580,14 +5717,10 @@ export default function App() {
                       else setSelectedIndex(sIdx);
                     }}
                     onDoubleClick={() => navigateToStore(null)}
-                    title="Loja Pixelnite"
+                    title="Loja"
                   >
                     <div className="ps4-tile-media ps4-tile-store">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-                        <path d="M3 6h18" />
-                        <path d="M16 10a4 4 0 0 1-8 0" />
-                      </svg>
+                      <PixelniteStoreEmblem size={68} />
                     </div>
                     {isPs4StoreTileSelected && ps4Area === 'content' && (
                       <div className="ps4-tile-start">Abrir Loja</div>
@@ -5603,7 +5736,7 @@ export default function App() {
                       {isPs4CapturesTileSelected
                         ? 'Galeria de Capturas'
                         : isPs4StoreTileSelected
-                        ? 'Loja Pixelnite'
+                        ? 'Loja'
                         : isPs4LibraryTileSelected
                         ? 'Biblioteca'
                         : selectedGame?.title || ''}
@@ -5867,7 +6000,8 @@ export default function App() {
               }}
               onCaptureNow={handleCaptureScreen}
               onImportImage={handleImportCapture}
-              onDeleteCapture={handleDeleteCapture}
+              onCopyCapture={handleCopyCapture}
+onDeleteCapture={handleDeleteCapture}
               onOpenFolder={handleOpenCapturesFolder}
             />
           )}
@@ -6029,6 +6163,7 @@ export default function App() {
           onCaptureScreen={handleCaptureScreen}
           onImportCapture={handleImportCapture}
           onOpenCapturesFolder={handleOpenCapturesFolder}
+          onCopyCapture={handleCopyCapture}
           onDeleteCapture={async (id) => {
             await DeleteCapture(id);
             const list = (await GetCaptures()) as Capture[];
@@ -6036,6 +6171,96 @@ export default function App() {
           }}
           onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
           onOpenOfferUrl={handleOpenStoreOffer}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
+        />
+      ) : isSwitchLayout ? (
+        <NintendoSwitchLayout
+          games={games}
+          runningIds={runningIds}
+          startedAtMap={startedAtMap}
+          nowMs={nowMs}
+          captures={captures}
+          wishlist={wishlist}
+          unreadNotifCount={unreadNotifCount}
+          controllers={telemetry}
+          fallbackControllers={controllers}
+          steamSettings={settings.steam}
+          clockText={clockText}
+          isFullscreen={isFullscreen}
+          inputMode={inputMode}
+          checkingWishlistPromos={checkingWishlistPromos}
+          canReturnToGame={canReturnToGame}
+          navHandlerRef={switchNavRef}
+          onLaunchGame={handleLaunchOrStop}
+          onResumeGame={handleResumeGame}
+          onStopGame={handleStopGame}
+          onCloseActiveGame={handleCloseActiveGame}
+          onEditGame={(g) => {
+            setEditingGame(g);
+            setModalOpen(true);
+          }}
+          onAutoFetchMetadata={handleAutoFetchMetadata}
+          onFetchAllMetadata={handleFetchAllMetadata}
+          fetchingMetaId={fetchingMetaId}
+          fetchingAll={fetchingAll}
+          onOpenStore={() => navigateToStore(null)}
+          onOpenSettings={() => setHomeMenuOpen(true)}
+          onOpenControllerSettings={handleOpenControllerSettings}
+          onOpenNotifications={handleOpenUpdateModal}
+          onOpenGameOptions={(g) => openGameOptions(g)}
+          onToggleFullscreen={handleToggleFullscreen}
+          onCaptureScreen={handleCaptureScreen}
+          onImportCapture={handleImportCapture}
+          onOpenCapturesFolder={handleOpenCapturesFolder}
+          onCopyCapture={handleCopyCapture}
+          onDeleteCapture={async (id) => {
+            await DeleteCapture(id);
+            const list = (await GetCaptures()) as Capture[];
+            setCaptures(list || []);
+          }}
+          onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
+        />
+      ) : isXboxLayout ? (
+        <XboxLayout
+          games={games}
+          runningIds={runningIds}
+          startedAtMap={startedAtMap}
+          nowMs={nowMs}
+          captures={captures}
+          wishlist={wishlist}
+          unreadNotifCount={unreadNotifCount}
+          controllers={telemetry}
+          fallbackControllers={controllers}
+          steamSettings={settings.steam}
+          clockText={clockText}
+          isFullscreen={isFullscreen}
+          inputMode={inputMode}
+          fetchingMetaId={fetchingMetaId}
+          fetchingAll={fetchingAll}
+          checkingWishlistPromos={checkingWishlistPromos}
+          navHandlerRef={xboxNavRef}
+          onLaunchGame={handleLaunchOrStop}
+          onOpenStore={() => navigateToStore(null)}
+          onOpenSettings={() => setHomeMenuOpen(true)}
+          onOpenControllerSettings={handleOpenControllerSettings}
+          onOpenNotifications={handleOpenUpdateModal}
+          onOpenGameOptions={(g) => openGameOptions(g)}
+          onAutoFetchMetadata={handleAutoFetchMetadata}
+          onFetchAllMetadata={handleFetchAllMetadata}
+          onToggleFullscreen={handleToggleFullscreen}
+          onCaptureScreen={handleCaptureScreen}
+          onImportCapture={handleImportCapture}
+          onOpenCapturesFolder={handleOpenCapturesFolder}
+          onCopyCapture={handleCopyCapture}
+          onDeleteCapture={async (id) => {
+            await DeleteCapture(id);
+            const list = (await GetCaptures()) as Capture[];
+            setCaptures(list || []);
+          }}
+          onOpenWishlistItemInStore={handleOpenWishlistItemInStore}
           onRemoveFromWishlist={handleRemoveFromWishlist}
           onCheckWishlistPromos={() => runWishlistPromoCheck({ silent: false })}
         />
@@ -6739,7 +6964,8 @@ export default function App() {
                       capturing={capturing}
                       onCaptureNow={handleCaptureScreen}
                       onImportImage={handleImportCapture}
-                      onDeleteCapture={handleDeleteCapture}
+                      onCopyCapture={handleCopyCapture}
+onDeleteCapture={handleDeleteCapture}
                       onOpenFolder={handleOpenCapturesFolder}
                     />
                   )}
@@ -7008,15 +7234,11 @@ export default function App() {
                             else setSelectedIndex(sIdx);
                           }}
                           onDoubleClick={() => navigateToStore(null)}
-                          title="Loja Pixelnite"
-                          aria-label="Abrir Loja Pixelnite"
+                          title="Loja"
+                          aria-label="Abrir Loja"
                         >
                           <div className="store-tile-inner">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-                              <path d="M3 6h18" />
-                              <path d="M16 10a4 4 0 0 1-8 0" />
-                            </svg>
+                            <PixelniteStoreEmblem size={46} />
                           </div>
                         </button>
 
@@ -7028,7 +7250,7 @@ export default function App() {
                           {isLibraryTileSelected
                             ? 'Biblioteca de Jogos'
                             : isPs5StoreTileSelected
-                            ? 'Loja Pixelnite'
+                            ? 'Loja'
                             : selectedGame?.title || ''}
                         </span>
                       </>
@@ -7038,7 +7260,7 @@ export default function App() {
                   {isPs5StoreTileSelected ? (
                     <section className="console-details">
                       <div className="hero-title-row">
-                        <h2>Loja Pixelnite</h2>
+                        <h2>Loja</h2>
                       </div>
                       <p className="hero-synopsis">
                         Compare preços e promoções em tempo real na Steam, Nuuvem, Epic Games, GOG e mais — com alertas automáticos da sua Lista de Desejos.
@@ -7603,11 +7825,6 @@ export default function App() {
                               {formatDurationClock(liveSec)}
                             </span>
                           )}
-                          {game.emulateXInput && (
-                            <span className="badge badge-xinput" title="Emulação Xbox 360 ativa">
-                              XInput
-                            </span>
-                          )}
                         </div>
 
                         <div className="card-body">
@@ -7692,11 +7909,12 @@ export default function App() {
           className={`store-screen-overlay store-screen--${effectiveTheme}`}
           role="dialog"
           aria-modal="true"
-          aria-label="Loja Pixelnite"
+          aria-label="Loja"
         >
           <StoreDealsView
             theme={effectiveTheme}
             inputMode={inputMode}
+            isFullscreen={isFullscreen}
             navHandlerRef={storeDealsNavRef}
             wishlist={wishlist}
             initialDetailDeal={storeInitialDetail}
@@ -7715,6 +7933,20 @@ export default function App() {
       )}
 
       {toast && <div className="toast">{toast}</div>}
+
+      {controllerNotice && !introPlaying && (
+        <aside
+          className={`controller-connect-toast ${controllerNotice.fading ? 'is-fading' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="cct-icon" aria-hidden="true">🎮</span>
+          <div className="cct-text">
+            <strong>{controllerNotice.name}</strong>
+            <small>{controllerNotice.sub}</small>
+          </div>
+        </aside>
+      )}
 
       {ps4OptionsOpen && ps4OptionsActions.length > 0 && (
         <div
@@ -7868,6 +8100,7 @@ export default function App() {
         isOpen={updateModalOpen}
         theme={effectiveTheme}
         inputMode={inputMode}
+        isFullscreen={isFullscreen}
         appVersion={appVersion}
         updateInfo={updateInfo}
         promoNotifications={promoNotifications}
@@ -7938,6 +8171,7 @@ export default function App() {
         capturesCount={captures.length}
         clockText={clockText}
         settings={settings}
+        displayTheme={effectiveTheme}
         inputMode={inputMode}
         navHandlerRef={homeMenuNavRef}
         onClose={() => setHomeMenuOpen(false)}
@@ -8000,7 +8234,29 @@ export default function App() {
         onPickExecutable={PickExecutable}
         onPickCoverImage={PickCoverImage}
         onSearchOnline={handleSearchOnline}
+        onPreviewOnline={async (appId) => {
+          const meta = await PreviewMetadataByAppID(appId);
+          return {
+            title: meta?.title,
+            coverUrl: meta?.coverUrl,
+            heroUrl: meta?.heroUrl,
+          };
+        }}
         onApplyOnline={handleApplyOnline}
+        steamSettings={settings.steam || DEFAULT_STEAM_SETTINGS}
+        steamSyncProgress={steamSyncProgress}
+        onDetectLocalSteamAccounts={async () =>
+          ((await DetectLocalSteamAccounts()) as SteamLocalAccount[]) || []
+        }
+        onStartSteamLogin={handleStartSteamLogin}
+        onCancelSteamLogin={async () => {
+          await CancelSteamLogin();
+        }}
+        onConnectSteamManual={handleConnectSteamManual}
+        onDisconnectSteam={handleDisconnectSteam}
+        onSyncSteam={handleSyncSteam}
+        onScanStore={async (id) => ((await ScanStoreGames(id)) as StoreGame[]) || []}
+        onImportStoreGames={handleImportStoreGames}
       />
 
       <EmulatorsModal
@@ -8065,7 +8321,7 @@ export default function App() {
             <option value="playing">Jogando</option>
             <option value="backlog">Na fila</option>
             <option value="completed">Zerado</option>
-            <option value="beaten_100">Platinado / 100%</option>
+            <option value="beaten_100">Platinado</option>
             <option value="on_hold">Pausado</option>
             <option value="dropped">Abandonado</option>
           </select>

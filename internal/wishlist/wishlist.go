@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"pixelnite/internal/appdata"
 	"pixelnite/internal/deals"
 )
 
@@ -109,11 +110,7 @@ type Store struct {
 
 // NewStore opens or creates %APPDATA%\pixelnite\wishlist.json.
 func NewStore() (*Store, error) {
-	cfgDir, err := os.UserConfigDir()
-	if err != nil {
-		return nil, err
-	}
-	dir := filepath.Join(cfgDir, "pixelnite")
+	dir := appdata.Dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}

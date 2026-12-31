@@ -4,7 +4,7 @@ export interface ThemeDefinition {
   id: UITheme;
   label: string;
   description: string;
-  layout: 'default' | 'grid' | 'ps5' | 'ps4' | 'steamdeck';
+  layout: 'default' | 'grid' | 'ps5' | 'ps4' | 'steamdeck' | 'switch' | 'xbox';
 }
 
 export const THEMES: ThemeDefinition[] = [
@@ -33,10 +33,16 @@ export const THEMES: ThemeDefinition[] = [
     layout: 'steamdeck',
   },
   {
+    id: 'switch',
+    label: 'Nintendo Switch',
+    description: 'Interface Dark do Switch com faixa de ícones quadrados, Álbum e Atividade',
+    layout: 'switch',
+  },
+  {
     id: 'xbox',
     label: 'Xbox',
-    description: 'Carbono escuro com destaque verde Xbox',
-    layout: 'grid',
+    description: 'Home Xbox Series X|S com fundo dinâmico verde, faixa recente e atalhos',
+    layout: 'xbox',
   },
 ];
 
