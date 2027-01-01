@@ -380,7 +380,6 @@ export default function App() {
   const prevControllersKeyRef = useRef<Set<string>>(new Set());
   const prevChargingKeysRef = useRef<Set<string>>(new Set());
   const [cursorAutoHidden, setCursorAutoHidden] = useState(true);
-  const cursorIdleTimerRef = useRef<number | null>(null);
   const controllerNoticeFadeRef = useRef<number | null>(null);
   const controllerNoticeClearRef = useRef<number | null>(null);
   const trophyToastQueueRef = useRef<TrophyUnlockedEvent[]>([]);
@@ -4020,45 +4019,30 @@ export default function App() {
   useEffect(() => {
     if (isFullscreen || introPlaying) {
       setCursorAutoHidden(true);
-      if (cursorIdleTimerRef.current !== null) {
-        window.clearTimeout(cursorIdleTimerRef.current);
-        cursorIdleTimerRef.current = null;
-      }
     } else {
       setCursorAutoHidden(false);
-      if (cursorIdleTimerRef.current !== null) {
-        window.clearTimeout(cursorIdleTimerRef.current);
-        cursorIdleTimerRef.current = null;
-      }
     }
   }, [isFullscreen, introPlaying]);
 
   useEffect(() => {
+    if (inputMode !== 'keyboard') {
+      setCursorAutoHidden(true);
+    }
+  }, [inputMode]);
+
+  useEffect(() => {
     const shouldHide =
-      inputMode !== 'keyboard' || introPlaying || (isFullscreen && cursorAutoHidden);
+      inputMode !== 'keyboard' || introPlaying || cursorAutoHidden;
     document.documentElement.classList.toggle('cursor-hidden', shouldHide);
     return () => {
       document.documentElement.classList.remove('cursor-hidden');
     };
-  }, [inputMode, introPlaying, isFullscreen, cursorAutoHidden]);
+  }, [inputMode, introPlaying, cursorAutoHidden]);
 
   useEffect(() => {
-    const scheduleAutoHide = () => {
-      if (cursorIdleTimerRef.current !== null) {
-        window.clearTimeout(cursorIdleTimerRef.current);
-        cursorIdleTimerRef.current = null;
-      }
-      if (isFullscreen && !introPlaying) {
-        cursorIdleTimerRef.current = window.setTimeout(() => {
-          setCursorAutoHidden(true);
-          cursorIdleTimerRef.current = null;
-        }, 2500);
-      }
-    };
     const revealCursor = () => {
       setInputMode('keyboard');
       setCursorAutoHidden(false);
-      scheduleAutoHide();
     };
     const onMouseMove = (e: MouseEvent) => {
       const last = lastMousePosRef.current;
@@ -4078,12 +4062,8 @@ export default function App() {
       window.removeEventListener('mousedown', revealCursor);
       window.removeEventListener('wheel', revealCursor);
       window.removeEventListener('mousemove', onMouseMove);
-      if (cursorIdleTimerRef.current !== null) {
-        window.clearTimeout(cursorIdleTimerRef.current);
-        cursorIdleTimerRef.current = null;
-      }
     };
-  }, [isFullscreen, introPlaying]);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

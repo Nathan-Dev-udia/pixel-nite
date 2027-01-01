@@ -46,6 +46,7 @@ type Game struct {
 	CoverDataURL         string         `json:"coverDataUrl"`
 	HeroDataURL          string         `json:"heroDataUrl,omitempty"`
 	EmulateXInput        bool           `json:"emulateXInput"`
+	EmulateXInputManual  bool           `json:"emulateXInputManual,omitempty"`
 	PlayTimeSeconds      int64          `json:"playTimeSeconds"`
 	LastPlayedAt         string         `json:"lastPlayedAt"`
 	CreatedAt            string         `json:"createdAt"`
@@ -192,7 +193,9 @@ func NewStoreAt(filePath string) (*Store, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	if s.reconcileStatusesLocked(time.Now().UTC()) {
+	changedStatus := s.reconcileStatusesLocked(time.Now().UTC())
+	changedEmu := s.reconcileEmulateXInputLocked()
+	if changedStatus || changedEmu {
 		_ = s.saveLocked()
 	}
 	s.mu.Unlock()
@@ -540,7 +543,7 @@ func (s *Store) Update(id string, input GameInput) (Game, error) {
 		base := filepath.Base(input.ExecutablePath)
 		input.Title = strings.TrimSuffix(base, filepath.Ext(base))
 	}
-	if strings.TrimSpace(input.WorkingDir) == "" {
+	if strings.TrimSpace(input.WorkingDir) == "" && !strings.Contains(input.ExecutablePath, "://") && !strings.HasPrefix(strings.ToLower(input.ExecutablePath), "shell:") {
 		input.WorkingDir = filepath.Dir(input.ExecutablePath)
 	}
 
@@ -555,6 +558,7 @@ func (s *Store) Update(id string, input GameInput) (Game, error) {
 			s.games[i].CoverDataURL = input.CoverDataURL
 			s.games[i].HeroDataURL = input.HeroDataURL
 			s.games[i].EmulateXInput = input.EmulateXInput
+			s.games[i].EmulateXInputManual = true
 			newStatus := normalizeCompletionStatus(input.CompletionStatus)
 			if newStatus != s.games[i].CompletionStatus {
 				s.games[i].CompletionStatus = newStatus
@@ -866,6 +870,7 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 		ID:                   newID(),
 		Title:                title,
 		ExecutablePath:       fmt.Sprintf("steam://rungameid/%d", in.SteamAppID),
+		EmulateXInput:        true,
 		Source:               "steam",
 		SteamAppID:           in.SteamAppID,
 		PlayTimeSeconds:      in.PlayTimeSeconds,
@@ -949,6 +954,7 @@ func (s *Store) UpsertStoreGame(source, title, execPath, workDir string) (Game, 
 		Title:          title,
 		ExecutablePath: execPath,
 		WorkingDir:     strings.TrimSpace(workDir),
+		EmulateXInput:  true,
 		Source:         source,
 		CreatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}
@@ -1005,6 +1011,7 @@ func (s *Store) BatchUpdate(input BatchUpdateInput) ([]Game, error) {
 			}
 			if input.SetEmulateXInput != nil {
 				s.games[i].EmulateXInput = *input.SetEmulateXInput
+				s.games[i].EmulateXInputManual = true
 			}
 			if input.SetPlatform != nil {
 				s.games[i].Platform = strings.TrimSpace(*input.SetPlatform)
@@ -1280,6 +1287,26 @@ func (s *Store) reconcileStatusesLocked(now time.Time) bool {
 		}
 	}
 
+	return changed
+}
+
+func isStoreOrURIGame(g Game) bool {
+	if strings.TrimSpace(g.Source) != "" {
+		return true
+	}
+	exec := strings.TrimSpace(g.ExecutablePath)
+	return strings.Contains(exec, "://") || strings.HasPrefix(strings.ToLower(exec), "shell:")
+}
+
+func (s *Store) reconcileEmulateXInputLocked() bool {
+	changed := false
+	for i := range s.games {
+		g := &s.games[i]
+		if !g.EmulateXInput && !g.EmulateXInputManual && isStoreOrURIGame(*g) {
+			g.EmulateXInput = true
+			changed = true
+		}
+	}
 	return changed
 }
 

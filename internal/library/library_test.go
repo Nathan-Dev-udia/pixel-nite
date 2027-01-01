@@ -344,3 +344,110 @@ func TestHasSteamAppOrTitle(t *testing.T) {
 		t.Fatal("expected false for unrelated new game")
 	}
 }
+
+func TestEmulateXInputDefaultsAndMigration(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "library.json")
+	store, err := NewStoreAt(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	steamGame, created, err := store.UpsertSteamGame(SteamUpsertInput{
+		SteamAppID:      2208920,
+		Title:           "Assassin's Creed Valhalla",
+		CreateIfMissing: true,
+	})
+	if err != nil || !created {
+		t.Fatalf("UpsertSteamGame failed: created=%v err=%v", created, err)
+	}
+	if !steamGame.EmulateXInput {
+		t.Fatalf("expected new Steam game to default EmulateXInput=true, got %+v", steamGame)
+	}
+
+	storeGame, created, err := store.UpsertStoreGame("epic", "Control", "com.epicgames.launcher://apps/control", "")
+	if err != nil || !created {
+		t.Fatalf("UpsertStoreGame failed: created=%v err=%v", created, err)
+	}
+	if !storeGame.EmulateXInput {
+		t.Fatalf("expected new Store game to default EmulateXInput=true, got %+v", storeGame)
+	}
+
+	// Simulate legacy entries saved with emulateXInput: false and emulateXInputManual: false.
+	store.mu.Lock()
+	for i := range store.games {
+		store.games[i].EmulateXInput = false
+		store.games[i].EmulateXInputManual = false
+	}
+	// Also add a non-store local .exe game that must NOT be forced to true.
+	localGame := Game{
+		ID:             "local-manual-off",
+		Title:          "Local Game",
+		ExecutablePath: `C:\Games\local.exe`,
+		EmulateXInput:  false,
+	}
+	store.games = append(store.games, localGame)
+	if err := store.saveLocked(); err != nil {
+		store.mu.Unlock()
+		t.Fatal(err)
+	}
+	store.mu.Unlock()
+
+	migrated, err := NewStoreAt(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gotSteam, _ := migrated.Get(steamGame.ID)
+	if !gotSteam.EmulateXInput {
+		t.Fatalf("expected legacy Steam game migrated to EmulateXInput=true, got %+v", gotSteam)
+	}
+	gotStore, _ := migrated.Get(storeGame.ID)
+	if !gotStore.EmulateXInput {
+		t.Fatalf("expected legacy Store game migrated to EmulateXInput=true, got %+v", gotStore)
+	}
+	gotLocal, _ := migrated.Get(localGame.ID)
+	if gotLocal.EmulateXInput {
+		t.Fatalf("expected non-store local game to stay EmulateXInput=false, got %+v", gotLocal)
+	}
+
+	// Explicitly turning off EmulateXInput via Update must persist and prevent migration.
+	updatedSteam, err := migrated.Update(steamGame.ID, GameInput{
+		Title:          gotSteam.Title,
+		ExecutablePath: gotSteam.ExecutablePath,
+		WorkingDir:     "",
+		EmulateXInput:  false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updatedSteam.EmulateXInput || !updatedSteam.EmulateXInputManual {
+		t.Fatalf("expected Update to mark EmulateXInputManual=true and false value: %+v", updatedSteam)
+	}
+	if updatedSteam.WorkingDir != "" {
+		t.Fatalf("expected Update not to set WorkingDir for steam:// URI, got %q", updatedSteam.WorkingDir)
+	}
+
+	reloaded1, err := NewStoreAt(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := reloaded1.Get(steamGame.ID); g.EmulateXInput {
+		t.Fatalf("expected manual EmulateXInput=false via Update to persist across reload: %+v", g)
+	}
+
+	// Explicitly turning off EmulateXInput via BatchUpdate must persist and prevent migration.
+	emuFalse := false
+	if _, err := reloaded1.BatchUpdate(BatchUpdateInput{
+		GameIDs:          []string{storeGame.ID},
+		SetEmulateXInput: &emuFalse,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reloaded2, err := NewStoreAt(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := reloaded2.Get(storeGame.ID); g.EmulateXInput || !g.EmulateXInputManual {
+		t.Fatalf("expected manual EmulateXInput=false via BatchUpdate to persist across reload: %+v", g)
+	}
+}

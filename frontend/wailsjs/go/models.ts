@@ -491,6 +491,7 @@ export namespace library {
 	    coverDataUrl: string;
 	    heroDataUrl?: string;
 	    emulateXInput: boolean;
+	    emulateXInputManual?: boolean;
 	    playTimeSeconds: number;
 	    lastPlayedAt: string;
 	    createdAt: string;
@@ -533,6 +534,7 @@ export namespace library {
 	        this.coverDataUrl = source["coverDataUrl"];
 	        this.heroDataUrl = source["heroDataUrl"];
 	        this.emulateXInput = source["emulateXInput"];
+	        this.emulateXInputManual = source["emulateXInputManual"];
 	        this.playTimeSeconds = source["playTimeSeconds"];
 	        this.lastPlayedAt = source["lastPlayedAt"];
 	        this.createdAt = source["createdAt"];
@@ -558,6 +560,8 @@ export namespace library {
 	        this.launchOptions = this.convertValues(source["launchOptions"], LaunchOption);
 	        this.preLaunchScript = source["preLaunchScript"];
 	        this.postExitScript = source["postExitScript"];
+	        this.removed = source["removed"];
+	        this.removedAt = source["removedAt"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1241,8 +1245,6 @@ export namespace wishlist {
 	    id: string;
 	    title: string;
 	    coverUrl: string;
-	    squareCoverUrl?: string;
-	    portraitCoverUrl?: string;
 	    heroUrl: string;
 	    steamAppId: number;
 	    addedAt: string;
@@ -1267,8 +1269,6 @@ export namespace wishlist {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.coverUrl = source["coverUrl"];
-	        this.squareCoverUrl = source["squareCoverUrl"];
-	        this.portraitCoverUrl = source["portraitCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.steamAppId = source["steamAppId"];
 	        this.addedAt = source["addedAt"];
@@ -1358,8 +1358,6 @@ export namespace wishlist {
 	    id: string;
 	    title: string;
 	    coverUrl: string;
-	    squareCoverUrl?: string;
-	    portraitCoverUrl?: string;
 	    heroUrl: string;
 	    steamAppId: number;
 	    priceBrl: number;
@@ -1380,8 +1378,6 @@ export namespace wishlist {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.coverUrl = source["coverUrl"];
-	        this.squareCoverUrl = source["squareCoverUrl"];
-	        this.portraitCoverUrl = source["portraitCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.steamAppId = source["steamAppId"];
 	        this.priceBrl = source["priceBrl"];
