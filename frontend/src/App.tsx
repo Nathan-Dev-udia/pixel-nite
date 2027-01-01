@@ -303,6 +303,8 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isWindowFocused, setIsWindowFocused] = useState(true);
   const [introPlaying, setIntroPlaying] = useState(false);
+  const introPlayingRef = useRef(false);
+  introPlayingRef.current = introPlaying;
   const [introNonce, setIntroNonce] = useState(0);
   const [search, setSearch] = useState('');
   const [libraryTab, setLibraryTab] = useState<'all' | 'recent' | 'trophies' | 'wishlist'>('all');
@@ -658,6 +660,12 @@ export default function App() {
         setInputMode(payload.source === 'ds4' ? 'ds4' : 'xbox');
       }
       const norm = (actionRaw || '').replace('-', '_');
+      if (introPlayingRef.current) {
+        if (norm === 'confirm' || norm === 'back' || norm === 'home') {
+          navHandlerRef.current(actionRaw);
+        }
+        return;
+      }
       if (norm === 'up' || norm === 'down' || norm === 'left' || norm === 'right') {
         playSfxRef.current('nav');
       } else if (norm === 'confirm') {
@@ -3959,6 +3967,7 @@ export default function App() {
     onNavigate: (dir) => {
       if (!sidecarAvailable) {
         setInputMode('xbox');
+        if (introPlayingRef.current) return;
         playSfxRef.current('nav');
         handleNavAction(dir);
       }
@@ -3966,52 +3975,70 @@ export default function App() {
     onConfirm: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) {
+        setIntroPlaying(false);
+        return;
+      }
       playSfxRef.current('confirm');
       handleNavAction('confirm');
     },
     onBack: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) {
+        setIntroPlaying(false);
+        return;
+      }
       playSfxRef.current('back');
       handleNavAction('back');
     },
     onEdit: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) return;
       handleNavAction('edit');
     },
     onMetadata: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) return;
       handleNavAction('metadata');
     },
     onHome: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) {
+        setIntroPlaying(false);
+        return;
+      }
       playSfxRef.current('home');
       toggleHomeMenu();
     },
     onPrevTab: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) return;
       playSfxRef.current('tab');
       handleNavAction('prev_tab');
     },
     onNextTab: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) return;
       playSfxRef.current('tab');
       handleNavAction('next_tab');
     },
     onOptions: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) return;
       playSfxRef.current('tab');
       handleNavAction('options');
     },
     onScroll: (dir) => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      if (introPlayingRef.current) return;
       handleNavAction(dir === 'up' ? 'scroll_up' : 'scroll_down');
     },
   }, !sidecarAvailable && !isLowPowerGameMode);
