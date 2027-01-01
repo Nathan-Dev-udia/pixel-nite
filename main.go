@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/wailsapp/wails/v2"
@@ -17,6 +18,17 @@ var AppVersion = "1.0.0"
 var assets embed.FS
 
 func main() {
+	// Allow WebView2 AudioContext playback without requiring a prior mouse/keyboard gesture
+	// so controller-only navigation sounds play immediately from startup.
+	existingArgs := strings.TrimSpace(os.Getenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"))
+	if !strings.Contains(existingArgs, "--autoplay-policy=") {
+		flag := "--autoplay-policy=no-user-gesture-required"
+		if existingArgs != "" {
+			flag = existingArgs + " " + flag
+		}
+		_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", flag)
+	}
+
 	// Create an instance of the app structure
 	app := NewApp()
 

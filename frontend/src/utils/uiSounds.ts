@@ -12,6 +12,7 @@ export type UiSoundKind =
   | 'trophy';
 
 let sharedCtx: AudioContext | null = null;
+let masterBus: DynamicsCompressorNode | null = null;
 let lastNavAt = 0;
 
 function getAudioContext(): AudioContext | null {
@@ -22,13 +23,25 @@ function getAudioContext(): AudioContext | null {
     if (!Ctx) return null;
     if (!sharedCtx) {
       sharedCtx = new Ctx();
-    }
-    if (sharedCtx.state === 'suspended') {
-      sharedCtx.resume().catch(() => {});
+      masterBus = sharedCtx.createDynamicsCompressor();
+      masterBus.threshold.setValueAtTime(-10, sharedCtx.currentTime);
+      masterBus.knee.setValueAtTime(12, sharedCtx.currentTime);
+      masterBus.ratio.setValueAtTime(4, sharedCtx.currentTime);
+      masterBus.attack.setValueAtTime(0.003, sharedCtx.currentTime);
+      masterBus.release.setValueAtTime(0.12, sharedCtx.currentTime);
+      masterBus.connect(sharedCtx.destination);
     }
     return sharedCtx;
   } catch {
     return null;
+  }
+}
+
+export function unlockUiAudio(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
   }
 }
 
@@ -56,7 +69,7 @@ function scheduleTone(ctx: AudioContext, spec: ToneSpec) {
   }
 
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(spec.cutoff || 3200, now);
+  filter.frequency.setValueAtTime(spec.cutoff || 3600, now);
 
   const attack = Math.min(spec.attack ?? 0.006, spec.dur * 0.4);
   amp.gain.setValueAtTime(0.0001, now);
@@ -65,7 +78,7 @@ function scheduleTone(ctx: AudioContext, spec: ToneSpec) {
 
   osc.connect(filter);
   filter.connect(amp);
-  amp.connect(ctx.destination);
+  amp.connect(masterBus || ctx.destination);
 
   osc.start(now);
   osc.stop(now + spec.dur + 0.02);
@@ -86,6 +99,242 @@ function getThemePitchFactor(theme: UITheme): number {
   }
 }
 
+function playSoundNow(ctx: AudioContext, kind: UiSoundKind, theme: UITheme): void {
+  const p = getThemePitchFactor(theme);
+
+  try {
+    switch (kind) {
+      case 'nav':
+        // Crisp glassy tap + subtle air overtone (D-pad / arrow keys)
+        scheduleTone(ctx, {
+          freq: (theme === 'xbox' ? 540 : 720) * p,
+          endFreq: (theme === 'xbox' ? 430 : 580) * p,
+          type: theme === 'ps4' ? 'triangle' : 'sine',
+          start: 0,
+          dur: 0.052,
+          gain: 0.17,
+          attack: 0.003,
+          cutoff: 3200,
+        });
+        scheduleTone(ctx, {
+          freq: (theme === 'xbox' ? 1080 : 1440) * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.032,
+          gain: 0.055,
+          attack: 0.002,
+          cutoff: 4200,
+        });
+        break;
+
+      case 'confirm':
+        // Warm bright crystalline confirmation chord (X / Enter)
+        scheduleTone(ctx, {
+          freq: 523.25 * p,
+          endFreq: 587.33 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.13,
+          gain: 0.21,
+          cutoff: 3800,
+        });
+        scheduleTone(ctx, {
+          freq: 783.99 * p,
+          type: 'triangle',
+          start: 0.016,
+          dur: 0.12,
+          gain: 0.11,
+          cutoff: 3400,
+        });
+        scheduleTone(ctx, {
+          freq: 1046.5 * p,
+          type: 'sine',
+          start: 0.028,
+          dur: 0.11,
+          gain: 0.055,
+          cutoff: 4400,
+        });
+        break;
+
+      case 'back':
+        // Smooth descending two-tone dismiss (Circle / Esc)
+        scheduleTone(ctx, {
+          freq: 493.88 * p,
+          endFreq: 349.23 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.12,
+          gain: 0.19,
+          cutoff: 2600,
+        });
+        scheduleTone(ctx, {
+          freq: 293.66 * p,
+          type: 'sine',
+          start: 0.025,
+          dur: 0.1,
+          gain: 0.075,
+          cutoff: 1800,
+        });
+        break;
+
+      case 'tab':
+        // Unmistakable airy two-note rising sweep (L1 / R1 / Tab / Options)
+        scheduleTone(ctx, {
+          freq: 480 * p,
+          endFreq: 640 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.1,
+          gain: 0.19,
+          cutoff: 3600,
+        });
+        scheduleTone(ctx, {
+          freq: 784 * p,
+          type: 'sine',
+          start: 0.03,
+          dur: 0.095,
+          gain: 0.11,
+          cutoff: 4000,
+        });
+        break;
+
+      case 'home':
+        scheduleTone(ctx, {
+          freq: 392.0 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.28,
+          gain: 0.2,
+          attack: 0.01,
+          cutoff: 2800,
+        });
+        scheduleTone(ctx, {
+          freq: 587.33 * p,
+          type: 'sine',
+          start: 0.045,
+          dur: 0.24,
+          gain: 0.14,
+          attack: 0.01,
+          cutoff: 3200,
+        });
+        break;
+
+      case 'resume':
+        scheduleTone(ctx, {
+          freq: 349.23 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.24,
+          gain: 0.19,
+          attack: 0.01,
+          cutoff: 3000,
+        });
+        scheduleTone(ctx, {
+          freq: 523.25 * p,
+          type: 'sine',
+          start: 0.05,
+          dur: 0.22,
+          gain: 0.15,
+          attack: 0.01,
+          cutoff: 3200,
+        });
+        break;
+
+      case 'launch':
+        // Rich console boot chord: warm root + fifth + gentle octave shimmer
+        scheduleTone(ctx, {
+          freq: 261.63 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.82,
+          gain: 0.24,
+          attack: 0.025,
+          cutoff: 2600,
+        });
+        scheduleTone(ctx, {
+          freq: 392.0 * p,
+          type: 'triangle',
+          start: 0.04,
+          dur: 0.76,
+          gain: 0.15,
+          attack: 0.03,
+          cutoff: 2400,
+        });
+        scheduleTone(ctx, {
+          freq: 523.25 * p,
+          type: 'sine',
+          start: 0.09,
+          dur: 0.7,
+          gain: 0.18,
+          attack: 0.035,
+          cutoff: 3800,
+        });
+        scheduleTone(ctx, {
+          freq: 783.99 * p,
+          type: 'sine',
+          start: 0.14,
+          dur: 0.6,
+          gain: 0.1,
+          attack: 0.04,
+          cutoff: 4200,
+        });
+        break;
+
+      case 'notify':
+        scheduleTone(ctx, {
+          freq: 659.25 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.13,
+          gain: 0.18,
+          cutoff: 3600,
+        });
+        scheduleTone(ctx, {
+          freq: 880.0 * p,
+          type: 'sine',
+          start: 0.075,
+          dur: 0.15,
+          gain: 0.14,
+          cutoff: 3800,
+        });
+        break;
+
+      case 'trophy':
+        // Bright console trophy triumph chime (3-note rising harmonic shimmer)
+        scheduleTone(ctx, {
+          freq: 523.25 * p,
+          type: 'sine',
+          start: 0,
+          dur: 0.3,
+          gain: 0.21,
+          attack: 0.008,
+          cutoff: 4000,
+        });
+        scheduleTone(ctx, {
+          freq: 659.25 * p,
+          type: 'triangle',
+          start: 0.07,
+          dur: 0.32,
+          gain: 0.16,
+          attack: 0.008,
+          cutoff: 4200,
+        });
+        scheduleTone(ctx, {
+          freq: 1046.5 * p,
+          type: 'sine',
+          start: 0.14,
+          dur: 0.5,
+          gain: 0.23,
+          attack: 0.01,
+          cutoff: 4600,
+        });
+        break;
+    }
+  } catch {
+    // Ignore audio errors on systems without active audio output
+  }
+}
+
 export function playUiSound(kind: UiSoundKind, theme: UITheme, enabled: boolean): void {
   if (!enabled) return;
 
@@ -98,208 +347,15 @@ export function playUiSound(kind: UiSoundKind, theme: UITheme, enabled: boolean)
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const p = getThemePitchFactor(theme);
-
-  try {
-    switch (kind) {
-      case 'nav':
-        scheduleTone(ctx, {
-          freq: (theme === 'xbox' ? 520 : 660) * p,
-          endFreq: (theme === 'xbox' ? 420 : 540) * p,
-          type: theme === 'ps4' ? 'triangle' : 'sine',
-          start: 0,
-          dur: 0.036,
-          gain: 0.042,
-          attack: 0.003,
-          cutoff: 2400,
-        });
-        break;
-
-      case 'confirm':
-        scheduleTone(ctx, {
-          freq: 523.25 * p,
-          endFreq: 587.33 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.11,
-          gain: 0.072,
-          cutoff: 3600,
-        });
-        scheduleTone(ctx, {
-          freq: 783.99 * p,
-          type: 'triangle',
-          start: 0.018,
-          dur: 0.095,
-          gain: 0.028,
-          cutoff: 3000,
-        });
-        break;
-
-      case 'back':
-        scheduleTone(ctx, {
-          freq: 466.16 * p,
-          endFreq: 349.23 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.11,
-          gain: 0.064,
-          cutoff: 2200,
-        });
-        break;
-
-      case 'tab':
-        scheduleTone(ctx, {
-          freq: 440 * p,
-          endFreq: 587.33 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.09,
-          gain: 0.056,
-          cutoff: 3200,
-        });
-        scheduleTone(ctx, {
-          freq: 659.25 * p,
-          type: 'sine',
-          start: 0.035,
-          dur: 0.085,
-          gain: 0.032,
-          cutoff: 3400,
-        });
-        break;
-
-      case 'home':
-        scheduleTone(ctx, {
-          freq: 392.0 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.26,
-          gain: 0.075,
-          attack: 0.01,
-          cutoff: 2600,
-        });
-        scheduleTone(ctx, {
-          freq: 587.33 * p,
-          type: 'sine',
-          start: 0.045,
-          dur: 0.22,
-          gain: 0.05,
-          attack: 0.01,
-          cutoff: 2800,
-        });
-        break;
-
-      case 'resume':
-        scheduleTone(ctx, {
-          freq: 349.23 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.22,
-          gain: 0.072,
-          attack: 0.01,
-          cutoff: 2800,
-        });
-        scheduleTone(ctx, {
-          freq: 523.25 * p,
-          type: 'sine',
-          start: 0.05,
-          dur: 0.2,
-          gain: 0.058,
-          attack: 0.01,
-          cutoff: 3000,
-        });
-        break;
-
-      case 'launch':
-        // Rich console boot chord: warm root + fifth + gentle octave shimmer
-        scheduleTone(ctx, {
-          freq: 261.63 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.78,
-          gain: 0.1,
-          attack: 0.025,
-          cutoff: 2400,
-        });
-        scheduleTone(ctx, {
-          freq: 392.0 * p,
-          type: 'triangle',
-          start: 0.04,
-          dur: 0.72,
-          gain: 0.06,
-          attack: 0.03,
-          cutoff: 2200,
-        });
-        scheduleTone(ctx, {
-          freq: 523.25 * p,
-          type: 'sine',
-          start: 0.09,
-          dur: 0.66,
-          gain: 0.075,
-          attack: 0.035,
-          cutoff: 3600,
-        });
-        scheduleTone(ctx, {
-          freq: 783.99 * p,
-          type: 'sine',
-          start: 0.14,
-          dur: 0.56,
-          gain: 0.038,
-          attack: 0.04,
-          cutoff: 4000,
-        });
-        break;
-
-      case 'notify':
-        scheduleTone(ctx, {
-          freq: 659.25 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.12,
-          gain: 0.068,
-          cutoff: 3400,
-        });
-        scheduleTone(ctx, {
-          freq: 880.0 * p,
-          type: 'sine',
-          start: 0.075,
-          dur: 0.14,
-          gain: 0.055,
-          cutoff: 3600,
-        });
-        break;
-
-      case 'trophy':
-        // Bright console trophy triumph chime (3-note rising harmonic shimmer)
-        scheduleTone(ctx, {
-          freq: 523.25 * p,
-          type: 'sine',
-          start: 0,
-          dur: 0.28,
-          gain: 0.085,
-          attack: 0.008,
-          cutoff: 3800,
-        });
-        scheduleTone(ctx, {
-          freq: 659.25 * p,
-          type: 'triangle',
-          start: 0.07,
-          dur: 0.3,
-          gain: 0.065,
-          attack: 0.008,
-          cutoff: 4000,
-        });
-        scheduleTone(ctx, {
-          freq: 1046.5 * p,
-          type: 'sine',
-          start: 0.14,
-          dur: 0.48,
-          gain: 0.09,
-          attack: 0.01,
-          cutoff: 4400,
-        });
-        break;
-    }
-  } catch {
-    // Ignore audio errors on systems without active audio output
+  if (ctx.state === 'suspended') {
+    ctx
+      .resume()
+      .then(() => {
+        playSoundNow(ctx, kind, theme);
+      })
+      .catch(() => {});
+    return;
   }
+
+  playSoundNow(ctx, kind, theme);
 }

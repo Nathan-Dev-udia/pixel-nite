@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appIcon from './assets/images/app-icon.png';
-import { playUiSound, UiSoundKind } from './utils/uiSounds';
+import { playUiSound, UiSoundKind, unlockUiAudio } from './utils/uiSounds';
 import {
   AddGame,
   ApplyMetadataByAppID,
@@ -665,7 +665,7 @@ export default function App() {
         playSfxRef.current('confirm');
       } else if (norm === 'back') {
         playSfxRef.current('back');
-      } else if (norm === 'prev_tab' || norm === 'next_tab') {
+      } else if (norm === 'prev_tab' || norm === 'next_tab' || norm === 'options') {
         playSfxRef.current('tab');
       }
       // Do not play navigation SFX for continuous right-stick scroll_up / scroll_down events.
@@ -803,6 +803,17 @@ export default function App() {
   useEffect(() => {
     playSfxRef.current = playSfx;
   }, [playSfx]);
+
+  useEffect(() => {
+    unlockUiAudio();
+    const handleUnlock = () => unlockUiAudio();
+    window.addEventListener('pointerdown', handleUnlock, { once: true, passive: true });
+    window.addEventListener('keydown', handleUnlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, []);
 
   // Keep PS5 fullscreen clock fresh
   useEffect(() => {
@@ -3949,17 +3960,20 @@ export default function App() {
     onNavigate: (dir) => {
       if (!sidecarAvailable) {
         setInputMode('xbox');
+        playSfxRef.current('nav');
         handleNavAction(dir);
       }
     },
     onConfirm: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      playSfxRef.current('confirm');
       handleNavAction('confirm');
     },
     onBack: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      playSfxRef.current('back');
       handleNavAction('back');
     },
     onEdit: () => {
@@ -3975,21 +3989,25 @@ export default function App() {
     onHome: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      playSfxRef.current('home');
       toggleHomeMenu();
     },
     onPrevTab: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      playSfxRef.current('tab');
       handleNavAction('prev_tab');
     },
     onNextTab: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      playSfxRef.current('tab');
       handleNavAction('next_tab');
     },
     onOptions: () => {
       if (sidecarAvailable) return;
       setInputMode('xbox');
+      playSfxRef.current('tab');
       handleNavAction('options');
     },
     onScroll: (dir) => {
