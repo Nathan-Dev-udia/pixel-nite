@@ -866,8 +866,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
               ? 'Verificando atualizações...'
               : updateInfo?.hasUpdate
               ? `Atualização disponível: ${updateInfo.latestVersion}`
-              : 'Verificar atualizações (GitHub)',
-            sublabel: `Versão atual: v${appVersion.replace(/^v/i, '')} · GitHub Releases`,
+              : 'Verificar atualizações',
+            sublabel: `Versão atual: v${appVersion.replace(/^v/i, '')}`,
             badge: updateInfo?.hasUpdate ? updateInfo.latestVersion : `v${appVersion.replace(/^v/i, '')}`,
             active: Boolean(updateInfo?.hasUpdate),
             icon: 'update',

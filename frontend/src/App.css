@@ -10060,68 +10060,71 @@ kbd,
 }
 
 .qm-theme-ps4,
-.qm-theme-xbox {
-  justify-content: flex-start;
-  align-items: stretch;
-}
-
-.qm-theme-pixelnite {
-  justify-content: flex-end;
-  align-items: stretch;
-}
-
-.qm-theme-ps5 {
+.qm-theme-xbox,
+.qm-theme-pixelnite,
+.qm-theme-ps5,
+.qm-theme-steamdeck,
+.qm-theme-switch {
   justify-content: center;
-  align-items: flex-end;
-  padding: 28px 36px;
+  align-items: center;
+  padding: 28px 20px;
 }
 
 .qm-panel {
+  width: min(460px, 92vw);
+  max-height: min(86vh, 700px);
+  height: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
   color: #f8fafc;
   overflow: hidden;
+  border-radius: 20px;
 }
 
-/* PS4 left blade */
+/* PS4 centered vertical card */
 .qm-theme-ps4 .qm-panel {
-  width: min(390px, 88vw);
-  height: 100%;
-  padding: 32px 24px 20px;
+  padding: 28px 24px 20px;
+  border-radius: 0;
   background: linear-gradient(180deg, rgba(6, 18, 48, 0.96) 0%, rgba(2, 8, 22, 0.98) 100%);
-  border-right: 1px solid rgba(147, 197, 253, 0.25);
-  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(147, 197, 253, 0.3);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
 }
 
-/* Xbox left guide blade */
+/* Xbox centered vertical card */
 .qm-theme-xbox .qm-panel {
-  width: min(390px, 88vw);
-  height: 100%;
-  padding: 28px 22px 20px;
+  padding: 26px 22px 20px;
+  border-radius: 8px;
   background: linear-gradient(180deg, rgba(28, 28, 28, 0.97) 0%, rgba(16, 16, 16, 0.99) 100%);
-  border-right: 2px solid rgba(34, 197, 94, 0.45);
-  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68);
 }
 
-/* Pixelnite right glass drawer */
+/* Pixelnite centered vertical glass card */
 .qm-theme-pixelnite .qm-panel {
-  width: min(390px, 88vw);
-  height: 100%;
-  padding: 28px 22px 20px;
+  padding: 26px 22px 20px;
+  border-radius: 20px;
   background: linear-gradient(180deg, rgba(15, 23, 38, 0.97) 0%, rgba(8, 13, 22, 0.99) 100%);
-  border-left: 1px solid rgba(0, 180, 216, 0.35);
-  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(0, 180, 216, 0.35);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.62);
 }
 
-/* PS5 floating bottom Control Center dock */
+/* PS5 centered vertical Control Center card */
 .qm-theme-ps5 .qm-panel {
-  width: min(1120px, 94vw);
-  padding: 20px 24px 16px;
-  border-radius: 22px;
-  background: rgba(16, 22, 34, 0.88);
+  padding: 26px 24px 20px;
+  border-radius: 20px;
+  background: rgba(16, 22, 34, 0.92);
   backdrop-filter: blur(28px);
   border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68);
+}
+
+/* Switch centered vertical card */
+.qm-theme-switch .qm-panel {
+  padding: 26px 22px 20px;
+  border-radius: 16px;
+  background: rgba(24, 26, 32, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
 }
 
@@ -10212,15 +10215,8 @@ kbd,
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 2px;
-}
-
-.qm-theme-ps5 .qm-actions {
-  flex-direction: row;
-  overflow-x: auto;
-  overflow-y: hidden;
-  gap: 12px;
-  padding: 6px 2px;
 }
 
 .qm-action-btn {
@@ -10247,10 +10243,7 @@ kbd,
 }
 
 .qm-theme-ps5 .qm-action-btn {
-  min-width: 170px;
-  flex: 1;
-  min-height: 86px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.12);
 }
@@ -14026,6 +14019,130 @@ kbd,
   border-left: 1px solid rgba(255, 255, 255, 0.14);
   background: #1b1e23;
   box-shadow: -20px 0 60px rgba(0, 0, 0, 0.55);
+}
+
+.update-modal.is-update:not(.is-installing):not(.update-modal--ps4) {
+  width: min(960px, 92vw);
+  max-height: min(88vh, 780px);
+  height: auto;
+  margin: 0 auto;
+  align-self: center;
+}
+
+.update-modal-overlay.has-update:not(.is-installing):not(.update-overlay--ps4) {
+  place-items: center;
+  justify-content: center;
+  align-items: center;
+  padding: 28px;
+}
+
+.update-modal--ps5.is-update:not(.is-installing) {
+  width: min(960px, 92vw);
+  max-height: min(88vh, 780px);
+  height: auto;
+  margin: 0 auto;
+  align-self: center;
+  border-radius: 22px;
+}
+
+.update-modal--xbox.is-update:not(.is-installing) {
+  width: min(960px, 92vw);
+  max-height: min(88vh, 780px);
+  height: auto;
+  margin: 0 auto;
+  align-self: center;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72);
+}
+
+.update-modal.is-update .update-notes-card {
+  max-height: min(54vh, 480px);
+  padding: 20px 22px;
+  gap: 14px;
+}
+
+.un-sections-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 720px) {
+  .un-sections-grid.is-two-col {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.un-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.un-section-card.is-features {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+  border-color: rgba(52, 211, 153, 0.24);
+}
+
+.un-section-card.is-fixes {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+  border-color: rgba(56, 189, 248, 0.24);
+}
+
+.un-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.un-section-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.un-section-badge svg {
+  width: 16px;
+  height: 16px;
+}
+
+.un-section-badge.is-features {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.un-section-badge.is-fixes {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+.un-section-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.un-section-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.un-section-item {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgba(248, 250, 252, 0.92);
 }
 
 .update-modal--xbox:not(.is-installing) .update-action-btn {
@@ -17805,8 +17922,11 @@ html.cursor-hidden *::after {
 }
 
 .qm-theme-steamdeck .qm-panel {
+  padding: 26px 22px 20px;
+  border-radius: 12px;
   background: #171d25;
-  border-left: 1px solid rgba(26, 159, 255, 0.4);
+  border: 1px solid rgba(26, 159, 255, 0.45);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
 }
 
 /* =========================================================================

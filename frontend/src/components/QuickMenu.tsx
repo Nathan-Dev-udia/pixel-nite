@@ -71,7 +71,6 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
   const [focusedIdx, setFocusedIdx] = useState(0);
   const [confirmShutdown, setConfirmShutdown] = useState(false);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const isHorizontal = theme === 'ps5';
 
   const actions: QuickMenuAction[] = useMemo(() => {
     const list: QuickMenuAction[] = [];
@@ -190,8 +189,8 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [isOpen, focusedIdx]);
 
-  const navRef = useRef({ actions, focusedIdx, isHorizontal, onClose });
-  navRef.current = { actions, focusedIdx, isHorizontal, onClose };
+  const navRef = useRef({ actions, focusedIdx, onClose });
+  navRef.current = { actions, focusedIdx, onClose };
 
   useEffect(() => {
     if (!isOpen || !navHandlerRef) return;
@@ -207,18 +206,10 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
         st.actions[st.focusedIdx]?.onSelect();
         return;
       }
-      if (st.isHorizontal) {
-        if (action === 'right' && count > 0) {
-          setFocusedIdx((i) => (i + 1) % count);
-        } else if (action === 'left' && count > 0) {
-          setFocusedIdx((i) => (i - 1 + count) % count);
-        }
-      } else {
-        if (action === 'down' && count > 0) {
-          setFocusedIdx((i) => (i + 1) % count);
-        } else if (action === 'up' && count > 0) {
-          setFocusedIdx((i) => (i - 1 + count) % count);
-        }
+      if (action === 'down' && count > 0) {
+        setFocusedIdx((i) => (i + 1) % count);
+      } else if (action === 'up' && count > 0) {
+        setFocusedIdx((i) => (i - 1 + count) % count);
       }
     };
 
@@ -287,11 +278,7 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
         </div>
 
         <div className="qm-prompts">
-          <PromptItem
-            mode={inputMode}
-            action={isHorizontal ? 'dpad' : 'dpad-ud'}
-            label="Mover"
-          />
+          <PromptItem mode={inputMode} action="dpad-ud" label="Mover" />
           <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
           <PromptItem mode={inputMode} action="back" label="Fechar" />
         </div>

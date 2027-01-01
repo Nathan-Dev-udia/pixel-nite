@@ -78,292 +78,196 @@ function getThemeLabel(theme: UITheme): string {
   }
 }
 
-function renderInlineMarkdown(
-  text: string,
-  onOpenLink: (url: string) => void
-): React.ReactNode[] {
-  const parts: React.ReactNode[] = [];
-  const tokenRe = /(\[[^\]]+\]\(https:\/\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
-  let lastIdx = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-  while ((match = tokenRe.exec(text)) !== null) {
-    if (match.index > lastIdx) {
-      parts.push(text.slice(lastIdx, match.index));
-    }
-    const token = match[0];
-    const linkMatch = token.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
-    if (linkMatch) {
-      const label = linkMatch[1];
-      const url = linkMatch[2];
-      parts.push(
-        <button
-          key={key++}
-          type="button"
-          className="un-inline-link"
-          onClick={() => onOpenLink(url)}
-        >
-          {label}
-        </button>
-      );
-    } else if (token.startsWith('**') && token.endsWith('**')) {
-      parts.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
-    } else if (token.startsWith('`') && token.endsWith('`')) {
-      parts.push(
-        <code key={key++} className="un-code">
-          {token.slice(1, -1)}
-        </code>
-      );
-    } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
-      parts.push(<em key={key++}>{token.slice(1, -1)}</em>);
-    } else {
-      parts.push(token);
-    }
-    lastIdx = match.index + token.length;
-  }
-  if (lastIdx < text.length) {
-    parts.push(text.slice(lastIdx));
-  }
-  return parts;
+interface FriendlyReleaseNotes {
+  features: string[];
+  fixes: string[];
+  other: string[];
 }
 
-function splitTableRow(row: string): string[] {
-  return row
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((cell) => cell.trim());
+function capitalizeFirst(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-function isTableSeparatorRow(row: string): boolean {
-  const cells = splitTableRow(row);
-  return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+function cleanBulletText(raw: string): string {
+  let clean = raw
+    .replace(/\s*\[(skip ci|ci skip)\]\s*/gi, ' ')
+    .replace(/\s*\(#\d+\)\s*$/g, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\(https:\/\/[^)\s]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean;
 }
 
-const ReleaseNotesView: React.FC<{
-  notes: string;
-  onOpenUrl: () => void;
-  onOpenLink?: (url: string) => void;
-}> = ({ notes, onOpenUrl, onOpenLink }) => {
-  const handleLink = (url: string) => {
-    if (onOpenLink) onOpenLink(url);
-    else onOpenUrl();
-  };
+function parseFriendlyReleaseNotes(notes: string): FriendlyReleaseNotes {
+  const features: string[] = [];
+  const fixes: string[] = [];
+  const other: string[] = [];
+  const skippedTechnical: string[] = [];
 
   const rawLines = notes.replace(/\r\n/g, '\n').split('\n');
-  if (!rawLines.some((l) => l.trim().length > 0)) {
-    return <p className="un-para">Melhorias gerais, correções e ajustes de desempenho.</p>;
-  }
+  let section: 'features' | 'fixes' | 'other' | 'ignore' = 'other';
+  let inCodeBlock = false;
 
-  const blocks: React.ReactNode[] = [];
-  let bullets: string[] = [];
-  let ordered: string[] = [];
-  let quotes: string[] = [];
-  let changelogUrl = '';
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
 
-  const flushBullets = (keyPrefix: number) => {
-    if (bullets.length === 0) return;
-    blocks.push(
-      <ul key={`ul-${keyPrefix}`} className="un-list">
-        {bullets.map((b, bi) => (
-          <li key={bi} className="un-item">
-            {renderInlineMarkdown(b, handleLink)}
-          </li>
-        ))}
-      </ul>
-    );
-    bullets = [];
-  };
-
-  const flushOrdered = (keyPrefix: number) => {
-    if (ordered.length === 0) return;
-    blocks.push(
-      <ol key={`ol-${keyPrefix}`} className="un-list un-olist">
-        {ordered.map((b, bi) => (
-          <li key={bi} className="un-item">
-            {renderInlineMarkdown(b, handleLink)}
-          </li>
-        ))}
-      </ol>
-    );
-    ordered = [];
-  };
-
-  const flushQuotes = (keyPrefix: number) => {
-    if (quotes.length === 0) return;
-    blocks.push(
-      <blockquote key={`bq-${keyPrefix}`} className="un-quote">
-        {quotes.map((q, qi) => (
-          <p key={qi} className="un-para">
-            {renderInlineMarkdown(q, handleLink)}
-          </p>
-        ))}
-      </blockquote>
-    );
-    quotes = [];
-  };
-
-  const flushAll = (keyPrefix: number) => {
-    flushBullets(keyPrefix);
-    flushOrdered(keyPrefix);
-    flushQuotes(keyPrefix);
-  };
-
-  let i = 0;
-  while (i < rawLines.length) {
-    const trimmed = rawLines[i].trim();
-
-    if (!trimmed) {
-      flushAll(i);
-      i++;
-      continue;
-    }
-
-    // Fenced code blocks
     if (trimmed.startsWith('```')) {
-      flushAll(i);
-      const codeLines: string[] = [];
-      i++;
-      while (i < rawLines.length && !rawLines[i].trim().startsWith('```')) {
-        codeLines.push(rawLines[i]);
-        i++;
-      }
-      if (i < rawLines.length) i++;
-      blocks.push(
-        <pre key={`pre-${i}`} className="un-pre">
-          <code>{codeLines.join('\n')}</code>
-        </pre>
-      );
+      inCodeBlock = !inCodeBlock;
       continue;
     }
+    if (inCodeBlock) continue;
 
-    // Markdown table
+    // Ignore tables, quotes, horizontal rules, and changelog compare links
     if (
-      trimmed.startsWith('|') &&
-      i + 1 < rawLines.length &&
-      rawLines[i + 1].trim().startsWith('|') &&
-      isTableSeparatorRow(rawLines[i + 1])
+      trimmed.startsWith('|') ||
+      trimmed.startsWith('>') ||
+      /^([-*_])\1{2,}$/.test(trimmed) ||
+      /full changelog\*?\*?:\s*https:\/\//i.test(trimmed)
     ) {
-      flushAll(i);
-      const headers = splitTableRow(trimmed);
-      i += 2;
-      const rows: string[][] = [];
-      while (i < rawLines.length && rawLines[i].trim().startsWith('|')) {
-        rows.push(splitTableRow(rawLines[i]));
-        i++;
-      }
-      blocks.push(
-        <div key={`tbl-${i}`} className="un-table-wrap">
-          <table className="un-table">
-            <thead>
-              <tr>
-                {headers.map((h, hi) => (
-                  <th key={hi}>{renderInlineMarkdown(h, handleLink)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, ri) => (
-                <tr key={ri}>
-                  {headers.map((_, ci) => (
-                    <td key={ci}>{renderInlineMarkdown(r[ci] || '', handleLink)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
       continue;
     }
 
-    const changelogMatch = trimmed.match(/full changelog\*?\*?:\s*(https:\/\/\S+)/i);
-    if (changelogMatch) {
-      flushAll(i);
-      changelogUrl = changelogMatch[1];
-      i++;
-      continue;
-    }
-
-    // Horizontal rule
-    if (/^([-*_])\1{2,}$/.test(trimmed)) {
-      flushAll(i);
-      blocks.push(<hr key={`hr-${i}`} className="un-hr" />);
-      i++;
-      continue;
-    }
-
-    // Headings # through ######
     const headingMatch = trimmed.match(/^#{1,6}\s*(.+)$/);
     if (headingMatch) {
-      flushAll(i);
-      blocks.push(
-        <h4 key={`h-${i}`} className="un-heading">
-          {renderInlineMarkdown(headingMatch[1].trim(), handleLink)}
-        </h4>
-      );
-      i++;
+      const heading = headingMatch[1].trim();
+      if (/verifica[çc][ãa]o|integridade|seguran[çc]a|security|checksum|sha-?256/i.test(heading)) {
+        section = 'ignore';
+      } else if (/novas?\s+funcionalidades?|novidades|features?/i.test(heading)) {
+        section = 'features';
+      } else if (/corre[çc][õo]es|bug\s*fix/i.test(heading)) {
+        section = 'fixes';
+      } else {
+        section = 'other';
+      }
       continue;
     }
 
-    // Blockquote
-    if (trimmed.startsWith('>')) {
-      flushBullets(i);
-      flushOrdered(i);
-      quotes.push(trimmed.replace(/^>\s?/, ''));
-      i++;
+    if (section === 'ignore') continue;
+
+    const isBullet = /^[-*•]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed);
+    if (!isBullet) continue;
+
+    const rawText = trimmed
+      .replace(/^[-*•]\s+/, '')
+      .replace(/^\d+\.\s+/, '')
+      .trim();
+    const cleaned = cleanBulletText(rawText);
+    if (!cleaned) continue;
+
+    const featMatch = cleaned.match(/^feat(?:\([^)]*\))?:\s*(.+)$/i);
+    if (featMatch) {
+      features.push(capitalizeFirst(featMatch[1]));
       continue;
     }
-
-    // Unordered list
-    if (/^[-*•]\s+/.test(trimmed)) {
-      flushOrdered(i);
-      flushQuotes(i);
-      bullets.push(trimmed.replace(/^[-*•]\s+/, '').trim());
-      i++;
+    const fixMatch = cleaned.match(/^fix(?:\([^)]*\))?:\s*(.+)$/i);
+    if (fixMatch) {
+      fixes.push(capitalizeFirst(fixMatch[1]));
       continue;
     }
-
-    // Ordered list
-    const orderedMatch = trimmed.match(/^\d+\.\s+(.+)$/);
-    if (orderedMatch) {
-      flushBullets(i);
-      flushQuotes(i);
-      ordered.push(orderedMatch[1].trim());
-      i++;
+    const techMatch = cleaned.match(/^(?:chore|ci|docs|test|build|style|refactor)(?:\([^)]*\))?:\s*(.+)$/i);
+    if (techMatch) {
+      skippedTechnical.push(capitalizeFirst(techMatch[1]));
       continue;
     }
+    const miscPrefixMatch = cleaned.match(/^(?:perf|security)(?:\([^)]*\))?:\s*(.+)$/i);
+    const normalized = capitalizeFirst(miscPrefixMatch ? miscPrefixMatch[1] : cleaned);
+    if (!normalized) continue;
 
-    flushAll(i);
-    blocks.push(
-      <p key={`p-${i}`} className="un-para">
-        {renderInlineMarkdown(trimmed, handleLink)}
-      </p>
-    );
-    i++;
+    if (section === 'features') {
+      features.push(normalized);
+    } else if (section === 'fixes') {
+      fixes.push(normalized);
+    } else {
+      other.push(normalized);
+    }
   }
-  flushAll(rawLines.length);
 
-  if (blocks.length === 0 && changelogUrl) {
-    blocks.push(
-      <p key="fallback" className="un-para">
-        Melhorias gerais, correções e ajustes de desempenho nesta versão.
-      </p>
+  if (features.length === 0 && fixes.length === 0 && other.length === 0 && skippedTechnical.length > 0) {
+    other.push(...skippedTechnical);
+  }
+
+  return { features, fixes, other };
+}
+
+const ReleaseNotesView: React.FC<{ notes: string }> = ({ notes }) => {
+  const { features, fixes, other } = useMemo(() => parseFriendlyReleaseNotes(notes), [notes]);
+  const hasFeatures = features.length > 0;
+  const hasFixes = fixes.length > 0;
+  const hasBoth = hasFeatures && hasFixes;
+
+  if (!hasFeatures && !hasFixes) {
+    const items =
+      other.length > 0
+        ? other
+        : ['Melhorias gerais, correções e ajustes de desempenho nesta versão.'];
+    return (
+      <div className="un-sections-grid">
+        <section className="un-section-card">
+          <div className="un-section-head">
+            <span className="un-section-badge is-features" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+              </svg>
+            </span>
+            <h4 className="un-section-title">Novidades desta versão</h4>
+          </div>
+          <ul className="un-section-list">
+            {items.map((item, idx) => (
+              <li key={idx} className="un-section-item">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
     );
   }
 
   return (
-    <div className="un-root">
-      {blocks}
-      {changelogUrl && (
-        <button
-          type="button"
-          className="un-changelog-link"
-          onClick={() => handleLink(changelogUrl)}
-        >
-          Ver comparativo completo no GitHub ↗
-        </button>
+    <div className={`un-sections-grid ${hasBoth ? 'is-two-col' : ''}`}>
+      {hasFeatures && (
+        <section className="un-section-card is-features">
+          <div className="un-section-head">
+            <span className="un-section-badge is-features" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+              </svg>
+            </span>
+            <h4 className="un-section-title">Novas funcionalidades</h4>
+          </div>
+          <ul className="un-section-list">
+            {features.map((item, idx) => (
+              <li key={idx} className="un-section-item">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {hasFixes && (
+        <section className="un-section-card is-fixes">
+          <div className="un-section-head">
+            <span className="un-section-badge is-fixes" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            </span>
+            <h4 className="un-section-title">Correções de bugs</h4>
+          </div>
+          <ul className="un-section-list">
+            {fixes.map((item, idx) => (
+              <li key={idx} className="un-section-item">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -386,7 +290,6 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   onClose,
   onDownload,
   onOpenReleaseUrl,
-  onOpenLink,
   onCheckUpdates,
   onOpenPromoOffer,
   onClearNotifications,
@@ -422,7 +325,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           disabled: downloading,
           onSelect: onDownload,
         });
-      } else if (updateInfo?.releaseUrl) {
+      } else if (!isFullscreen && updateInfo?.releaseUrl) {
         list.push({
           id: 'open-release',
           label: 'Abrir no GitHub',
@@ -431,7 +334,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         });
       }
 
-      if (canUpdateDirectly && updateInfo?.releaseUrl) {
+      if (!isFullscreen && canUpdateDirectly && updateInfo?.releaseUrl) {
         list.push({
           id: 'open-release',
           label: 'GitHub',
@@ -456,7 +359,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       });
     }
 
-    if (!hasUpdate) {
+    if (!hasUpdate && !isFullscreen) {
       list.push({
         id: 'open-release',
         label: 'Releases',
@@ -477,6 +380,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     downloading,
     hasPromos,
     hasUpdate,
+    isFullscreen,
     onCheckUpdates,
     onClearNotifications,
     onClose,
@@ -621,7 +525,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
-      className={`update-modal-overlay update-overlay--${theme} ${downloading ? 'is-installing' : ''}`}
+      className={`update-modal-overlay update-overlay--${theme} ${downloading ? 'is-installing' : ''} ${
+        hasUpdate && !downloading ? 'has-update' : ''
+      }`}
       onClick={() => {
         if (!downloading) onClose();
       }}
@@ -818,17 +724,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   <p className="update-modal-lead">
                     {publishedText
                       ? `Nova versão ${latestVer} publicada em ${publishedText}.`
-                      : `Nova versão ${latestVer} publicada no GitHub Releases.`}
+                      : `Nova versão ${latestVer} disponível para instalação.`}
                   </p>
 
                   <div className="update-notes-card">
-                    <div className="update-notes-label">Notas da versão ({latestVer})</div>
+                    <div className="update-notes-label">O que mudou na {latestVer}</div>
                     <div className="update-notes-content" ref={notesScrollRef}>
-                      <ReleaseNotesView
-                        notes={releaseNotes}
-                        onOpenUrl={onOpenReleaseUrl}
-                        onOpenLink={onOpenLink}
-                      />
+                      <ReleaseNotesView notes={releaseNotes} />
                     </div>
                   </div>
                 </div>
@@ -849,7 +751,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                         ? 'Você está executando o Pixelnite pelo wails dev. O aviso automático de atualização fica desativado no modo local.'
                         : hasPromos
                         ? 'Nenhuma atualização do Pixelnite pendente no momento.'
-                        : 'Nenhuma notificação ou atualização pendente. Alertas de promoção da sua Lista de Desejos e novas Releases aparecerão aqui.'}
+                        : 'Nenhuma notificação ou atualização pendente. Alertas de promoção da sua Lista de Desejos e novas atualizações aparecerão aqui.'}
                     </p>
                   </div>
                 </div>
