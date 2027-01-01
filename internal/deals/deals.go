@@ -19,20 +19,35 @@ import (
 const userAgent = "Pixelnite/1.0 (https://github.com/Nathan-Dev-udia/pixel-nite)"
 
 var (
-	httpClient = &http.Client{Timeout: 8 * time.Second}
+	pooledTransport = &http.Transport{
+		MaxIdleConns:        64,
+		MaxIdleConnsPerHost: 16,
+		IdleConnTimeout:     90 * time.Second,
+	}
+	httpClient     = &http.Client{Timeout: 6 * time.Second, Transport: pooledTransport}
+	fastHttpClient = &http.Client{Timeout: 4500 * time.Millisecond, Transport: pooledTransport}
 
-	rateMu        sync.Mutex
-	cachedUSDBRL  float64
-	cachedRateAt  time.Time
-	nonAlphaNumRe     = regexp.MustCompile(`[^a-z0-9]+`)
-	nuuvemAttrRe      = regexp.MustCompile(`data-default-tracker-product-tracking-data-param="([^"]+)"`)
-	nuuvemGAAttr      = regexp.MustCompile(`data-ga-events-product-data-param="([^"]+)"`)
-	steamSearchRowRe  = regexp.MustCompile(`(?s)data-ds-appid="(\d+)"[^>]*>.*?<span class="title">([^<]+)</span>`)
-	editionSuffixRe   = regexp.MustCompile(`(?i)\s*[-:–—]?\s*(reloaded|deluxe|ultimate|sunset|definitive|enhanced|complete|goty|game of the year|remastered|collector'?s?|gold|standard|legendary|anniversary|director'?s?\s*cut|elite|royal|special|digital|bundle|collection|pack|edition|edição).*$`)
-	mediaCacheMu      sync.RWMutex
-	mediaCache        = map[string]GameMediaInfo{}
-	reviewsCacheMu    sync.RWMutex
-	reviewsCache      = map[string]GameReviewsInfo{}
+	rateMu           sync.Mutex
+	cachedUSDBRL     float64
+	cachedRateAt     time.Time
+	nonAlphaNumRe    = regexp.MustCompile(`[^a-z0-9]+`)
+	nuuvemAttrRe     = regexp.MustCompile(`data-default-tracker-product-tracking-data-param="([^"]+)"`)
+	nuuvemGAAttr     = regexp.MustCompile(`data-ga-events-product-data-param="([^"]+)"`)
+	steamSearchRowRe = regexp.MustCompile(`(?s)data-ds-appid="(\d+)"[^>]*>.*?<span class="title">([^<]+)</span>`)
+	editionSuffixRe  = regexp.MustCompile(`(?i)\s*[-:–—]?\s*(reloaded|deluxe|ultimate|sunset|definitive|enhanced|complete|goty|game of the year|remastered|collector'?s?|gold|standard|legendary|anniversary|director'?s?\s*cut|elite|royal|special|digital|bundle|collection|pack|edition|edição).*$`)
+	mediaCacheMu     sync.RWMutex
+	mediaCache       = map[string]GameMediaInfo{}
+	reviewsCacheMu   sync.RWMutex
+	reviewsCache     = map[string]GameReviewsInfo{}
+	featuredCacheMu  sync.RWMutex
+	featuredCache    []GameDealGroup
+	featuredCachedAt time.Time
+	categoryCacheMu  sync.RWMutex
+	categoryCache    = map[string]cachedDealList{}
+	compareCacheMu   sync.RWMutex
+	compareCache     = map[string]cachedCompareDeal{}
+	redirectCacheMu  sync.RWMutex
+	redirectCache    = map[string]string{}
 	steamSearchRowRe2 = regexp.MustCompile(`(?s)data-ds-appid="(\d+)"[^>]*>.*?<div class="search_capsule"><img src="([^"]+)"[^>]*>.*?<span class="title">([^<]+)</span>`)
 	steamRevCardRe    = regexp.MustCompile(`(?s)<div class="apphub_CardContentMain">(.*?)<div class="apphub_UserReviewCardStats">`)
 	steamRevTitleRe   = regexp.MustCompile(`(?s)<div class="title">([^<]+)</div>`)
@@ -70,6 +85,16 @@ type GameReviewsInfo struct {
 	SteamAppID int                `json:"steamAppId"`
 	Summary    SteamReviewSummary `json:"summary"`
 	Reviews    []SteamUserReview  `json:"reviews"`
+}
+
+type cachedDealList struct {
+	items []GameDealGroup
+	at    time.Time
+}
+
+type cachedCompareDeal struct {
+	group GameDealGroup
+	at    time.Time
 }
 
 type steamBrowseAsset struct {
@@ -785,10 +810,22 @@ func CompareGameOffers(steamAppID int, title string) (GameDealGroup, error) {
 	if cleaned == "" {
 		cleaned = strings.TrimSpace(title)
 	}
+	cacheKey := "title-" + normalizeKey(cleaned)
+	if steamAppID > 0 {
+		cacheKey = fmt.Sprintf("app-%d", steamAppID)
+	}
+	compareCacheMu.RLock()
+	if cached, ok := compareCache[cacheKey]; ok && time.Since(cached.at) < 10*time.Minute {
+		compareCacheMu.RUnlock()
+		return cached.group, nil
+	}
+	compareCacheMu.RUnlock()
+
 	usdToBRL := getUSDBRLRate()
 
 	var (
 		raw        []GameDealGroup
+		prefetched map[int]steamBrowseAsset
 		mu         sync.Mutex
 		wg         sync.WaitGroup
 		resolvedID = steamAppID
@@ -799,7 +836,11 @@ func CompareGameOffers(steamAppID int, title string) (GameDealGroup, error) {
 		mu.Unlock()
 	}
 
-	wg.Add(3)
+	numWorkers := 3
+	if steamAppID > 0 {
+		numWorkers = 4
+	}
+	wg.Add(numWorkers)
 	go func() {
 		defer wg.Done()
 		if steamAppID > 0 {
@@ -843,6 +884,12 @@ func CompareGameOffers(steamAppID int, title string) (GameDealGroup, error) {
 			add(g)
 		}
 	}()
+	if steamAppID > 0 {
+		go func() {
+			defer wg.Done()
+			prefetched = fetchSteamBrowseAssets([]int{steamAppID})
+		}()
+	}
 	wg.Wait()
 
 	merged := mergeDealGroups(raw, cleaned)
@@ -885,7 +932,13 @@ func CompareGameOffers(steamAppID int, title string) (GameDealGroup, error) {
 		resolvedID = chosen.SteamAppID
 	}
 	if resolvedID > 0 {
-		if asts := fetchSteamBrowseAssets([]int{resolvedID}); len(asts) > 0 {
+		var asts map[int]steamBrowseAsset
+		if resolvedID == steamAppID && len(prefetched) > 0 {
+			asts = prefetched
+		} else {
+			asts = fetchSteamBrowseAssets([]int{resolvedID})
+		}
+		if len(asts) > 0 {
 			if ast, ok := asts[resolvedID]; ok {
 				if ast.Name != "" && title != "" && !titlesMatch(title, ast.Name) {
 					chosen.SteamAppID = 0
@@ -910,6 +963,14 @@ func CompareGameOffers(steamAppID int, title string) (GameDealGroup, error) {
 				}
 			}
 		}
+	}
+	if len(chosen.Offers) > 0 {
+		compareCacheMu.Lock()
+		compareCache[cacheKey] = cachedCompareDeal{group: *chosen, at: time.Now()}
+		if chosen.SteamAppID > 0 {
+			compareCache[fmt.Sprintf("app-%d", chosen.SteamAppID)] = cachedCompareDeal{group: *chosen, at: time.Now()}
+		}
+		compareCacheMu.Unlock()
 	}
 	return *chosen, nil
 }
@@ -1313,6 +1374,15 @@ func GetDealsByCategory(category string) ([]GameDealGroup, error) {
 		return GetFeaturedDeals()
 	}
 
+	categoryCacheMu.RLock()
+	if cached, ok := categoryCache[cat]; ok && time.Since(cached.at) < 5*time.Minute && len(cached.items) > 0 {
+		out := make([]GameDealGroup, len(cached.items))
+		copy(out, cached.items)
+		categoryCacheMu.RUnlock()
+		return out, nil
+	}
+	categoryCacheMu.RUnlock()
+
 	usdToBRL := getUSDBRLRate()
 	var (
 		raw []GameDealGroup
@@ -1433,6 +1503,13 @@ func GetDealsByCategory(category string) ([]GameDealGroup, error) {
 	}
 	if len(merged) > 36 {
 		merged = merged[:36]
+	}
+	if len(merged) > 0 {
+		categoryCacheMu.Lock()
+		copied := make([]GameDealGroup, len(merged))
+		copy(copied, merged)
+		categoryCache[cat] = cachedDealList{items: copied, at: time.Now()}
+		categoryCacheMu.Unlock()
 	}
 	return merged, nil
 }
@@ -1725,8 +1802,16 @@ func ResolveRedirectURL(rawURL string) string {
 	if !strings.Contains(strings.ToLower(u), "cheapshark.com/redirect") {
 		return u
 	}
+	redirectCacheMu.RLock()
+	if cached, ok := redirectCache[u]; ok && cached != "" {
+		redirectCacheMu.RUnlock()
+		return cached
+	}
+	redirectCacheMu.RUnlock()
+
 	client := &http.Client{
-		Timeout: 3500 * time.Millisecond,
+		Timeout:   2 * time.Second,
+		Transport: pooledTransport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -1742,6 +1827,9 @@ func ResolveRedirectURL(rawURL string) string {
 	}
 	defer resp.Body.Close()
 	if loc := strings.TrimSpace(resp.Header.Get("Location")); loc != "" && (strings.HasPrefix(loc, "https://") || strings.HasPrefix(loc, "http://")) {
+		redirectCacheMu.Lock()
+		redirectCache[u] = loc
+		redirectCacheMu.Unlock()
 		return loc
 	}
 	return u
@@ -2148,6 +2236,15 @@ func SearchDeals(query string) ([]GameDealGroup, error) {
 
 // GetFeaturedDeals returns a balanced, rich set of live promotions from Steam BR, Nuuvem BR, Epic Games, and GOG.
 func GetFeaturedDeals() ([]GameDealGroup, error) {
+	featuredCacheMu.RLock()
+	if len(featuredCache) > 0 && time.Since(featuredCachedAt) < 5*time.Minute {
+		out := make([]GameDealGroup, len(featuredCache))
+		copy(out, featuredCache)
+		featuredCacheMu.RUnlock()
+		return out, nil
+	}
+	featuredCacheMu.RUnlock()
+
 	usdToBRL := getUSDBRLRate()
 	var (
 		steamGroups  []GameDealGroup
@@ -2220,6 +2317,14 @@ func GetFeaturedDeals() ([]GameDealGroup, error) {
 	})
 	if len(merged) > 120 {
 		merged = merged[:120]
+	}
+	if len(merged) > 0 {
+		featuredCacheMu.Lock()
+		copied := make([]GameDealGroup, len(merged))
+		copy(copied, merged)
+		featuredCache = copied
+		featuredCachedAt = time.Now()
+		featuredCacheMu.Unlock()
 	}
 	return merged, nil
 }

@@ -346,6 +346,10 @@ export function ToggleWishlist(arg1) {
   return window['go']['main']['App']['ToggleWishlist'](arg1);
 }
 
+export function UninstallGame(arg1) {
+  return window['go']['main']['App']['UninstallGame'](arg1);
+}
+
 export function UpdateGame(arg1, arg2) {
   return window['go']['main']['App']['UpdateGame'](arg1, arg2);
 }

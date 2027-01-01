@@ -186,6 +186,8 @@ export function ToggleFullscreen():Promise<boolean>;
 
 export function ToggleWishlist(arg1:wishlist.WishlistInput):Promise<wishlist.ToggleResult>;
 
+export function UninstallGame(arg1:string):Promise<string>;
+
 export function UpdateGame(arg1:string,arg2:library.GameInput):Promise<library.Game>;
 
 export function UpdateSettings(arg1:settings.Settings):Promise<settings.Settings>;

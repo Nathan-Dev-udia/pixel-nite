@@ -806,14 +806,21 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
           {batteryPct >= 0 && (
             <button
               type="button"
-              className="sd-battery-pill"
-              title="Configurações do controle"
+              className={`sd-battery-pill ${primaryCtrl?.isCharging ? 'is-charging' : ''}`}
+              title={
+                primaryCtrl?.isCharging
+                  ? `Controle carregando (${batteryPct}%)`
+                  : 'Configurações do controle'
+              }
               onClick={onOpenControllerSettings}
             >
               <span className="sd-bat-shell">
                 <span className="sd-bat-fill" style={{ width: `${Math.max(10, Math.min(100, batteryPct))}%` }} />
               </span>
-              <small>{primaryCtrl?.isCharging ? '⚡' : ''}{batteryPct}%</small>
+              <small>
+                {primaryCtrl?.isCharging ? '⚡ Carregando · ' : ''}
+                {batteryPct}%
+              </small>
             </button>
           )}
 

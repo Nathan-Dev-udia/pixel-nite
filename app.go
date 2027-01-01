@@ -29,6 +29,7 @@ import (
 	"pixelnite/internal/settings"
 	"pixelnite/internal/steam"
 	"pixelnite/internal/stores"
+	"pixelnite/internal/uninstaller"
 	"pixelnite/internal/updater"
 	"pixelnite/internal/winproc"
 	"pixelnite/internal/wishlist"
@@ -124,16 +125,7 @@ func NewApp() *App {
 					}
 					app.windowMu.Unlock()
 				}
-				app.windowMu.Lock()
-				restoreFs := app.wasFullscreenBeforeYield
-				app.wasFullscreenBeforeYield = false
-				app.windowMu.Unlock()
-				runtime.WindowUnminimise(app.ctx)
-				runtime.WindowShow(app.ctx)
-				launcher.BringSelfToForeground()
-				if restoreFs && !runtime.WindowIsFullscreen(app.ctx) {
-					runtime.WindowFullscreen(app.ctx)
-				}
+				app.restoreSelfWindow()
 			}
 			hasReturn := app.HasReturnableGame()
 			runtime.EventsEmit(app.ctx, "controller:home", map[string]any{
@@ -152,6 +144,14 @@ func NewApp() *App {
 	app.launcher = launcher.NewManager(store, app.bridge, func(evt launcher.StateEvent) {
 		if app.ctx != nil {
 			runtime.EventsEmit(app.ctx, "game:state", evt)
+		}
+		if !evt.Running && app.ctx != nil {
+			app.windowMu.Lock()
+			app.lastExternalHwnd = 0
+			app.windowMu.Unlock()
+			if app.launcher != nil && len(app.launcher.RunningIDs()) == 0 {
+				app.restoreSelfWindow()
+			}
 		}
 	})
 	app.launcher.SetEmulators(emulatorsStore)
@@ -445,6 +445,22 @@ func (a *App) domReady(ctx context.Context) {
 	a.isDomReady.Store(true)
 }
 
+func (a *App) restoreSelfWindow() {
+	if a.ctx == nil {
+		return
+	}
+	a.windowMu.Lock()
+	restoreFs := a.wasFullscreenBeforeYield || (a.settings != nil && a.settings.Get().StartFullscreen)
+	a.wasFullscreenBeforeYield = false
+	a.windowMu.Unlock()
+	runtime.WindowUnminimise(a.ctx)
+	runtime.WindowShow(a.ctx)
+	launcher.BringSelfToForeground()
+	if restoreFs && !runtime.WindowIsFullscreen(a.ctx) {
+		runtime.WindowFullscreen(a.ctx)
+	}
+}
+
 func (a *App) runFocusWatcher(ctx context.Context) {
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
@@ -453,6 +469,21 @@ func (a *App) runFocusWatcher(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			// Check if a previously tracked external game window closed (e.g. Steam/Epic URI launch).
+			a.windowMu.Lock()
+			prev := a.lastExternalHwnd
+			a.windowMu.Unlock()
+			if prev != 0 && !launcher.IsReturnableWindowAlive(prev) {
+				a.windowMu.Lock()
+				a.lastExternalHwnd = 0
+				a.windowMu.Unlock()
+				if a.ctx != nil && (runtime.WindowIsMinimised(a.ctx) || !launcher.IsSelfForeground()) &&
+					(a.launcher == nil || len(a.launcher.RunningIDs()) == 0) {
+					a.restoreSelfWindow()
+				}
+				continue
+			}
+
 			if launcher.IsSelfForeground() {
 				continue
 			}
@@ -469,7 +500,7 @@ func (a *App) runFocusWatcher(ctx context.Context) {
 			isFsLike := launcher.IsWindowFullscreenLike(fg)
 
 			a.windowMu.Lock()
-			prev := a.lastExternalHwnd
+			prev = a.lastExternalHwnd
 			prevAlive := prev != 0 && launcher.IsReturnableWindowAlive(prev)
 			if !prevAlive || matchesRunning || isFsLike {
 				a.lastExternalHwnd = fg
@@ -536,6 +567,32 @@ func (a *App) DeleteGame(id string) error {
 	return a.store.Delete(id)
 }
 
+// UninstallGame triggers the game's native uninstaller (Steam, local uninstaller, Windows Registry,
+// Recycle Bin for ROMs, or Windows Apps / Explorer fallback) and soft-deletes the game from the
+// active list while preserving playtime and trophy history.
+func (a *App) UninstallGame(id string) (string, error) {
+	g, err := a.store.Get(id)
+	if err != nil {
+		return "", err
+	}
+	if a.launcher != nil {
+		for _, runID := range a.launcher.RunningIDs() {
+			if runID == id {
+				_ = a.StopGame(id)
+				break
+			}
+		}
+	}
+	msg, err := uninstaller.Uninstall(g)
+	if err != nil {
+		return "", err
+	}
+	if delErr := a.store.Delete(id); delErr != nil {
+		return msg, delErr
+	}
+	return msg, nil
+}
+
 func (a *App) LaunchGame(id string) error {
 	return a.LaunchGameWithOption(id, "")
 }
@@ -543,9 +600,13 @@ func (a *App) LaunchGame(id string) error {
 // LaunchGameWithOption starts a game using an optional LaunchOption ID and records hints for window resume.
 func (a *App) LaunchGameWithOption(id, optionID string) error {
 	g, _ := a.store.Get(id)
+	wasFs := a.ctx != nil && runtime.WindowIsFullscreen(a.ctx)
 	err := a.launcher.LaunchWithOption(id, optionID)
 	if err == nil {
 		a.windowMu.Lock()
+		if wasFs {
+			a.wasFullscreenBeforeYield = true
+		}
 		a.lastLaunchAt = time.Now()
 		a.lastLaunchedTitle = g.Title
 		a.lastLaunchedExec = g.ExecutablePath
@@ -1671,15 +1732,14 @@ func (a *App) isStoreLauncherInstalled(storeID string) bool {
 // OpenStoreOffer opens Steam/Epic store pages directly in their native desktop launchers when installed,
 // resolving CheapShark redirects to real store URLs as fallback.
 func (a *App) OpenStoreOffer(storeID, offerURL string, steamAppID int, title string) {
-	resolved := deals.ResolveRedirectURL(strings.TrimSpace(offerURL))
-	lowerURL := strings.ToLower(resolved)
+	rawURL := strings.TrimSpace(offerURL)
 	sid := strings.ToLower(strings.TrimSpace(storeID))
-
 	if sid == "" {
+		lcRaw := strings.ToLower(rawURL)
 		switch {
-		case strings.Contains(lowerURL, "steampowered.com") || steamAppID > 0:
+		case strings.Contains(lcRaw, "steampowered.com") || steamAppID > 0:
 			sid = "steam"
-		case strings.Contains(lowerURL, "epicgames.com"):
+		case strings.Contains(lcRaw, "epicgames.com"):
 			sid = "epic"
 		}
 	} else {
@@ -1687,6 +1747,28 @@ func (a *App) OpenStoreOffer(storeID, offerURL string, steamAppID int, title str
 		case strings.Contains(sid, "steam"):
 			sid = "steam"
 		case strings.Contains(sid, "epic"):
+			sid = "epic"
+		}
+	}
+
+	// Fast path: if we already have the Steam AppID, open immediately without waiting for CheapShark redirect resolution.
+	if sid == "steam" && steamAppID > 0 {
+		if a.isStoreLauncherInstalled("steam") {
+			if openProtocolURI(fmt.Sprintf("steam://store/%d", steamAppID)) == nil {
+				return
+			}
+		}
+		a.OpenUpdateURL(fmt.Sprintf("https://store.steampowered.com/app/%d/", steamAppID))
+		return
+	}
+
+	resolved := deals.ResolveRedirectURL(rawURL)
+	lowerURL := strings.ToLower(resolved)
+	if sid == "" {
+		switch {
+		case strings.Contains(lowerURL, "steampowered.com"):
+			sid = "steam"
+		case strings.Contains(lowerURL, "epicgames.com"):
 			sid = "epic"
 		}
 	}

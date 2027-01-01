@@ -87,6 +87,7 @@ import {
   TestTrophyNotification,
   ToggleFullscreen,
   ToggleWishlist,
+  UninstallGame,
   UpdateGame,
   UpdateSettings,
 } from '../wailsjs/go/main/App';
@@ -100,6 +101,7 @@ import { formatIntroFitLabel, HomeMenu } from './components/HomeMenu';
 import { IntroPlayer } from './components/IntroPlayer';
 import { LaunchOptionModal } from './components/LaunchOptionModal';
 import { PluginsModal } from './components/PluginsModal';
+import { Ps5LibraryParticles } from './components/Ps5LibraryParticles';
 import { QuickMenu } from './components/QuickMenu';
 import { ScanModal } from './components/ScanModal';
 import { NintendoSwitchLayout } from './components/NintendoSwitchLayout';
@@ -322,6 +324,9 @@ export default function App() {
   const [updateBannerFocus, setUpdateBannerFocus] = useState<'cta' | 'close' | null>(null);
   const [hasFallbackCtrl, setHasFallbackCtrl] = useState(false);
   const [ps5MoreMenuOpen, setPs5MoreMenuOpen] = useState(false);
+  const [ps5MoreMenuIndex, setPs5MoreMenuIndex] = useState(0);
+  const [ps5MoreConfirmDelete, setPs5MoreConfirmDelete] = useState(false);
+  const [ps5MoreConfirmUninstall, setPs5MoreConfirmUninstall] = useState(false);
   const [ps5SearchOpen, setPs5SearchOpen] = useState(false);
   const [ps5LibraryTab, setPs5LibraryTab] = useState<'collection' | 'recent' | 'wishlist'>('collection');
   const [ps5LibrarySort, setPs5LibrarySort] = useState<'recent' | 'title' | 'playtime'>('recent');
@@ -332,6 +337,7 @@ export default function App() {
   const [ps4OptionsOpen, setPs4OptionsOpen] = useState(false);
   const [ps4OptionsIndex, setPs4OptionsIndex] = useState(0);
   const [ps4ConfirmDelete, setPs4ConfirmDelete] = useState(false);
+  const [ps4ConfirmUninstall, setPs4ConfirmUninstall] = useState(false);
   const [optionsTargetGame, setOptionsTargetGame] = useState<Game | null>(null);
   const [ps4LibraryFilter, setPs4LibraryFilter] = useState<'all' | 'recent' | 'wishlist'>('all');
   const [ps4LibrarySort, setPs4LibrarySort] = useState<'title' | 'recent' | 'playtime'>('title');
@@ -369,8 +375,12 @@ export default function App() {
     name: string;
     sub: string;
     fading: boolean;
+    charging?: boolean;
   } | null>(null);
   const prevControllersKeyRef = useRef<Set<string>>(new Set());
+  const prevChargingKeysRef = useRef<Set<string>>(new Set());
+  const [cursorAutoHidden, setCursorAutoHidden] = useState(true);
+  const cursorIdleTimerRef = useRef<number | null>(null);
   const controllerNoticeFadeRef = useRef<number | null>(null);
   const controllerNoticeClearRef = useRef<number | null>(null);
   const trophyToastQueueRef = useRef<TrophyUnlockedEvent[]>([]);
@@ -900,13 +910,30 @@ export default function App() {
 
   useEffect(() => {
     setPs5MoreMenuOpen(false);
+    setPs5MoreMenuIndex(0);
+    setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
     setPs5ProfileMenuOpen(false);
     setPs5HomeFocus('ribbon');
   }, [ps5View, selectedIndex, effectiveTheme]);
 
   useEffect(() => {
+    if (!ps5MoreMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest('.ps5-more-wrap')) {
+        setPs5MoreMenuOpen(false);
+        setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+      }
+    };
+    window.addEventListener('mousedown', onDocClick);
+    return () => window.removeEventListener('mousedown', onDocClick);
+  }, [ps5MoreMenuOpen]);
+
+  useEffect(() => {
     if (ps5TopFocus) {
       setPs5HomeFocus('ribbon');
+      setPs5MoreMenuOpen(false);
+      setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
     }
   }, [ps5TopFocus]);
 
@@ -946,7 +973,7 @@ export default function App() {
       setPs4View('home');
       setPs4Area('content');
       setPs4OptionsOpen(false);
-      setPs4ConfirmDelete(false);
+      setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
     } else if (ps4View === 'home') {
       setSelectedIndex(filteredGames.length > 0 ? 1 : 0);
     }
@@ -2513,10 +2540,28 @@ export default function App() {
       if (!target && !canReturnToGame) return;
       setOptionsTargetGame(target);
       setPs4OptionsIndex(0);
-      setPs4ConfirmDelete(false);
+      setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
       setPs4OptionsOpen(true);
     },
     [activeGame, canReturnToGame, selectedGame]
+  );
+
+  const handleUninstallGame = useCallback(
+    async (id: string) => {
+      try {
+        const msg = await UninstallGame(id);
+        const [list, archivedList] = await Promise.all([
+          GetGames(),
+          GetArchivedGames().catch(() => []),
+        ]);
+        setGames((list as Game[]) || []);
+        setArchivedGames((archivedList as Game[]) || []);
+        showToast(msg || 'Desinstalador iniciado. Horas e troféus mantidos.');
+      } catch (err) {
+        showToast(`Falha ao desinstalar: ${String(err)}`);
+      }
+    },
+    [showToast]
   );
 
   const ps4OptionsActions = useMemo(() => {
@@ -2535,7 +2580,7 @@ export default function App() {
         primary: true,
         onSelect: () => {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           handleResumeGame();
         },
       });
@@ -2545,7 +2590,7 @@ export default function App() {
         danger: true,
         onSelect: () => {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           if (target && runningIds.has(target.id)) handleStopGame(target);
           else handleCloseActiveGame();
         },
@@ -2557,7 +2602,7 @@ export default function App() {
         primary: true,
         onSelect: () => {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           handleLaunchOrStop(target);
         },
       });
@@ -2567,7 +2612,7 @@ export default function App() {
           label: `▶ Voltar para ${activeGame ? activeGame.title : 'jogo em execução'}`,
           onSelect: () => {
             setPs4OptionsOpen(false);
-            setPs4ConfirmDelete(false);
+            setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
             handleResumeGame();
           },
         });
@@ -2577,7 +2622,7 @@ export default function App() {
           danger: true,
           onSelect: () => {
             setPs4OptionsOpen(false);
-            setPs4ConfirmDelete(false);
+            setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
             if (activeGame) handleStopGame(activeGame);
             else handleCloseActiveGame();
           },
@@ -2591,7 +2636,7 @@ export default function App() {
         label: '✎ Editar jogo',
         onSelect: () => {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           setEditingGame(target);
           setModalOpen(true);
         },
@@ -2604,7 +2649,7 @@ export default function App() {
             : '✨ Baixar info PT-BR',
         onSelect: () => {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           handleAutoFetchMetadata(target);
         },
       });
@@ -2614,7 +2659,7 @@ export default function App() {
           label: `🏆 Ver troféus (${target.achievementsUnlocked || 0}/${target.achievementsTotal})`,
           onSelect: () => {
             setPs4OptionsOpen(false);
-            setPs4ConfirmDelete(false);
+            setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
             if (isPs4Layout) setPs4View('trophies');
             else if (isPs5Layout) setPs5View('trophies');
             else setSidebarFilter('trophies');
@@ -2630,7 +2675,7 @@ export default function App() {
       label: '📷 Capturar tela (F12)',
       onSelect: () => {
         setPs4OptionsOpen(false);
-        setPs4ConfirmDelete(false);
+        setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
         handleCaptureScreen();
       },
     });
@@ -2639,7 +2684,7 @@ export default function App() {
       label: '🎮 Configurar controle',
       onSelect: () => {
         setPs4OptionsOpen(false);
-        setPs4ConfirmDelete(false);
+        setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
         handleOpenControllerSettings();
       },
     });
@@ -2647,16 +2692,17 @@ export default function App() {
     if (target) {
       list.push({
         id: 'delete',
-        label: ps4ConfirmDelete ? 'Confirmar exclusão?' : 'Excluir jogo',
+        label: ps4ConfirmDelete ? 'Confirmar remoção?' : 'Remover da lista',
         danger: true,
         onSelect: async () => {
           if (!ps4ConfirmDelete) {
+            setPs4ConfirmUninstall(false);
             setPs4ConfirmDelete(true);
             return;
           }
           const id = target.id;
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           await DeleteGame(id);
           const [nextList, nextArchived] = await Promise.all([
             GetGames(),
@@ -2664,7 +2710,23 @@ export default function App() {
           ]);
           setGames((nextList as Game[]) || []);
           setArchivedGames((nextArchived as Game[]) || []);
-          showToast('Jogo removido.');
+          showToast('Jogo removido da lista (horas e troféus mantidos).');
+        },
+      });
+      list.push({
+        id: 'uninstall',
+        label: ps4ConfirmUninstall ? 'Confirmar desinstalação?' : 'Desinstalar jogo',
+        danger: true,
+        onSelect: async () => {
+          if (!ps4ConfirmUninstall) {
+            setPs4ConfirmDelete(false);
+            setPs4ConfirmUninstall(true);
+            return;
+          }
+          const id = target.id;
+          setPs4OptionsOpen(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
+          await handleUninstallGame(id);
         },
       });
     }
@@ -2680,10 +2742,144 @@ export default function App() {
     handleOpenControllerSettings,
     handleResumeGame,
     handleStopGame,
+    handleUninstallGame,
     isPs4Layout,
     isPs5Layout,
     optionsTargetGame,
     ps4ConfirmDelete,
+    ps4ConfirmUninstall,
+    runningIds,
+    selectedGame,
+    showToast,
+  ]);
+
+  const ps5MoreMenuActions = useMemo(() => {
+    if (!selectedGame) return [];
+    const target = selectedGame;
+    const isRun = runningIds.has(target.id);
+    const list: Array<{
+      id: string;
+      label: string;
+      primary?: boolean;
+      danger?: boolean;
+      disabled?: boolean;
+      onSelect: () => void;
+    }> = [
+      {
+        id: 'play',
+        label: isRun ? '▶ Retomar jogo' : '▶ Iniciar jogo',
+        primary: true,
+        onSelect: () => {
+          setPs5MoreMenuOpen(false);
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          handleLaunchOrStop(target);
+        },
+      },
+    ];
+    if (isRun) {
+      list.push({
+        id: 'stop',
+        label: '■ Fechar jogo',
+        danger: true,
+        onSelect: () => {
+          setPs5MoreMenuOpen(false);
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          handleStopGame(target);
+        },
+      });
+    }
+    list.push({
+      id: 'edit',
+      label: '✎ Editar jogo',
+      onSelect: () => {
+        setPs5MoreMenuOpen(false);
+        setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+        setEditingGame(target);
+        setModalOpen(true);
+      },
+    });
+    list.push({
+      id: 'metadata',
+      label:
+        fetchingMetaId === target.id ? 'Buscando info PT-BR...' : '↻ Baixar info PT-BR',
+      disabled: fetchingMetaId === target.id,
+      onSelect: () => {
+        setPs5MoreMenuOpen(false);
+        setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+        handleAutoFetchMetadata(target);
+      },
+    });
+    if (target.achievementsTotal && target.achievementsTotal > 0) {
+      list.push({
+        id: 'trophies',
+        label: `🏆 Ver troféus (${target.achievementsUnlocked || 0}/${target.achievementsTotal})`,
+        onSelect: () => {
+          setPs5MoreMenuOpen(false);
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          setPs5View('trophies');
+          setTrophyDetailGameId(target.id);
+          setTrophyDetailCardIndex(0);
+        },
+      });
+    }
+    list.push({
+      id: 'capture',
+      label: '📷 Capturar tela (F12)',
+      onSelect: () => {
+        setPs5MoreMenuOpen(false);
+        setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+        handleCaptureScreen();
+      },
+    });
+    list.push({
+      id: 'delete',
+      label: ps5MoreConfirmDelete ? 'Confirmar remoção?' : 'Remover da lista',
+      danger: true,
+      onSelect: async () => {
+        if (!ps5MoreConfirmDelete) {
+          setPs5MoreConfirmUninstall(false);
+          setPs5MoreConfirmDelete(true);
+          return;
+        }
+        const id = target.id;
+        setPs5MoreMenuOpen(false);
+        setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+        await DeleteGame(id);
+        const [nextList, nextArchived] = await Promise.all([
+          GetGames(),
+          GetArchivedGames().catch(() => []),
+        ]);
+        setGames((nextList as Game[]) || []);
+        setArchivedGames((nextArchived as Game[]) || []);
+        showToast('Jogo removido da lista (horas e troféus mantidos).');
+      },
+    });
+    list.push({
+      id: 'uninstall',
+      label: ps5MoreConfirmUninstall ? 'Confirmar desinstalação?' : 'Desinstalar jogo',
+      danger: true,
+      onSelect: async () => {
+        if (!ps5MoreConfirmUninstall) {
+          setPs5MoreConfirmDelete(false);
+          setPs5MoreConfirmUninstall(true);
+          return;
+        }
+        const id = target.id;
+        setPs5MoreMenuOpen(false);
+        setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+        await handleUninstallGame(id);
+      },
+    });
+    return list;
+  }, [
+    fetchingMetaId,
+    handleAutoFetchMetadata,
+    handleCaptureScreen,
+    handleLaunchOrStop,
+    handleStopGame,
+    handleUninstallGame,
+    ps5MoreConfirmDelete,
+    ps5MoreConfirmUninstall,
     runningIds,
     selectedGame,
     showToast,
@@ -2809,6 +3005,18 @@ export default function App() {
           setUpdateBannerFocus((curr) => (curr === 'cta' ? 'close' : 'cta'));
         } else if (dir === 'up') {
           setUpdateBannerFocus(null);
+        }
+        return;
+      }
+      if (ps5MoreMenuOpen && ps5MoreMenuActions.length > 0) {
+        if (dir === 'down') {
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          setPs5MoreMenuIndex((i) => (i + 1) % ps5MoreMenuActions.length);
+        } else if (dir === 'up') {
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          setPs5MoreMenuIndex(
+            (i) => (i - 1 + ps5MoreMenuActions.length) % ps5MoreMenuActions.length
+          );
         }
         return;
       }
@@ -3102,6 +3310,8 @@ export default function App() {
       ps5HomeFocus,
       ps5LibraryGames.length,
       ps5LibraryTab,
+      ps5MoreMenuActions.length,
+      ps5MoreMenuOpen,
       ps5ProfileMenuActions.length,
       ps5ProfileMenuOpen,
       ps5ProfileTab,
@@ -3287,7 +3497,7 @@ export default function App() {
       if (ps4OptionsOpen) {
         if (action === 'back' || action === 'options') {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
         } else if (action === 'up' && ps4OptionsActions.length > 0) {
           setPs4OptionsIndex((i) => (i - 1 + ps4OptionsActions.length) % ps4OptionsActions.length);
         } else if (action === 'down' && ps4OptionsActions.length > 0) {
@@ -3412,6 +3622,11 @@ export default function App() {
             ps5ProfileMenuActions[ps5ProfileMenuIndex].onSelect();
             return;
           }
+          if (ps5MoreMenuOpen && ps5MoreMenuActions[ps5MoreMenuIndex]) {
+            const act = ps5MoreMenuActions[ps5MoreMenuIndex];
+            if (!act.disabled) act.onSelect();
+            return;
+          }
           if (isPs5Layout && isFullscreen && ps5TopFocus && ps5TopItems[ps5TopIndex]) {
             ps5TopItems[ps5TopIndex].action();
             return;
@@ -3421,7 +3636,11 @@ export default function App() {
             return;
           }
           if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'more') {
-            if (selectedGame) openGameOptions(selectedGame);
+            if (selectedGame) {
+              setPs5MoreMenuIndex(0);
+              setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+              setPs5MoreMenuOpen((v) => !v);
+            }
             return;
           }
           if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'play') {
@@ -3514,7 +3733,7 @@ export default function App() {
         }
         if (ps4OptionsOpen) {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           return;
         }
         if (ps5ProfileMenuOpen) {
@@ -3525,16 +3744,17 @@ export default function App() {
           setPs5TopFocus(false);
           return;
         }
+        if (ps5MoreMenuOpen) {
+          setPs5MoreMenuOpen(false);
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          return;
+        }
         if (isPs5Layout && ps5View === 'home' && ps5HomeFocus !== 'ribbon') {
           setPs5HomeFocus('ribbon');
           return;
         }
         if (ps5SearchOpen) {
           setPs5SearchOpen(false);
-          return;
-        }
-        if (ps5MoreMenuOpen) {
-          setPs5MoreMenuOpen(false);
           return;
         }
         if (homeMenuOpen) {
@@ -3630,7 +3850,7 @@ export default function App() {
           }
           if (isPs4Layout && !isTrophiesView && selectedGame) {
             setPs4OptionsIndex(0);
-            setPs4ConfirmDelete(false);
+            setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
             setPs4OptionsOpen(true);
             return;
           }
@@ -3684,6 +3904,8 @@ export default function App() {
       ps4OptionsOpen,
       ps4View,
       ps5LibraryGames,
+      ps5MoreMenuActions,
+      ps5MoreMenuIndex,
       ps5MoreMenuOpen,
       ps5HomeFocus,
       ps5ProfileMenuActions,
@@ -3778,14 +4000,48 @@ export default function App() {
   }, !sidecarAvailable && !isLowPowerGameMode);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('cursor-hidden', inputMode !== 'keyboard');
+    if (isFullscreen || introPlaying) {
+      setCursorAutoHidden(true);
+      if (cursorIdleTimerRef.current !== null) {
+        window.clearTimeout(cursorIdleTimerRef.current);
+        cursorIdleTimerRef.current = null;
+      }
+    } else {
+      setCursorAutoHidden(false);
+      if (cursorIdleTimerRef.current !== null) {
+        window.clearTimeout(cursorIdleTimerRef.current);
+        cursorIdleTimerRef.current = null;
+      }
+    }
+  }, [isFullscreen, introPlaying]);
+
+  useEffect(() => {
+    const shouldHide =
+      inputMode !== 'keyboard' || introPlaying || (isFullscreen && cursorAutoHidden);
+    document.documentElement.classList.toggle('cursor-hidden', shouldHide);
     return () => {
       document.documentElement.classList.remove('cursor-hidden');
     };
-  }, [inputMode]);
+  }, [inputMode, introPlaying, isFullscreen, cursorAutoHidden]);
 
   useEffect(() => {
-    const onPointerDownOrWheel = () => setInputMode('keyboard');
+    const scheduleAutoHide = () => {
+      if (cursorIdleTimerRef.current !== null) {
+        window.clearTimeout(cursorIdleTimerRef.current);
+        cursorIdleTimerRef.current = null;
+      }
+      if (isFullscreen && !introPlaying) {
+        cursorIdleTimerRef.current = window.setTimeout(() => {
+          setCursorAutoHidden(true);
+          cursorIdleTimerRef.current = null;
+        }, 2500);
+      }
+    };
+    const revealCursor = () => {
+      setInputMode('keyboard');
+      setCursorAutoHidden(false);
+      scheduleAutoHide();
+    };
     const onMouseMove = (e: MouseEvent) => {
       const last = lastMousePosRef.current;
       if (!last) {
@@ -3794,18 +4050,22 @@ export default function App() {
       }
       if (Math.hypot(e.clientX - last.x, e.clientY - last.y) >= 8) {
         lastMousePosRef.current = { x: e.clientX, y: e.clientY };
-        setInputMode('keyboard');
+        revealCursor();
       }
     };
-    window.addEventListener('mousedown', onPointerDownOrWheel);
-    window.addEventListener('wheel', onPointerDownOrWheel, { passive: true });
+    window.addEventListener('mousedown', revealCursor);
+    window.addEventListener('wheel', revealCursor, { passive: true });
     window.addEventListener('mousemove', onMouseMove, { passive: true });
     return () => {
-      window.removeEventListener('mousedown', onPointerDownOrWheel);
-      window.removeEventListener('wheel', onPointerDownOrWheel);
+      window.removeEventListener('mousedown', revealCursor);
+      window.removeEventListener('wheel', revealCursor);
       window.removeEventListener('mousemove', onMouseMove);
+      if (cursorIdleTimerRef.current !== null) {
+        window.clearTimeout(cursorIdleTimerRef.current);
+        cursorIdleTimerRef.current = null;
+      }
     };
-  }, []);
+  }, [isFullscreen, introPlaying]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -3890,7 +4150,7 @@ export default function App() {
         }
         if (ps4OptionsOpen) {
           setPs4OptionsOpen(false);
-          setPs4ConfirmDelete(false);
+          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           return;
         }
         if (ps4Area === 'function' && isPs4Layout && ps4View === 'home') {
@@ -3905,16 +4165,17 @@ export default function App() {
           setPs5TopFocus(false);
           return;
         }
+        if (ps5MoreMenuOpen) {
+          setPs5MoreMenuOpen(false);
+          setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+          return;
+        }
         if (isPs5Layout && ps5View === 'home' && ps5HomeFocus !== 'ribbon') {
           setPs5HomeFocus('ribbon');
           return;
         }
         if (ps5SearchOpen) {
           setPs5SearchOpen(false);
-          return;
-        }
-        if (ps5MoreMenuOpen) {
-          setPs5MoreMenuOpen(false);
           return;
         }
         if (isTrophiesView && trophyDetailGameId) {
@@ -4142,6 +4403,11 @@ export default function App() {
           ps5ProfileMenuActions[ps5ProfileMenuIndex].onSelect();
           return;
         }
+        if (ps5MoreMenuOpen && ps5MoreMenuActions[ps5MoreMenuIndex]) {
+          const act = ps5MoreMenuActions[ps5MoreMenuIndex];
+          if (!act.disabled) act.onSelect();
+          return;
+        }
         if (isPs5Layout && isFullscreen && ps5TopFocus && ps5TopItems[ps5TopIndex]) {
           ps5TopItems[ps5TopIndex].action();
           return;
@@ -4151,7 +4417,11 @@ export default function App() {
           return;
         }
         if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'more') {
-          if (selectedGame) openGameOptions(selectedGame);
+          if (selectedGame) {
+            setPs5MoreMenuIndex(0);
+            setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+            setPs5MoreMenuOpen((v) => !v);
+          }
           return;
         }
         if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'play') {
@@ -4255,6 +4525,8 @@ export default function App() {
     ps4OptionsOpen,
     ps4View,
     ps5LibraryGames,
+    ps5MoreMenuActions,
+    ps5MoreMenuIndex,
     ps5MoreMenuOpen,
     ps5HomeFocus,
     ps5ProfileMenuActions,
@@ -4325,7 +4597,7 @@ export default function App() {
     ]);
     setGames((list as Game[]) || []);
     setArchivedGames((archivedList as Game[]) || []);
-    showToast('Jogo removido.');
+    showToast('Jogo removido da lista (horas e troféus mantidos).');
   };
 
   const handleSearchOnline = useCallback(async (query: string) => {
@@ -4348,15 +4620,16 @@ export default function App() {
     setHasFallbackCtrl(controllers.length > 0);
   }, [controllers.length]);
 
-  // Show a subtle slow-dissolve notification only when a controller connects.
+  // Show a subtle slow-dissolve notification when a controller connects or starts charging.
   useEffect(() => {
-    const activeItems: Array<{ key: string; name: string; sub: string }> =
+    const activeItems: Array<{ key: string; name: string; sub: string; charging: boolean }> =
       telemetry.length > 0
         ? telemetry.map((t) => ({
             key: `t:${t.name}`,
             name: t.name,
+            charging: Boolean(t.isCharging),
             sub: t.isCharging
-              ? `Conectado · ⚡ ${t.batteryLabel}`
+              ? `Carregando bateria · ${t.batteryPercent >= 0 ? `${t.batteryPercent}%` : 'USB'}`
               : t.batteryLabel
               ? `Conectado · ${t.batteryLabel}`
               : 'Conectado e pronto',
@@ -4364,17 +4637,32 @@ export default function App() {
         : controllers.map((c) => ({
             key: `w:${c.id}`,
             name: shortenControllerName(c.id),
+            charging: false,
             sub: 'Conectado e pronto',
           }));
 
     const nextKeys = new Set(activeItems.map((it) => it.key));
+    const nextCharging = new Set(activeItems.filter((it) => it.charging).map((it) => it.key));
     const newlyConnected = activeItems.find((it) => !prevControllersKeyRef.current.has(it.key));
+    const newlyCharging = activeItems.find(
+      (it) =>
+        it.charging &&
+        prevControllersKeyRef.current.has(it.key) &&
+        !prevChargingKeysRef.current.has(it.key)
+    );
     prevControllersKeyRef.current = nextKeys;
+    prevChargingKeysRef.current = nextCharging;
 
-    if (newlyConnected && !isLowPowerGameMode) {
+    const triggerNotice = newlyConnected || newlyCharging;
+    if (triggerNotice && !isLowPowerGameMode) {
       if (controllerNoticeFadeRef.current !== null) window.clearTimeout(controllerNoticeFadeRef.current);
       if (controllerNoticeClearRef.current !== null) window.clearTimeout(controllerNoticeClearRef.current);
-      setControllerNotice({ name: newlyConnected.name, sub: newlyConnected.sub, fading: false });
+      setControllerNotice({
+        name: triggerNotice.name,
+        sub: triggerNotice.sub,
+        fading: false,
+        charging: triggerNotice.charging,
+      });
       controllerNoticeFadeRef.current = window.setTimeout(() => {
         setControllerNotice((curr) => (curr ? { ...curr, fading: true } : null));
       }, 2600);
@@ -4416,8 +4704,17 @@ export default function App() {
       data-low-power={isLowPowerGameMode ? 'true' : undefined}
     >
       {isPs5Layout && (
-        <div className="console-bg" aria-hidden="true">
-          {selectedHeroImage && <img src={selectedHeroImage} alt="" />}
+        <div
+          className={`console-bg ${isPs5Library || !selectedHeroImage ? 'is-ps5-library-bg' : ''}`}
+          aria-hidden="true"
+        >
+          {isPs5Library ? (
+            <Ps5LibraryParticles paused={isLowPowerGameMode || !isWindowFocused} />
+          ) : selectedHeroImage ? (
+            <img src={selectedHeroImage} alt="" />
+          ) : (
+            <Ps5LibraryParticles paused={isLowPowerGameMode || !isWindowFocused} />
+          )}
           <div className="console-bg-scrim" />
         </div>
       )}
@@ -5932,7 +6229,7 @@ onDeleteCapture={handleDeleteCapture}
                           e.preventDefault();
                           setSelectedIndex(idx);
                           setPs4OptionsIndex(0);
-                          setPs4ConfirmDelete(false);
+                          setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
                           setPs4OptionsOpen(true);
                         }}
                         title={game.title}
@@ -6245,7 +6542,7 @@ onDeleteCapture={handleDeleteCapture}
                               e.preventDefault();
                               setSelectedIndex(idx);
                               setPs4OptionsIndex(0);
-                              setPs4ConfirmDelete(false);
+                              setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
                               setPs4OptionsOpen(true);
                             }}
                           >
@@ -6335,7 +6632,7 @@ onDeleteCapture={handleDeleteCapture}
                       className="ps4-footer-action-btn"
                       onClick={() => {
                         setPs4OptionsIndex(0);
-                        setPs4ConfirmDelete(false);
+                        setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
                         setPs4OptionsOpen(true);
                       }}
                     >
@@ -6370,7 +6667,7 @@ onDeleteCapture={handleDeleteCapture}
                       className="ps4-footer-action-btn"
                       onClick={() => {
                         setPs4OptionsIndex(0);
-                        setPs4ConfirmDelete(false);
+                        setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
                         setPs4OptionsOpen(true);
                       }}
                     >
@@ -6813,10 +7110,16 @@ onDeleteCapture={handleDeleteCapture}
                     <button
                       type="button"
                       className={`ps5-ctrl-badge ${
+                        primaryTelemetry?.isCharging ? 'is-charging' : ''
+                      } ${
                         ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'controller' ? 'ps5-top-focused' : ''
                       }`}
                       data-focus-label={
-                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'controller' ? 'Controle' : undefined
+                        ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'controller'
+                          ? primaryTelemetry?.isCharging
+                            ? 'Controle (Carregando)'
+                            : 'Controle'
+                          : undefined
                       }
                       onMouseEnter={() => {
                         const idx = ps5TopItems.findIndex((i) => i.id === 'controller');
@@ -6825,7 +7128,9 @@ onDeleteCapture={handleDeleteCapture}
                       onClick={handleOpenControllerSettings}
                       title={
                         primaryTelemetry
-                          ? `${primaryTelemetry.name} — ${primaryTelemetry.batteryLabel}`
+                          ? `${primaryTelemetry.name} — ${
+                              primaryTelemetry.isCharging ? 'Carregando · ' : ''
+                            }${primaryTelemetry.batteryLabel}`
                           : `${controllers.length} controle(s) conectado(s)`
                       }
                     >
@@ -6834,12 +7139,17 @@ onDeleteCapture={handleDeleteCapture}
                       </svg>
                       {primaryTelemetry && (
                         <span className="ps5-ctrl-bat">
-                          {primaryTelemetry.isCharging ? '⚡ ' : ''}
+                          {primaryTelemetry.isCharging && (
+                            <span className="ctrl-charging-bolt" aria-label="Carregando">⚡</span>
+                          )}
                           {primaryTelemetry.batteryPercent >= 0
                             ? `${primaryTelemetry.batteryPercent}%`
                             : primaryTelemetry.isWired
                             ? 'USB'
                             : primaryTelemetry.batteryLabel}
+                          {primaryTelemetry.isCharging && (
+                            <span className="ps5-ctrl-charging-label"> · Carregando</span>
+                          )}
                         </span>
                       )}
                     </button>
@@ -6848,8 +7158,11 @@ onDeleteCapture={handleDeleteCapture}
               ) : (
                 <>
                   {primaryTelemetry ? (
-                    <span className="ps5-chip" title={primaryTelemetry.name}>
-                      🎮 {primaryTelemetry.isCharging ? '⚡ ' : ''}
+                    <span
+                      className={`ps5-chip ${primaryTelemetry.isCharging ? 'is-charging' : ''}`}
+                      title={primaryTelemetry.name}
+                    >
+                      🎮 {primaryTelemetry.isCharging ? '⚡ Carregando · ' : ''}
                       {primaryTelemetry.batteryLabel}
                     </span>
                   ) : controllers.length > 0 ? (
@@ -6995,13 +7308,15 @@ onDeleteCapture={handleDeleteCapture}
             <div
               className={`status-pill ${
                 telemetry.length > 0 || controllers.length > 0 ? 'ok' : 'muted'
-              }`}
+              } ${primaryTelemetry?.isCharging ? 'is-charging' : ''}`}
             >
               <span className="dot" />
               {primaryTelemetry ? (
                 <span>
                   <strong>{primaryTelemetry.name}:</strong>{' '}
-                  {primaryTelemetry.isCharging ? '⚡ ' : ''}
+                  {primaryTelemetry.isCharging ? (
+                    <span className="ctrl-charging-pill inline">⚡ Carregando</span>
+                  ) : null}{' '}
                   {primaryTelemetry.batteryLabel}
                   {telemetry.length > 1 ? ` (+${telemetry.length - 1})` : ''}
                 </span>
@@ -7728,64 +8043,40 @@ onDeleteCapture={handleDeleteCapture}
                                       ? 'ps5-action-focused'
                                       : ''
                                   }`}
-                                  onClick={() => openGameOptions(selectedGame)}
+                                  onClick={() => {
+                                    setPs5HomeFocus('more');
+                                    setPs5MoreMenuIndex(0);
+                                    setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+                                    setPs5MoreMenuOpen((v) => !v);
+                                  }}
                                   title="Mais opções (Start / O)"
                                   aria-label="Mais opções"
+                                  aria-expanded={ps5MoreMenuOpen}
                                 >
                                   •••
                                 </button>
-                                {ps5MoreMenuOpen && (
+                                {ps5MoreMenuOpen && ps5MoreMenuActions.length > 0 && (
                                   <div className="ps5-more-menu" role="menu">
-                                    {selectedGame.achievementsTotal &&
-                                    selectedGame.achievementsTotal > 0 ? (
+                                    {ps5MoreMenuActions.map((act, idx) => (
                                       <button
+                                        key={act.id}
                                         type="button"
                                         role="menuitem"
-                                        onClick={() => {
-                                          setPs5MoreMenuOpen(false);
-                                          setPs5View('trophies');
-                                          setTrophyDetailGameId(selectedGame.id);
-                                          setTrophyDetailCardIndex(0);
+                                        disabled={act.disabled}
+                                        className={`${idx === ps5MoreMenuIndex ? 'focused' : ''} ${
+                                          act.danger ? 'danger' : ''
+                                        } ${act.primary ? 'primary' : ''}`.trim()}
+                                        onMouseEnter={() => {
+                                          if (idx !== ps5MoreMenuIndex) {
+                                            setPs5MoreConfirmDelete(false); setPs5MoreConfirmUninstall(false);
+                                            setPs5MoreMenuIndex(idx);
+                                          }
                                         }}
+                                        onClick={act.onSelect}
                                       >
-                                        🏆 Ver troféus ({selectedGame.achievementsUnlocked || 0}/
-                                        {selectedGame.achievementsTotal})
+                                        {act.label}
                                       </button>
-                                    ) : null}
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      disabled={fetchingMetaId === selectedGame.id}
-                                      onClick={() => {
-                                        setPs5MoreMenuOpen(false);
-                                        handleAutoFetchMetadata(selectedGame);
-                                      }}
-                                    >
-                                      {fetchingMetaId === selectedGame.id
-                                        ? 'Buscando info PT-BR...'
-                                        : '↻ Baixar info PT-BR'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setPs5MoreMenuOpen(false);
-                                        setEditingGame(selectedGame);
-                                        setModalOpen(true);
-                                      }}
-                                    >
-                                      ✎ Editar jogo
-                                    </button>
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setPs5MoreMenuOpen(false);
-                                        handleCaptureScreen();
-                                      }}
-                                    >
-                                      📷 Capturar tela (F12)
-                                    </button>
+                                    ))}
                                   </div>
                                 )}
                               </div>
@@ -8333,11 +8624,15 @@ onDeleteCapture={handleDeleteCapture}
 
       {controllerNotice && !introPlaying && (
         <aside
-          className={`controller-connect-toast ${controllerNotice.fading ? 'is-fading' : ''}`}
+          className={`controller-connect-toast ${controllerNotice.fading ? 'is-fading' : ''} ${
+            controllerNotice.charging ? 'is-charging' : ''
+          }`}
           role="status"
           aria-live="polite"
         >
-          <span className="cct-icon" aria-hidden="true">🎮</span>
+          <span className="cct-icon" aria-hidden="true">
+            {controllerNotice.charging ? '⚡' : '🎮'}
+          </span>
           <div className="cct-text">
             <strong>{controllerNotice.name}</strong>
             <small>{controllerNotice.sub}</small>
@@ -8350,7 +8645,7 @@ onDeleteCapture={handleDeleteCapture}
           className={`ps4-options-overlay game-options-overlay theme-${effectiveTheme}`}
           onClick={() => {
             setPs4OptionsOpen(false);
-            setPs4ConfirmDelete(false);
+            setPs4ConfirmDelete(false); setPs4ConfirmUninstall(false);
           }}
         >
           <aside
@@ -8374,7 +8669,13 @@ onDeleteCapture={handleDeleteCapture}
                   className={`ps4-options-item ${
                     idx === ps4OptionsIndex ? 'focused' : ''
                   } ${opt.danger ? 'danger' : ''} ${opt.primary ? 'primary' : ''}`}
-                  onMouseEnter={() => setPs4OptionsIndex(idx)}
+                  onMouseEnter={() => {
+                    if (idx !== ps4OptionsIndex) {
+                      setPs4ConfirmDelete(false);
+                      setPs4ConfirmUninstall(false);
+                      setPs4OptionsIndex(idx);
+                    }
+                  }}
                   onClick={opt.onSelect}
                 >
                   {opt.label}
@@ -8465,45 +8766,67 @@ onDeleteCapture={handleDeleteCapture}
             updateBannerFocus !== null ? 'is-focused' : ''
           }`}
           role="status"
+          aria-label="Atualização disponível"
         >
-          <div className="update-banner-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-            </svg>
+          <div className="update-card-top">
+            <div className="update-card-brand">
+              <div className="update-banner-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3v12" />
+                  <path d="m7 10 5 5 5-5" />
+                  <path d="M5 20h14" />
+                </svg>
+              </div>
+              <span className="update-card-kicker">Atualização do sistema</span>
+            </div>
+            <span className="update-card-ver">{updateInfo.latestVersion}</span>
+            <button
+              type="button"
+              className="update-banner-close"
+              onClick={() => {
+                setUpdateBannerFocus(null);
+                handleDismissUpdateBanner();
+              }}
+              aria-label="Dispensar aviso"
+              title="Dispensar aviso"
+            >
+              ×
+            </button>
           </div>
-          <div className="update-banner-text">
-            <strong>Atualização disponível</strong>
-            <span>Pixelnite {updateInfo.latestVersion} pronto para instalar</span>
+
+          <div className="update-card-body">
+            <strong>Nova versão disponível</strong>
+            <p>O Pixelnite {updateInfo.latestVersion} está pronto para instalar.</p>
           </div>
-          <button
-            type="button"
-            className={`update-banner-cta ${
-              updateBannerFocus === 'cta' ? 'is-focused' : ''
-            }`}
-            onMouseEnter={() => setUpdateBannerFocus('cta')}
-            onClick={() => {
-              setUpdateBannerFocus(null);
-              handleOpenUpdateModal();
-            }}
-          >
-            Atualizar
-          </button>
-          <button
-            type="button"
-            className={`update-banner-close ${
-              updateBannerFocus === 'close' ? 'is-focused' : ''
-            }`}
-            onMouseEnter={() => setUpdateBannerFocus('close')}
-            onClick={() => {
-              setUpdateBannerFocus(null);
-              handleDismissUpdateBanner();
-            }}
-            aria-label="Dispensar aviso"
-            title="Dispensar aviso"
-          >
-            ×
-          </button>
+
+          <div className="update-card-actions">
+            <button
+              type="button"
+              className={`update-banner-cta ${
+                updateBannerFocus === 'cta' ? 'is-focused' : ''
+              }`}
+              onMouseEnter={() => setUpdateBannerFocus('cta')}
+              onClick={() => {
+                setUpdateBannerFocus(null);
+                handleOpenUpdateModal();
+              }}
+            >
+              Atualizar
+            </button>
+            <button
+              type="button"
+              className={`update-banner-later ${
+                updateBannerFocus === 'close' ? 'is-focused' : ''
+              }`}
+              onMouseEnter={() => setUpdateBannerFocus('close')}
+              onClick={() => {
+                setUpdateBannerFocus(null);
+                handleDismissUpdateBanner();
+              }}
+            >
+              Mais tarde
+            </button>
+          </div>
         </aside>
       )}
 
@@ -8655,6 +8978,7 @@ onDeleteCapture={handleDeleteCapture}
         onClose={() => setModalOpen(false)}
         onSave={handleSaveGame}
         onDelete={handleDeleteGame}
+        onUninstall={handleUninstallGame}
         onPickExecutable={PickExecutable}
         onPickCoverImage={PickCoverImage}
         onSearchOnline={handleSearchOnline}

@@ -674,8 +674,18 @@ export const NintendoSwitchLayout: React.FC<NintendoSwitchLayoutProps> = ({
                 <line x1="12" y1="20" x2="12.01" y2="20" />
               </svg>
               {batteryPct !== null ? (
-                <div className="sw-battery">
-                  <span>{batteryPct}%</span>
+                <div
+                  className={`sw-battery ${primaryCtrl?.isCharging ? 'is-charging' : ''}`}
+                  title={
+                    primaryCtrl?.isCharging
+                      ? `Controle carregando (${batteryPct}%)`
+                      : `Bateria do controle: ${batteryPct}%`
+                  }
+                >
+                  <span>
+                    {primaryCtrl?.isCharging ? '⚡ ' : ''}
+                    {batteryPct}%
+                  </span>
                   <div className="sw-battery-icon">
                     <div className="sw-battery-fill" style={{ width: `${Math.max(8, batteryPct)}%` }} />
                   </div>

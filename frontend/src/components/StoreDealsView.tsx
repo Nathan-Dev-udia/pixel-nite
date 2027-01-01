@@ -553,6 +553,9 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   const videoPlayerRef = useRef<HlsVideoPlayerHandle | null>(null);
   const featuredLoadedRef = useRef(false);
   const categoryCacheRef = useRef<Map<string, GameDealGroup[]>>(new Map());
+  const mediaCacheRef = useRef<Map<string, GameMediaInfo>>(new Map());
+  const reviewsCacheRef = useRef<Map<string, GameReviewsInfo>>(new Map());
+  const reviewsDelayTimerRef = useRef<number | null>(null);
   const enrichedCacheRef = useRef<
     Map<string, { offers: StoreOffer[]; steamAppId: number; heroUrl: string; coverUrl: string }>
   >(new Map());
@@ -723,12 +726,24 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
 
   const loadDetailMedia = useCallback(
     async (deal: GameDealGroup) => {
+      const key = deal.steamAppId > 0 ? `app-${deal.steamAppId}` : `id-${deal.id}`;
+      const cached = mediaCacheRef.current.get(key);
+      if (cached) {
+        setDetailMedia(cached);
+        setLoadingMedia(false);
+        setMediaIdx(0);
+        return;
+      }
       setLoadingMedia(true);
       setDetailMedia(null);
       setMediaIdx(0);
       try {
         const info = await onGetGameMedia(deal.steamAppId || 0, deal.title);
         if (info) {
+          mediaCacheRef.current.set(key, info);
+          if (info.steamAppId > 0) {
+            mediaCacheRef.current.set(`app-${info.steamAppId}`, info);
+          }
           setDetailMedia(info);
           if (info.steamAppId > 0) {
             setDetailDeal((prev) =>
@@ -754,11 +769,24 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
   const loadDetailReviews = useCallback(
     async (deal: GameDealGroup, filter: ReviewFilter = 'all') => {
       setReviewFilter(filter);
+      const baseKey = deal.steamAppId > 0 ? `app-${deal.steamAppId}` : `id-${deal.id}`;
+      const cacheKey = `${baseKey}-${filter}`;
+      const cached = reviewsCacheRef.current.get(cacheKey);
+      if (cached) {
+        setDetailReviews(cached);
+        setLoadingReviews(false);
+        setExpandedReviews(new Set());
+        return;
+      }
       setLoadingReviews(true);
       setExpandedReviews(new Set());
       try {
         const info = await onGetGameReviews(deal.steamAppId || 0, deal.title, filter);
         if (info) {
+          reviewsCacheRef.current.set(cacheKey, info);
+          if (info.steamAppId > 0) {
+            reviewsCacheRef.current.set(`app-${info.steamAppId}-${filter}`, info);
+          }
           setDetailReviews((prev) => ({
             steamAppId: info.steamAppId || prev?.steamAppId || deal.steamAppId || 0,
             summary: info.summary?.label ? info.summary : prev?.summary || info.summary,
@@ -774,8 +802,31 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
     [onGetGameReviews]
   );
 
+  useEffect(() => {
+    return () => {
+      if (reviewsDelayTimerRef.current !== null) {
+        window.clearTimeout(reviewsDelayTimerRef.current);
+        reviewsDelayTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (detailDeal && detailTab === 'reviews' && !detailReviews && !loadingReviews) {
+      if (reviewsDelayTimerRef.current !== null) {
+        window.clearTimeout(reviewsDelayTimerRef.current);
+        reviewsDelayTimerRef.current = null;
+      }
+      loadDetailReviews(detailDeal, reviewFilter);
+    }
+  }, [detailDeal, detailReviews, detailTab, loadDetailReviews, loadingReviews, reviewFilter]);
+
   const openDetail = useCallback(
     (deal: GameDealGroup, fromExternal = false) => {
+      if (reviewsDelayTimerRef.current !== null) {
+        window.clearTimeout(reviewsDelayTimerRef.current);
+        reviewsDelayTimerRef.current = null;
+      }
       setDetailDeal(deal);
       setDetailTab('overview');
       setOpenedExternally(fromExternal);
@@ -786,10 +837,18 @@ export const StoreDealsView: React.FC<StoreDealsViewProps> = ({
       setReviewFilterIdx(0);
       setDetailReviews(null);
       setExpandedReviews(new Set());
-      // Always fetch all stores + PT-BR media/trailers + Steam reviews automatically
+      // Fetch store offers + PT-BR media immediately; defer reviews briefly unless already cached.
       enrichDetailOffers(deal);
       loadDetailMedia(deal);
-      loadDetailReviews(deal, 'all');
+      const baseKey = deal.steamAppId > 0 ? `app-${deal.steamAppId}` : `id-${deal.id}`;
+      if (reviewsCacheRef.current.has(`${baseKey}-all`)) {
+        loadDetailReviews(deal, 'all');
+      } else {
+        reviewsDelayTimerRef.current = window.setTimeout(() => {
+          reviewsDelayTimerRef.current = null;
+          loadDetailReviews(deal, 'all');
+        }, 450);
+      }
     },
     [enrichDetailOffers, loadDetailMedia, loadDetailReviews]
   );

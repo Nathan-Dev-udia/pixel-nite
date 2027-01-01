@@ -594,10 +594,20 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
           </button>
 
           {batteryPct !== null ? (
-            <div className="xb-battery" title={`Bateria do controle: ${batteryPct}%`}>
+            <div
+              className={`xb-battery ${primaryCtrl?.isCharging ? 'is-charging' : ''}`}
+              title={
+                primaryCtrl?.isCharging
+                  ? `Controle carregando: ${batteryPct}%`
+                  : `Bateria do controle: ${batteryPct}%`
+              }
+            >
               <div className="xb-battery-shell">
                 <div className="xb-battery-fill" style={{ width: `${Math.max(10, batteryPct)}%` }} />
               </div>
+              {primaryCtrl?.isCharging && (
+                <span className="ctrl-charging-bolt" aria-label="Carregando">⚡</span>
+              )}
             </div>
           ) : fallbackControllers.length > 0 ? (
             <span className="xb-ctrl-chip">{fallbackControllers.length}P</span>

@@ -230,8 +230,9 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
   if (!isOpen) return null;
 
   const primaryCtrl = controllers[0] || null;
+  const isCharging = Boolean(primaryCtrl?.isCharging);
   const ctrlSummary = primaryCtrl
-    ? `${primaryCtrl.name} · ${primaryCtrl.isCharging ? '⚡ ' : ''}${primaryCtrl.batteryLabel}`
+    ? `${primaryCtrl.name} · ${isCharging ? 'Carregando · ' : ''}${primaryCtrl.batteryPercent >= 0 ? `${primaryCtrl.batteryPercent}%` : primaryCtrl.batteryLabel}`
     : fallbackControllers.length > 0
     ? `${fallbackControllers.length} controle(s) conectado(s)`
     : 'Nenhum controle detectado';
@@ -259,9 +260,10 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
           )}
         </div>
 
-        <div className="qm-ctrl-strip">
+        <div className={`qm-ctrl-strip ${isCharging ? 'is-charging' : ''}`}>
           <span className="qm-ctrl-dot" />
           <span>{ctrlSummary}</span>
+          {isCharging && <span className="ctrl-charging-pill">⚡ Carregando</span>}
         </div>
 
         <div className="qm-actions">

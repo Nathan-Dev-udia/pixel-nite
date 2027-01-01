@@ -59,6 +59,7 @@ interface GameModalProps {
   onClose: () => void;
   onSave: (input: GameInput, id?: string, selectedAppId?: number) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
+  onUninstall?: (id: string) => Promise<void>;
   onPickExecutable: () => Promise<string>;
   onPickCoverImage: () => Promise<string>;
   onSearchOnline?: (query: string) => Promise<SearchResult[]>;
@@ -145,6 +146,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   onClose,
   onSave,
   onDelete,
+  onUninstall,
   onPickExecutable,
   onPickCoverImage,
   onSearchOnline,
@@ -188,6 +190,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   const [desktopSection, setDesktopSection] = useState<'general' | 'launch' | 'scripts'>('general');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -230,6 +233,7 @@ export const GameModal: React.FC<GameModalProps> = ({
     setCoverImgBroken(false);
     setHeroImgBroken(false);
     setConfirmDelete(false);
+    setConfirmUninstall(false);
     setArtBtnIdx(0);
 
     if (editingGame) {
@@ -255,7 +259,7 @@ export const GameModal: React.FC<GameModalProps> = ({
       setDesktopSection('general');
       setAdvancedOpen(false);
       setFocusRow('xinput');
-      setFooterBtnIdx(onDelete ? 2 : 1);
+      setFooterBtnIdx(onDelete && onUninstall ? 3 : onDelete || onUninstall ? 2 : 1);
     } else {
       setTitle('');
       setExecutablePath('');
@@ -542,6 +546,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   const handleDelete = useCallback(async () => {
     if (!editingGame || !onDelete || savingRef.current) return;
     if (!confirmDelete) {
+      setConfirmUninstall(false);
       setConfirmDelete(true);
       return;
     }
@@ -557,6 +562,26 @@ export const GameModal: React.FC<GameModalProps> = ({
       setSaving(false);
     }
   }, [editingGame, onDelete, confirmDelete, onClose]);
+
+  const handleUninstall = useCallback(async () => {
+    if (!editingGame || !onUninstall || savingRef.current) return;
+    if (!confirmUninstall) {
+      setConfirmDelete(false);
+      setConfirmUninstall(true);
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await onUninstall(editingGame.id);
+      onClose();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }, [editingGame, onUninstall, confirmUninstall, onClose]);
 
   const hasCustomArt = Boolean(coverDataUrl || heroDataUrl);
 
@@ -612,9 +637,17 @@ export const GameModal: React.FC<GameModalProps> = ({
     if (editingGame && onDelete) {
       btns.push({
         id: 'delete',
-        label: confirmDelete ? 'Confirmar exclusão?' : 'Excluir',
+        label: confirmDelete ? 'Confirmar remoção?' : 'Remover da lista',
         kind: 'danger',
         onSelect: handleDelete,
+      });
+    }
+    if (editingGame && onUninstall) {
+      btns.push({
+        id: 'uninstall',
+        label: confirmUninstall ? 'Confirmar desinstalação?' : 'Desinstalar',
+        kind: 'danger',
+        onSelect: handleUninstall,
       });
     }
     btns.push({
@@ -630,7 +663,7 @@ export const GameModal: React.FC<GameModalProps> = ({
       onSelect: handleSave,
     });
     return btns;
-  }, [editingGame, onDelete, confirmDelete, handleDelete, onClose, saving, handleSave]);
+  }, [editingGame, onDelete, onUninstall, confirmDelete, confirmUninstall, handleDelete, handleUninstall, onClose, saving, handleSave]);
 
   const visibleRows = useMemo<FocusRowId[]>(() => {
     if (!editingGame) {
@@ -671,6 +704,7 @@ export const GameModal: React.FC<GameModalProps> = ({
     onlineResults,
     onlineIndex,
     confirmDelete,
+    confirmUninstall,
     onClose,
     handlePickExe,
     handleApplyOnlineResult,
@@ -686,6 +720,7 @@ export const GameModal: React.FC<GameModalProps> = ({
     onlineResults,
     onlineIndex,
     confirmDelete,
+    confirmUninstall,
     onClose,
     handlePickExe,
     handleApplyOnlineResult,
@@ -722,8 +757,9 @@ export const GameModal: React.FC<GameModalProps> = ({
       }
 
       if (action === 'back') {
-        if (st.confirmDelete) {
+        if (st.confirmDelete || st.confirmUninstall) {
           setConfirmDelete(false);
+          setConfirmUninstall(false);
           return;
         }
         st.onClose();
@@ -733,14 +769,20 @@ export const GameModal: React.FC<GameModalProps> = ({
       const rowIdx = Math.max(0, st.visibleRows.indexOf(st.focusRow));
       if (action === 'down') {
         const nextRow = st.visibleRows[(rowIdx + 1) % st.visibleRows.length];
-        if (nextRow !== 'footer' && st.confirmDelete) setConfirmDelete(false);
+        if (nextRow !== 'footer' && (st.confirmDelete || st.confirmUninstall)) {
+          setConfirmDelete(false);
+          setConfirmUninstall(false);
+        }
         setFocusRow(nextRow);
         return;
       }
       if (action === 'up') {
         const prevRow =
           st.visibleRows[(rowIdx - 1 + st.visibleRows.length) % st.visibleRows.length];
-        if (prevRow !== 'footer' && st.confirmDelete) setConfirmDelete(false);
+        if (prevRow !== 'footer' && (st.confirmDelete || st.confirmUninstall)) {
+          setConfirmDelete(false);
+          setConfirmUninstall(false);
+        }
         setFocusRow(prevRow);
         return;
       }
@@ -765,8 +807,12 @@ export const GameModal: React.FC<GameModalProps> = ({
 
       if (st.focusRow === 'footer') {
         if (action === 'right') {
+          setConfirmDelete(false);
+          setConfirmUninstall(false);
           setFooterBtnIdx((i) => (i + 1) % st.footerButtons.length);
         } else if (action === 'left') {
+          setConfirmDelete(false);
+          setConfirmUninstall(false);
           setFooterBtnIdx((i) => (i - 1 + st.footerButtons.length) % st.footerButtons.length);
         } else if (action === 'confirm') {
           st.footerButtons[st.footerBtnIdx]?.onSelect();
@@ -1352,44 +1398,49 @@ export const GameModal: React.FC<GameModalProps> = ({
           {error && <div className="error-banner">{error}</div>}
 
           {/* Row 6: Footer */}
-          <div className={`modal-footer gm-footer ${isGamepadMode && focusRow === 'footer' ? 'focused' : ''}`}>
-            <div className="gm-footer-left">
-              {footerButtons.slice(0, editingGame && onDelete ? 1 : 0).map((btn, idx) => {
-                const isBtnFocused = isGamepadMode && focusRow === 'footer' && footerBtnIdx === idx;
-                return (
-                  <button
-                    key={btn.id}
-                    type="button"
-                    className={`btn btn-danger ${isBtnFocused ? 'gm-btn-focused' : ''}`}
-                    onClick={btn.onSelect}
-                    disabled={saving}
-                  >
-                    {btn.label}
-                  </button>
-                );
-              })}
-            </div>
+          {(() => {
+            const dangerCount = footerButtons.filter((b) => b.kind === 'danger').length;
+            return (
+              <div className={`modal-footer gm-footer ${isGamepadMode && focusRow === 'footer' ? 'focused' : ''}`}>
+                <div className="gm-footer-left">
+                  {footerButtons.slice(0, dangerCount).map((btn, idx) => {
+                    const isBtnFocused = isGamepadMode && focusRow === 'footer' && footerBtnIdx === idx;
+                    return (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        className={`btn btn-danger ${isBtnFocused ? 'gm-btn-focused' : ''}`}
+                        onClick={btn.onSelect}
+                        disabled={saving}
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="footer-right">
-              {footerButtons.slice(editingGame && onDelete ? 1 : 0).map((btn, offset) => {
-                const idx = offset + (editingGame && onDelete ? 1 : 0);
-                const isBtnFocused = isGamepadMode && focusRow === 'footer' && footerBtnIdx === idx;
-                return (
-                  <button
-                    key={btn.id}
-                    type="button"
-                    className={`btn ${
-                      btn.kind === 'primary' ? 'btn-primary' : 'btn-ghost'
-                    } ${isBtnFocused ? 'gm-btn-focused' : ''}`}
-                    onClick={btn.onSelect}
-                    disabled={saving}
-                  >
-                    {btn.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                <div className="footer-right">
+                  {footerButtons.slice(dangerCount).map((btn, offset) => {
+                    const idx = offset + dangerCount;
+                    const isBtnFocused = isGamepadMode && focusRow === 'footer' && footerBtnIdx === idx;
+                    return (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        className={`btn ${
+                          btn.kind === 'primary' ? 'btn-primary' : 'btn-ghost'
+                        } ${isBtnFocused ? 'gm-btn-focused' : ''}`}
+                        onClick={btn.onSelect}
+                        disabled={saving}
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {isGamepadMode && (
             <div className="gm-prompts">

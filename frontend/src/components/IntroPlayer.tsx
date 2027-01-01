@@ -22,6 +22,7 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
 }) => {
   const normalizedVol = Math.min(1, Math.max(0, (volume ?? 100) / 100));
   const [closing, setClosing] = useState(false);
+  const [hintVisible, setHintVisible] = useState(true);
   const fgRef = useRef<HTMLVideoElement | null>(null);
   const bgRef = useRef<HTMLVideoElement | null>(null);
   const finishedRef = useRef(false);
@@ -41,6 +42,18 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
       onFinish();
     }, 280);
   }, [onFinish]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setHintVisible(true);
+      return;
+    }
+    setHintVisible(true);
+    const timer = window.setTimeout(() => {
+      setHintVisible(false);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, nonce]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -145,7 +158,9 @@ export const IntroPlayer: React.FC<IntroPlayerProps> = ({
         }}
       />
 
-      <div className="intro-skip-hint">Pressione A / B / Esc para pular</div>
+      <div className={`intro-skip-hint ${hintVisible ? '' : 'is-faded'}`}>
+        Pressione X / A / Esc para pular
+      </div>
     </div>
   );
 };
