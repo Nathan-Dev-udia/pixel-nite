@@ -32,6 +32,8 @@ interface QuickMenuProps {
   onOpenControllerSettings: () => void;
   onOpenSettings: () => void;
   onToggleFullscreen: () => void;
+  onQuitApp: () => void;
+  onShutdownPC: () => void;
 }
 
 function formatClock(totalSeconds: number): string {
@@ -63,8 +65,11 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
   onOpenControllerSettings,
   onOpenSettings,
   onToggleFullscreen,
+  onQuitApp,
+  onShutdownPC,
 }) => {
   const [focusedIdx, setFocusedIdx] = useState(0);
+  const [confirmShutdown, setConfirmShutdown] = useState(false);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const isHorizontal = theme === 'ps5';
 
@@ -118,18 +123,44 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
         label: isFullscreen ? 'Modo janela' : 'Tela cheia',
         sublabel: 'Alternar exibição (F11)',
         onSelect: onToggleFullscreen,
+      },
+      {
+        id: 'quit-app',
+        label: 'Fechar Pixelnite',
+        sublabel: 'Encerra o aplicativo',
+        danger: true,
+        onSelect: onQuitApp,
+      },
+      {
+        id: 'shutdown-pc',
+        label: confirmShutdown ? 'Confirmar desligamento?' : 'Desligar computador',
+        sublabel: confirmShutdown
+          ? 'Pressione novamente para desligar agora'
+          : 'Desliga o Windows com segurança',
+        danger: true,
+        onSelect: () => {
+          if (!confirmShutdown) {
+            setConfirmShutdown(true);
+            return;
+          }
+          setConfirmShutdown(false);
+          onShutdownPC();
+        },
       }
     );
     return list;
   }, [
     activeGame,
     canReturnToGame,
+    confirmShutdown,
     isFullscreen,
     onCaptureScreen,
     onGoHome,
     onOpenControllerSettings,
     onOpenSettings,
+    onQuitApp,
     onResumeGame,
+    onShutdownPC,
     onStopActiveGame,
     onToggleFullscreen,
   ]);
@@ -137,8 +168,15 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
   useEffect(() => {
     if (isOpen) {
       setFocusedIdx(0);
+      setConfirmShutdown(false);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (confirmShutdown && actions[focusedIdx]?.id !== 'shutdown-pc') {
+      setConfirmShutdown(false);
+    }
+  }, [actions, confirmShutdown, focusedIdx]);
 
   useEffect(() => {
     if (focusedIdx >= actions.length) {

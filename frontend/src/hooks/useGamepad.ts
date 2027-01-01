@@ -12,6 +12,7 @@ export interface GamepadCallbacks {
   onPrevTab?: () => void;
   onNextTab?: () => void;
   onOptions?: () => void;
+  onScroll?: (dir: 'up' | 'down') => void;
 }
 
 export interface ConnectedController {
@@ -22,6 +23,7 @@ export interface ConnectedController {
 
 const AXIS_THRESHOLD = 0.55;
 const REPEAT_DELAY_MS = 220;
+const SCROLL_REPEAT_MS = 60;
 
 export function useGamepad(callbacks: GamepadCallbacks, enabled = true): ConnectedController[] {
   const [controllers, setControllers] = useState<ConnectedController[]>([]);
@@ -53,6 +55,7 @@ export function useGamepad(callbacks: GamepadCallbacks, enabled = true): Connect
 
     let rafId = 0;
     let lastNavAt = 0;
+    let lastScrollAt = 0;
     const prevButtons: Record<number, boolean[]> = {};
 
     const poll = (now: number) => {
@@ -76,6 +79,17 @@ export function useGamepad(callbacks: GamepadCallbacks, enabled = true): Connect
           cbRef.current.onNavigate?.(dir);
         } else if (!dir) {
           lastNavAt = 0;
+        }
+
+        let scrollDir: 'up' | 'down' | null = null;
+        if ((pad.axes[3] ?? 0) < -AXIS_THRESHOLD) scrollDir = 'up';
+        else if ((pad.axes[3] ?? 0) > AXIS_THRESHOLD) scrollDir = 'down';
+
+        if (scrollDir && now - lastScrollAt > SCROLL_REPEAT_MS) {
+          lastScrollAt = now;
+          cbRef.current.onScroll?.(scrollDir);
+        } else if (!scrollDir) {
+          lastScrollAt = 0;
         }
 
         if (justPressed(0)) cbRef.current.onConfirm?.();

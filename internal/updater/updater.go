@@ -549,6 +549,149 @@ func psQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
+func fileSHA256Hex(filePath string) (string, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func buildApplyUpdateScript(parentPid int, stagingDir, targetDir, targetExe, zipPath, expectedExeHash string, elevated bool) string {
+	elevatedFlag := "$false"
+	if elevated {
+		elevatedFlag = "$true"
+	}
+	return fmt.Sprintf(`$ErrorActionPreference = 'SilentlyContinue'
+$ParentPid = %d
+$StagingDir = %s
+$TargetDir = %s
+$TargetExe = %s
+$ZipPath = %s
+$ExpectedExeHash = %s
+$WasElevated = %s
+$LogPath = Join-Path (Split-Path $ZipPath -Parent) 'apply-update.log'
+
+function Write-UpdateLog([string]$Msg) {
+    $ts = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss.fff')
+    Add-Content -LiteralPath $LogPath -Value "[$ts] $Msg" -ErrorAction SilentlyContinue
+}
+
+Write-UpdateLog "Iniciando atualizacao PID=$ParentPid TargetExe=$TargetExe"
+
+# 1. Wait up to 8s for parent to exit gracefully, then force-stop if still alive.
+$exited = $false
+for ($i = 0; $i -lt 40; $i++) {
+    if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) {
+        $exited = $true
+        break
+    }
+    Start-Sleep -Milliseconds 200
+}
+if (-not $exited) {
+    Write-UpdateLog "Parent PID=$ParentPid ainda ativo apos 8s; encerrando a forca."
+    Stop-Process -Id $ParentPid -Force -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 15; $i++) {
+        if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
+# 2. Stop InputBridge sidecar and wait up to 3s for handles to release.
+Get-Process -Name 'Pixelnite.InputBridge' -ErrorAction SilentlyContinue | Stop-Process -Force
+for ($i = 0; $i -lt 15; $i++) {
+    if (-not (Get-Process -Name 'Pixelnite.InputBridge' -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 200
+}
+
+# 3. Clean up any leftover *.old files before copying.
+Get-ChildItem -LiteralPath $TargetDir -Filter '*.old' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+}
+
+# 4. Copy files file-by-file with retry and Windows rename-aside swap fallback.
+$stagingRoot = (Resolve-Path -LiteralPath $StagingDir).Path.TrimEnd('\')
+$stagedFiles = Get-ChildItem -LiteralPath $stagingRoot -Recurse -File
+foreach ($file in $stagedFiles) {
+    $rel = $file.FullName.Substring($stagingRoot.Length).TrimStart('\')
+    $dest = Join-Path $TargetDir $rel
+    $destParent = Split-Path $dest -Parent
+    if (-not (Test-Path -LiteralPath $destParent)) {
+        New-Item -ItemType Directory -Path $destParent -Force -ErrorAction SilentlyContinue | Out-Null
+    }
+    $copied = $false
+    for ($attempt = 0; $attempt -lt 25; $attempt++) {
+        try {
+            Copy-Item -LiteralPath $file.FullName -Destination $dest -Force -ErrorAction Stop
+            $copied = $true
+            break
+        } catch {
+            if (Test-Path -LiteralPath $dest) {
+                $oldPath = "$dest.old"
+                Remove-Item -LiteralPath $oldPath -Force -ErrorAction SilentlyContinue
+                try {
+                    Move-Item -LiteralPath $dest -Destination $oldPath -Force -ErrorAction Stop
+                    Copy-Item -LiteralPath $file.FullName -Destination $dest -Force -ErrorAction Stop
+                    $copied = $true
+                    Write-UpdateLog "Swap .old aplicado para $rel"
+                    break
+                } catch {
+                    # Keep retrying after brief wait
+                }
+            }
+            Start-Sleep -Milliseconds 400
+        }
+    }
+    if (-not $copied) {
+        Write-UpdateLog "ERRO: falha ao atualizar arquivo $rel"
+    }
+}
+
+# 5. Post-copy SHA-256 verification of the target executable.
+$stagedExePath = Join-Path $stagingRoot (Split-Path $TargetExe -Leaf)
+if (-not (Test-Path -LiteralPath $stagedExePath)) {
+    $stagedExePath = Join-Path $stagingRoot 'pixelnite.exe'
+}
+if ($ExpectedExeHash -and (Test-Path -LiteralPath $TargetExe)) {
+    $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $TargetExe -ErrorAction SilentlyContinue).Hash
+    if ($actualHash) { $actualHash = $actualHash.ToLowerInvariant() }
+    if ($actualHash -ne $ExpectedExeHash) {
+        Write-UpdateLog "Hash divergente apos copia (esperado=$ExpectedExeHash obtido=$actualHash); tentando swap forcado."
+        if (Test-Path -LiteralPath $stagedExePath) {
+            $oldExe = "$TargetExe.old"
+            Remove-Item -LiteralPath $oldExe -Force -ErrorAction SilentlyContinue
+            Move-Item -LiteralPath $TargetExe -Destination $oldExe -Force -ErrorAction SilentlyContinue
+            Copy-Item -LiteralPath $stagedExePath -Destination $TargetExe -Force -ErrorAction SilentlyContinue
+        }
+    } else {
+        Write-UpdateLog "Hash SHA-256 verificado com sucesso ($actualHash)."
+    }
+}
+
+# 6. Relaunch Pixelnite.
+Start-Sleep -Milliseconds 150
+if ($WasElevated) {
+    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $TargetExe + '"')
+} else {
+    Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir
+}
+Write-UpdateLog "Pixelnite reiniciado."
+
+Start-Sleep -Seconds 1
+Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $ZipPath -Force -ErrorAction SilentlyContinue
+Get-ChildItem -LiteralPath $TargetDir -Filter '*.old' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+}
+`, parentPid, psQuote(stagingDir), psQuote(targetDir), psQuote(targetExe), psQuote(zipPath), psQuote(strings.ToLower(strings.TrimSpace(expectedExeHash))), elevatedFlag)
+}
+
 // ApplyZipUpdate downloads a portable Windows ZIP package, extracts it,
 // spawns a silent updater helper script to swap files in place, and relaunches Pixelnite.
 func ApplyZipUpdate(packageURL string, onProgress func(UpdateProgress)) error {
@@ -626,57 +769,19 @@ func ApplyZipUpdate(packageURL string, onProgress func(UpdateProgress)) error {
 		return fmt.Errorf("falha ao extrair atualização: %w", err)
 	}
 
-	newExe := filepath.Join(stagingDir, filepath.Base(currentExe))
-	if info, statErr := os.Stat(newExe); statErr != nil || info.IsDir() {
+	stagedExe := filepath.Join(stagingDir, filepath.Base(currentExe))
+	if info, statErr := os.Stat(stagedExe); statErr != nil || info.IsDir() {
 		fallbackExe := filepath.Join(stagingDir, "pixelnite.exe")
 		if fInfo, fErr := os.Stat(fallbackExe); fErr != nil || fInfo.IsDir() {
 			return errors.New("pacote de atualização não contém o executável pixelnite.exe")
 		}
+		stagedExe = fallbackExe
 	}
+	expectedExeHash, _ := fileSHA256Hex(stagedExe)
 
 	writable := canWriteDir(exeDir)
-	elevatedFlag := "$false"
-	if !writable {
-		elevatedFlag = "$true"
-	}
-
 	scriptPath := filepath.Join(workDir, "apply-update.ps1")
-	script := fmt.Sprintf(`$ErrorActionPreference = 'SilentlyContinue'
-$ParentPid = %d
-$StagingDir = %s
-$TargetDir = %s
-$TargetExe = %s
-$ZipPath = %s
-$WasElevated = %s
-
-for ($i = 0; $i -lt 50; $i++) {
-    if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
-    Start-Sleep -Milliseconds 300
-}
-
-Get-Process -Name 'Pixelnite.InputBridge' -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Milliseconds 300
-
-for ($attempt = 0; $attempt -lt 6; $attempt++) {
-    try {
-        Copy-Item -Path (Join-Path $StagingDir '*') -Destination $TargetDir -Recurse -Force -ErrorAction Stop
-        break
-    } catch {
-        Start-Sleep -Milliseconds 400
-    }
-}
-
-Start-Sleep -Milliseconds 200
-if ($WasElevated) {
-    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $TargetExe + '"')
-} else {
-    Start-Process -FilePath $TargetExe -WorkingDirectory $TargetDir
-}
-
-Start-Sleep -Seconds 1
-Remove-Item -Path $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -Path $ZipPath -Force -ErrorAction SilentlyContinue
-`, os.Getpid(), psQuote(stagingDir), psQuote(exeDir), psQuote(currentExe), psQuote(zipPath), elevatedFlag)
+	script := buildApplyUpdateScript(os.Getpid(), stagingDir, exeDir, currentExe, zipPath, expectedExeHash, !writable)
 
 	bom := []byte{0xEF, 0xBB, 0xBF}
 	if err := os.WriteFile(scriptPath, append(bom, []byte(script)...), 0o644); err != nil {

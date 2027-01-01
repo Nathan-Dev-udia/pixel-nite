@@ -30,6 +30,7 @@ import (
 	"pixelnite/internal/steam"
 	"pixelnite/internal/stores"
 	"pixelnite/internal/updater"
+	"pixelnite/internal/winproc"
 	"pixelnite/internal/wishlist"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -232,6 +233,15 @@ func (a *App) ShouldStartFullscreen() bool {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	go func() {
+		// Clean up any leftover *.old binaries left behind by a rename-aside update swap.
+		if exe, err := os.Executable(); err == nil {
+			exeDir := filepath.Dir(exe)
+			if matches, gErr := filepath.Glob(filepath.Join(exeDir, "*.old")); gErr == nil {
+				for _, m := range matches {
+					_ = os.Remove(m)
+				}
+			}
+		}
 		changedPlaytime := a.syncLocalSteamPlaytimes()
 		changedArt := a.refreshStaleSteamArtwork()
 		if (changedPlaytime || changedArt) && a.ctx != nil {
@@ -364,6 +374,28 @@ func (a *App) shutdown(ctx context.Context) {
 
 func (a *App) GetGames() []library.Game {
 	return a.store.List()
+}
+
+// GetArchivedGames returns games removed from the visible library whose playtime and trophies are preserved.
+func (a *App) GetArchivedGames() []library.Game {
+	return a.store.ListArchived()
+}
+
+// QuitApp shuts down background sidecars and exits Pixelnite cleanly.
+func (a *App) QuitApp() {
+	if a.bridge != nil {
+		a.bridge.Shutdown()
+	}
+	if a.ctx != nil {
+		runtime.Quit(a.ctx)
+	}
+}
+
+// ShutdownPC initiates a Windows system shutdown.
+func (a *App) ShutdownPC() error {
+	cmd := exec.Command("shutdown.exe", "/s", "/t", "0")
+	winproc.HideWindow(cmd)
+	return cmd.Start()
 }
 
 func (a *App) AddGame(input library.GameInput) (library.Game, error) {
@@ -1593,13 +1625,15 @@ func (a *App) ApplyUpdate(packageURL string) error {
 		return err
 	}
 	go func() {
-		time.Sleep(700 * time.Millisecond)
+		time.Sleep(400 * time.Millisecond)
 		if a.bridge != nil {
 			a.bridge.Shutdown()
 		}
 		if a.ctx != nil {
 			runtime.Quit(a.ctx)
 		}
+		time.Sleep(1500 * time.Millisecond)
+		os.Exit(0)
 	}()
 	return nil
 }

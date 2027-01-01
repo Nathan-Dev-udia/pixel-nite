@@ -27,6 +27,7 @@ import {
   FetchAllMetadata,
   FocusActiveGame,
   GetAppVersion,
+  GetArchivedGames,
   GetBridgeStatus,
   GetCaptures,
   GetControllers,
@@ -66,6 +67,7 @@ import {
   PickIntroVideo,
   PreviewControllerConfig,
   PreviewMetadataByAppID,
+  QuitApp,
   RefreshBridgeStatus,
   RemoveFromWishlist,
   SaveEmulator,
@@ -77,6 +79,7 @@ import {
   SearchMetadata,
   SearchStoreDeals,
   SetPluginEnabled,
+  ShutdownPC,
   StartSteamLogin,
   StopGame,
   SyncSteamLibrary,
@@ -305,6 +308,7 @@ function formatClockHHMM(date: Date): string {
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([]);
+  const [archivedGames, setArchivedGames] = useState<Game[]>([]);
   const [captures, setCaptures] = useState<Capture[]>([]);
   const [capturing, setCapturing] = useState(false);
   const [launchingGame, setLaunchingGame] = useState<Game | null>(null);
@@ -335,6 +339,8 @@ export default function App() {
   const [ps5ProfileMenuIndex, setPs5ProfileMenuIndex] = useState(0);
   const [ps5TopFocus, setPs5TopFocus] = useState(false);
   const [ps5TopIndex, setPs5TopIndex] = useState(1);
+  const [ps5HomeFocus, setPs5HomeFocus] = useState<'ribbon' | 'play' | 'more'>('ribbon');
+  const [updateBannerFocus, setUpdateBannerFocus] = useState<'cta' | 'close' | null>(null);
   const [hasFallbackCtrl, setHasFallbackCtrl] = useState(false);
   const [ps5MoreMenuOpen, setPs5MoreMenuOpen] = useState(false);
   const [ps5SearchOpen, setPs5SearchOpen] = useState(false);
@@ -491,9 +497,10 @@ export default function App() {
   }, []);
 
   const loadInitialData = useCallback(async () => {
-    const [list, running, sessions, bridgeStatus, ctrls, fs, loadedSettings, capList, ver, wl, pNotifs] =
+    const [list, archivedList, running, sessions, bridgeStatus, ctrls, fs, loadedSettings, capList, ver, wl, pNotifs] =
       await Promise.all([
         GetGames(),
+        GetArchivedGames().catch(() => []),
         GetRunningGameIDs(),
         GetRunningSessions(),
         GetBridgeStatus(),
@@ -506,6 +513,7 @@ export default function App() {
         GetPromoNotifications().catch(() => []),
       ]);
     setGames((list as Game[]) || []);
+    setArchivedGames((archivedList as Game[]) || []);
     setCaptures((capList as Capture[]) || []);
     setAppVersion(ver || '1.0.0');
     setWishlist((wl as WishlistItem[]) || []);
@@ -595,6 +603,9 @@ export default function App() {
           setLaunchingGame(null);
         }
         GetGames().then((list) => setGames((list as Game[]) || []));
+        GetArchivedGames()
+          .then((list) => setArchivedGames((list as Game[]) || []))
+          .catch(() => {});
       }
       if (evt.error) {
         showToast(`Processo encerrado com erro: ${evt.error}`);
@@ -625,6 +636,9 @@ export default function App() {
 
     EventsOn('library:updated', () => {
       GetGames().then((list) => setGames((list as Game[]) || []));
+      GetArchivedGames()
+        .then((list) => setArchivedGames((list as Game[]) || []))
+        .catch(() => {});
     });
 
     const showNextTrophy = () => {
@@ -665,6 +679,7 @@ export default function App() {
       } else if (norm === 'prev_tab' || norm === 'next_tab') {
         playSfxRef.current('tab');
       }
+      // Do not play navigation SFX for continuous right-stick scroll_up / scroll_down events.
       navHandlerRef.current(actionRaw);
     });
 
@@ -837,9 +852,24 @@ export default function App() {
   const unreadNotifCount = (updateInfo?.hasUpdate ? 1 : 0) + promoNotifications.length;
   const hasNotifications = unreadNotifCount > 0;
 
+  const isUpdateBannerVisible = Boolean(
+    updateInfo?.hasUpdate &&
+      !updateModalOpen &&
+      !introPlaying &&
+      dismissedUpdateBannerVersion !== updateInfo.latestVersion
+  );
+
+  useEffect(() => {
+    if (!isUpdateBannerVisible && updateBannerFocus !== null) {
+      setUpdateBannerFocus(null);
+    }
+  }, [isUpdateBannerVisible, updateBannerFocus]);
+
   const totalPlayTimeSeconds = useMemo(
-    () => games.reduce((sum, g) => sum + (g.playTimeSeconds || 0), 0),
-    [games]
+    () =>
+      games.reduce((sum, g) => sum + (g.playTimeSeconds || 0), 0) +
+      archivedGames.reduce((sum, g) => sum + (g.playTimeSeconds || 0), 0),
+    [games, archivedGames]
   );
 
   const availableLibraryStores = useMemo(() => {
@@ -892,12 +922,20 @@ export default function App() {
   useEffect(() => {
     setPs5MoreMenuOpen(false);
     setPs5ProfileMenuOpen(false);
+    setPs5HomeFocus('ribbon');
   }, [ps5View, selectedIndex, effectiveTheme]);
+
+  useEffect(() => {
+    if (ps5TopFocus) {
+      setPs5HomeFocus('ribbon');
+    }
+  }, [ps5TopFocus]);
 
   useEffect(() => {
     if (!isPs5Layout || !isFullscreen) {
       setPs5TopFocus(false);
       setPs5ProfileMenuOpen(false);
+      setPs5HomeFocus('ribbon');
     }
   }, [isPs5Layout, isFullscreen]);
 
@@ -945,7 +983,7 @@ export default function App() {
     let unlocked = 0;
     let total = 0;
     let gamesWithTrophies = 0;
-    for (const g of games) {
+    for (const g of [...games, ...archivedGames]) {
       const gTotal = g.achievementsTotal || 0;
       const gUnlocked = g.achievementsUnlocked || 0;
       if (gTotal > 0) {
@@ -955,7 +993,7 @@ export default function App() {
       }
     }
     return { unlocked, total, gamesWithTrophies };
-  }, [games]);
+  }, [games, archivedGames]);
 
   const ps4TrophyTierTotals = useMemo(() => {
     let platinum = 0;
@@ -964,7 +1002,7 @@ export default function App() {
     let bronze = 0;
     let unlocked = 0;
     let total = 0;
-    for (const g of games) {
+    for (const g of [...games, ...archivedGames]) {
       const gTotal = g.achievementsTotal || 0;
       const gUnlocked = g.achievementsUnlocked || 0;
       if (gTotal > 0) {
@@ -979,20 +1017,26 @@ export default function App() {
     }
     const percent = total > 0 ? Math.round((unlocked / total) * 100) : 0;
     return { platinum, gold, silver, bronze, unlocked, total, percent };
-  }, [games]);
+  }, [games, archivedGames]);
 
   const trophyGames = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const combined = [
+      ...games,
+      ...archivedGames.filter(
+        (g) => (g.achievementsTotal || 0) > 0 || (g.achievementsUnlocked || 0) > 0
+      ),
+    ];
     const base = q
-      ? games.filter(
+      ? combined.filter(
           (g) =>
             g.title.toLowerCase().includes(q) ||
             (g.genres && g.genres.some((genre) => genre.toLowerCase().includes(q))) ||
             (g.developer && g.developer.toLowerCase().includes(q))
         )
-      : games;
+      : combined;
     return sortGamesForTrophies(base);
-  }, [games, search]);
+  }, [games, archivedGames, search]);
 
   const libraryCounts = useMemo(() => {
     let recent = 0;
@@ -1204,7 +1248,10 @@ export default function App() {
     }
   }, [selectedIndex, ps5View, ps4View, isTrophiesView, isPs4Captures]);
 
-  const selectedGame = isPs4Layout
+  const selectedGame =
+    isWishlistView || (isPs5Layout && ps5View === 'profile')
+      ? null
+      : isPs4Layout
     ? ps4View === 'home'
       ? selectedIndex >= 1 && selectedIndex <= filteredGames.length
         ? filteredGames[selectedIndex - 1]
@@ -1686,8 +1733,13 @@ export default function App() {
   const handleImportStoreGames = useCallback(
     async (storeId: StoreID, chosen: StoreGame[], fetchMetadata: boolean) => {
       const res = (await ImportStoreGames(storeId, chosen, fetchMetadata)) as StoreImportResult;
-      const [list, overview] = await Promise.all([GetGames(), GetStoresOverview()]);
+      const [list, archivedList, overview] = await Promise.all([
+        GetGames(),
+        GetArchivedGames().catch(() => []),
+        GetStoresOverview(),
+      ]);
       setGames((list as Game[]) || []);
+      setArchivedGames((archivedList as Game[]) || []);
       setStoresOverview((overview as StoreInfo[]) || []);
       showToast(res.message);
       return res;
@@ -2123,8 +2175,13 @@ export default function App() {
         message: 'Iniciando sincronização com a Steam...',
       });
       const summary = (await SyncSteamLibrary(opts)) as SteamSyncSummary;
-      const [list, loaded] = await Promise.all([GetGames(), GetSettings()]);
+      const [list, archivedList, loaded] = await Promise.all([
+        GetGames(),
+        GetArchivedGames().catch(() => []),
+        GetSettings(),
+      ]);
       setGames((list as Game[]) || []);
+      setArchivedGames((archivedList as Game[]) || []);
       if (loaded?.steam) {
         setSettings((prev) => ({
           ...prev,
@@ -2182,8 +2239,12 @@ export default function App() {
         inputs.map((inp) => libraryModels.GameInput.createFrom(inp))
       )) as Game[];
       const count = Array.isArray(added) ? added.length : 0;
-      const list = await GetGames();
+      const [list, archivedList] = await Promise.all([
+        GetGames(),
+        GetArchivedGames().catch(() => []),
+      ]);
       setGames((list as Game[]) || []);
+      setArchivedGames((archivedList as Game[]) || []);
       if (count > 0) {
         showToast(`${count} jogo(s) importado(s) para a biblioteca!`);
       } else {
@@ -2273,10 +2334,60 @@ export default function App() {
 
   const ps5TopItems = useMemo(() => {
     const items: Array<{
-      id: 'search' | 'notifications' | 'settings' | 'profile' | 'controller';
+      id:
+        | 'tab-home'
+        | 'tab-library'
+        | 'tab-store'
+        | 'tab-trophies'
+        | 'search'
+        | 'notifications'
+        | 'settings'
+        | 'profile'
+        | 'controller';
       label: string;
       action: () => void;
     }> = [
+      {
+        id: 'tab-home',
+        label: 'Início',
+        action: () => {
+          setPs5View('home');
+          setSelectedIndex(0);
+          setPs5HomeFocus('ribbon');
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+        },
+      },
+      {
+        id: 'tab-library',
+        label: 'Biblioteca',
+        action: () => {
+          setPs5View('library');
+          setPs5LibraryTab('collection');
+          setSelectedIndex(0);
+          setPs5HomeFocus('ribbon');
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+        },
+      },
+      {
+        id: 'tab-store',
+        label: 'Loja',
+        action: () => {
+          navigateToStore(null);
+        },
+      },
+      {
+        id: 'tab-trophies',
+        label: 'Troféus',
+        action: () => {
+          setPs5View('trophies');
+          setTrophySelectedIndex(0);
+          setPs5HomeFocus('ribbon');
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+        },
+      },
       {
         id: 'search',
         label: 'Buscar',
@@ -2289,7 +2400,11 @@ export default function App() {
       },
       {
         id: 'notifications',
-        label: hasNotifications ? `Notificações (${unreadNotifCount})` : 'Notificações',
+        label: updateInfo?.hasUpdate
+          ? `Atualizar ${updateInfo.latestVersion}`
+          : hasNotifications
+          ? `Notificações (${unreadNotifCount})`
+          : 'Notificações',
         action: () => {
           handleOpenUpdateModal();
         },
@@ -2329,9 +2444,12 @@ export default function App() {
     handleOpenUpdateModal,
     hasFallbackCtrl,
     hasNotifications,
+    navigateToStore,
     telemetry.length,
     toggleHomeMenu,
     unreadNotifCount,
+    updateInfo?.hasUpdate,
+    updateInfo?.latestVersion,
   ]);
 
   useEffect(() => {
@@ -2561,8 +2679,12 @@ export default function App() {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
           await DeleteGame(id);
-          const nextList = await GetGames();
+          const [nextList, nextArchived] = await Promise.all([
+            GetGames(),
+            GetArchivedGames().catch(() => []),
+          ]);
           setGames((nextList as Game[]) || []);
+          setArchivedGames((nextArchived as Game[]) || []);
           showToast('Jogo removido.');
         },
       });
@@ -2703,6 +2825,14 @@ export default function App() {
     (dir: GamepadDirection) => {
       if (introPlaying || homeMenuOpen || quickMenuOpen || updateModalOpen) return;
       if (modalOpen || scanModalOpen || controllerModalOpen || steamModalOpen || storeModalId !== null) return;
+      if (updateBannerFocus !== null) {
+        if (dir === 'left' || dir === 'right') {
+          setUpdateBannerFocus((curr) => (curr === 'cta' ? 'close' : 'cta'));
+        } else if (dir === 'up') {
+          setUpdateBannerFocus(null);
+        }
+        return;
+      }
       if (ps5ProfileMenuOpen && ps5ProfileMenuActions.length > 0) {
         if (dir === 'down') {
           setPs5ProfileMenuIndex((i) => (i + 1) % ps5ProfileMenuActions.length);
@@ -2725,12 +2855,33 @@ export default function App() {
         return;
       }
       const enterPs5TopBar = () => {
-        const notifIdx = ps5TopItems.findIndex((item) => item.id === 'notifications');
-        setPs5TopIndex(notifIdx >= 0 ? notifIdx : 0);
+        const targetId =
+          ps5View === 'library'
+            ? 'tab-library'
+            : ps5View === 'trophies'
+            ? 'tab-trophies'
+            : ps5View === 'profile'
+            ? 'profile'
+            : 'tab-home';
+        const idx = ps5TopItems.findIndex((item) => item.id === targetId);
+        setPs5TopIndex(idx >= 0 ? idx : 0);
+        setPs5HomeFocus('ribbon');
         setPs5TopFocus(true);
       };
-      if (isPs5Layout && isFullscreen && (ps5View === 'home' || ps5View === 'profile') && dir === 'up') {
-        enterPs5TopBar();
+      if (isPs5Layout && ps5View === 'profile') {
+        if (dir === 'up' && isFullscreen) {
+          enterPs5TopBar();
+        } else if (dir === 'left' || dir === 'right') {
+          const tabs: Array<'overview' | 'games' | 'shared'> = ['overview', 'games', 'shared'];
+          const curIdx = tabs.indexOf(ps5ProfileTab);
+          const nextIdx =
+            dir === 'right'
+              ? Math.min(tabs.length - 1, curIdx + 1)
+              : Math.max(0, curIdx - 1);
+          setPs5ProfileTab(tabs[nextIdx]);
+        } else if (dir === 'down' && isUpdateBannerVisible) {
+          setUpdateBannerFocus('cta');
+        }
         return;
       }
       if (ps4OptionsOpen && ps4OptionsActions.length > 0) {
@@ -2754,14 +2905,22 @@ export default function App() {
           }
           return;
         }
-        const maxIdx = filteredGames.length + 1;
+        const maxIdx = filteredGames.length + 2;
         if (dir === 'right') setSelectedIndex((curr) => Math.min(maxIdx, curr + 1));
         else if (dir === 'left') setSelectedIndex((curr) => Math.max(0, curr - 1));
         else if (dir === 'up') setPs4Area('function');
+        else if (dir === 'down' && isUpdateBannerVisible) setUpdateBannerFocus('cta');
         return;
       }
       if (isWishlistView) {
-        if (wishlist.length === 0) return;
+        if (wishlist.length === 0) {
+          if (isPs5Layout && isFullscreen && dir === 'up') {
+            enterPs5TopBar();
+          } else if (dir === 'down' && isUpdateBannerVisible) {
+            setUpdateBannerFocus('cta');
+          }
+          return;
+        }
         const cols = isPs5Layout ? 4 : isPs4Layout ? 3 : 4;
         if (isPs5Layout && isFullscreen && dir === 'up' && selectedIndex < cols) {
           enterPs5TopBar();
@@ -2794,7 +2953,6 @@ export default function App() {
         return;
       }
       if (isPs4Captures) return;
-      if (filteredGames.length === 0) return;
       if (isTrophiesView) {
         if (trophyDetailGameId && trophyDetailGame) {
           const count = trophyDetailGame.achievements?.length || 0;
@@ -2806,7 +2964,12 @@ export default function App() {
           });
           return;
         }
-        if (trophyGames.length === 0) return;
+        if (trophyGames.length === 0) {
+          if (isPs5Layout && isFullscreen && dir === 'up') {
+            enterPs5TopBar();
+          }
+          return;
+        }
         if (isPs5Layout && isFullscreen && dir === 'up' && trophySelectedIndex === 0) {
           enterPs5TopBar();
           return;
@@ -2823,7 +2986,14 @@ export default function App() {
         return;
       }
       if (isPs5Library) {
-        if (ps5LibraryGames.length === 0) return;
+        if (ps5LibraryGames.length === 0) {
+          if (isFullscreen && dir === 'up') {
+            enterPs5TopBar();
+          } else if (dir === 'down' && isUpdateBannerVisible) {
+            setUpdateBannerFocus('cta');
+          }
+          return;
+        }
         let cols = 5;
         if (ps5LibGridRef.current) {
           const template = window.getComputedStyle(ps5LibGridRef.current).gridTemplateColumns;
@@ -2843,6 +3013,48 @@ export default function App() {
         });
         return;
       }
+      if (isPs5Layout && ps5View === 'home') {
+        if (ps5HomeFocus === 'play') {
+          if (dir === 'up') {
+            setPs5HomeFocus('ribbon');
+          } else if (dir === 'right' && selectedGame) {
+            setPs5HomeFocus('more');
+          } else if (dir === 'down' && isUpdateBannerVisible) {
+            setUpdateBannerFocus('cta');
+          }
+          return;
+        }
+        if (ps5HomeFocus === 'more') {
+          if (dir === 'up') {
+            setPs5HomeFocus('ribbon');
+          } else if (dir === 'left') {
+            setPs5HomeFocus('play');
+          } else if (dir === 'down' && isUpdateBannerVisible) {
+            setUpdateBannerFocus('cta');
+          }
+          return;
+        }
+        if (dir === 'up' && isFullscreen) {
+          enterPs5TopBar();
+          return;
+        }
+        if (dir === 'down') {
+          if (selectedGame || isLibraryTileSelected || isPs5StoreTileSelected) {
+            setPs5HomeFocus('play');
+          } else if (isUpdateBannerVisible) {
+            setUpdateBannerFocus('cta');
+          }
+          return;
+        }
+        const maxIdx = filteredGames.length + 1;
+        setSelectedIndex((curr) => {
+          if (dir === 'right') return Math.min(maxIdx, curr + 1);
+          if (dir === 'left') return Math.max(0, curr - 1);
+          return curr;
+        });
+        return;
+      }
+      if (filteredGames.length === 0) return;
       if (isConsoleRibbon) {
         const maxIdx = filteredGames.length + 1;
         setSelectedIndex((curr) => {
@@ -2890,28 +3102,36 @@ export default function App() {
       isConsoleRibbon,
       isDefaultLayout,
       isFullscreen,
+      isLibraryTileSelected,
       isPs4Captures,
       isPs4Layout,
       isPs4Library,
       isPs5Layout,
       isPs5Library,
-      isStoreView,
+      isPs5StoreTileSelected,
       isTrophiesView,
+      isUpdateBannerVisible,
+      isWishlistView,
       modalOpen,
       ps4Area,
       ps4FunctionItems.length,
+      ps4LibraryFilter,
       ps4LibraryGames.length,
-      ps5LibraryGames.length,
-      ps5ProfileMenuActions.length,
-      ps5ProfileMenuOpen,
-      ps5TopFocus,
-      ps5TopItems,
-      ps5View,
       ps4OptionsActions.length,
       ps4OptionsOpen,
       ps4View,
+      ps5HomeFocus,
+      ps5LibraryGames.length,
+      ps5LibraryTab,
+      ps5ProfileMenuActions.length,
+      ps5ProfileMenuOpen,
+      ps5ProfileTab,
+      ps5TopFocus,
+      ps5TopItems,
+      ps5View,
       quickMenuOpen,
       scanModalOpen,
+      selectedGame,
       selectedIndex,
       steamModalOpen,
       storeModalId,
@@ -2920,14 +3140,19 @@ export default function App() {
       trophyDetailGameId,
       trophyGames.length,
       trophySelectedIndex,
+      updateBannerFocus,
       updateModalOpen,
       viewMode,
+      wishlist.length,
     ]
   );
 
   const handleSwitchTab = useCallback(
     (delta: -1 | 1) => {
+      setUpdateBannerFocus(null);
       if (isPs5Layout) {
+        setPs5TopFocus(false);
+        setPs5HomeFocus('ribbon');
         if (ps5View === 'library') {
           const libOrder: Array<'collection' | 'recent' | 'wishlist'> = [
             'collection',
@@ -2942,11 +3167,13 @@ export default function App() {
             return;
           }
         }
-        setPs5View((curr) => {
-          const idx = PS5_VIEWS.indexOf(curr);
-          const next = (idx + delta + PS5_VIEWS.length) % PS5_VIEWS.length;
-          return PS5_VIEWS[next];
-        });
+        const idx = PS5_VIEWS.indexOf(ps5View);
+        const nextIdx = (idx + delta + PS5_VIEWS.length) % PS5_VIEWS.length;
+        const nextView = PS5_VIEWS[nextIdx];
+        if (nextView === 'library') {
+          setPs5LibraryTab(delta > 0 ? 'collection' : 'wishlist');
+        }
+        setPs5View(nextView);
         setSelectedIndex(0);
         return;
       }
@@ -3042,7 +3269,9 @@ export default function App() {
           action === 'left' ||
           action === 'right' ||
           action === 'confirm' ||
-          action === 'back'
+          action === 'back' ||
+          action === 'scroll_up' ||
+          action === 'scroll_down'
         ) {
           updateModalNavRef.current(action);
         }
@@ -3190,6 +3419,16 @@ export default function App() {
       }
       if (action === 'confirm') {
         if (!modalOpen && !scanModalOpen && !controllerModalOpen && !steamModalOpen) {
+          if (updateBannerFocus !== null) {
+            if (updateBannerFocus === 'cta') {
+              setUpdateBannerFocus(null);
+              handleOpenUpdateModal();
+            } else {
+              setUpdateBannerFocus(null);
+              handleDismissUpdateBanner();
+            }
+            return;
+          }
           if (ps5ProfileMenuOpen && ps5ProfileMenuActions[ps5ProfileMenuIndex]) {
             ps5ProfileMenuActions[ps5ProfileMenuIndex].onSelect();
             return;
@@ -3200,6 +3439,22 @@ export default function App() {
           }
           if (ps4OptionsOpen && ps4OptionsActions[ps4OptionsIndex]) {
             ps4OptionsActions[ps4OptionsIndex].onSelect();
+            return;
+          }
+          if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'more') {
+            if (selectedGame) openGameOptions(selectedGame);
+            return;
+          }
+          if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'play') {
+            if (isPs5StoreTileSelected) {
+              navigateToStore(null);
+            } else if (isLibraryTileSelected) {
+              setPs5View('library');
+              setSelectedIndex(0);
+              setPs5HomeFocus('ribbon');
+            } else if (selectedGame) {
+              handleLaunchOrStop(selectedGame);
+            }
             return;
           }
           if (isPs4Layout && ps4View === 'home') {
@@ -3226,6 +3481,10 @@ export default function App() {
             return;
           }
           if (isWishlistView) {
+            if (wishlist.length === 0) {
+              navigateToStore(null);
+              return;
+            }
             const item = wishlist[selectedIndex];
             if (item) handleOpenWishlistItemInStore(item);
             return;
@@ -3270,6 +3529,10 @@ export default function App() {
           dismissLaunchSplash();
           return;
         }
+        if (updateBannerFocus !== null) {
+          setUpdateBannerFocus(null);
+          return;
+        }
         if (ps4OptionsOpen) {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
@@ -3281,6 +3544,10 @@ export default function App() {
         }
         if (isPs5Layout && isFullscreen && ps5TopFocus) {
           setPs5TopFocus(false);
+          return;
+        }
+        if (isPs5Layout && ps5View === 'home' && ps5HomeFocus !== 'ribbon') {
+          setPs5HomeFocus('ribbon');
           return;
         }
         if (ps5SearchOpen) {
@@ -3439,6 +3706,7 @@ export default function App() {
       ps4View,
       ps5LibraryGames,
       ps5MoreMenuOpen,
+      ps5HomeFocus,
       ps5ProfileMenuActions,
       ps5ProfileMenuIndex,
       ps5ProfileMenuOpen,
@@ -3457,11 +3725,17 @@ export default function App() {
       trophyDetailGameId,
       trophyGames,
       trophySelectedIndex,
+      updateBannerFocus,
       updateModalOpen,
       handleAutoFetchMetadata,
+      handleDismissUpdateBanner,
       handleLaunchOrStop,
+      handleOpenUpdateModal,
       handleSwitchTab,
+      isPs5StoreTileSelected,
       navigateGrid,
+      navigateToStore,
+      openGameOptions,
       toggleHomeMenu,
     ]
   );
@@ -3516,6 +3790,11 @@ export default function App() {
       if (sidecarAvailable) return;
       setInputMode('xbox');
       handleNavAction('options');
+    },
+    onScroll: (dir) => {
+      if (sidecarAvailable) return;
+      setInputMode('xbox');
+      handleNavAction(dir === 'up' ? 'scroll_up' : 'scroll_down');
     },
   }, !sidecarAvailable && !isLowPowerGameMode);
 
@@ -3626,6 +3905,10 @@ export default function App() {
           dismissLaunchSplash();
           return;
         }
+        if (updateBannerFocus !== null) {
+          setUpdateBannerFocus(null);
+          return;
+        }
         if (ps4OptionsOpen) {
           setPs4OptionsOpen(false);
           setPs4ConfirmDelete(false);
@@ -3641,6 +3924,10 @@ export default function App() {
         }
         if (isPs5Layout && isFullscreen && ps5TopFocus) {
           setPs5TopFocus(false);
+          return;
+        }
+        if (isPs5Layout && ps5View === 'home' && ps5HomeFocus !== 'ribbon') {
+          setPs5HomeFocus('ribbon');
           return;
         }
         if (ps5SearchOpen) {
@@ -3730,6 +4017,12 @@ export default function App() {
           } else if (e.key === 'ArrowRight') {
             e.preventDefault();
             updateModalNavRef.current('right');
+          } else if (e.key === 'PageDown') {
+            e.preventDefault();
+            updateModalNavRef.current('scroll_down');
+          } else if (e.key === 'PageUp') {
+            e.preventDefault();
+            updateModalNavRef.current('scroll_up');
           } else if (e.key === 'Enter') {
             e.preventDefault();
             updateModalNavRef.current('confirm');
@@ -3856,6 +4149,16 @@ export default function App() {
       else if (e.key === 'ArrowDown') navigateGrid('down');
       else if (e.key === 'ArrowUp') navigateGrid('up');
       else if (e.key === 'Enter') {
+        if (updateBannerFocus !== null) {
+          if (updateBannerFocus === 'cta') {
+            setUpdateBannerFocus(null);
+            handleOpenUpdateModal();
+          } else {
+            setUpdateBannerFocus(null);
+            handleDismissUpdateBanner();
+          }
+          return;
+        }
         if (ps5ProfileMenuOpen && ps5ProfileMenuActions[ps5ProfileMenuIndex]) {
           ps5ProfileMenuActions[ps5ProfileMenuIndex].onSelect();
           return;
@@ -3866,6 +4169,31 @@ export default function App() {
         }
         if (ps4OptionsOpen && ps4OptionsActions[ps4OptionsIndex]) {
           ps4OptionsActions[ps4OptionsIndex].onSelect();
+          return;
+        }
+        if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'more') {
+          if (selectedGame) openGameOptions(selectedGame);
+          return;
+        }
+        if (isPs5Layout && ps5View === 'home' && ps5HomeFocus === 'play') {
+          if (isPs5StoreTileSelected) {
+            navigateToStore(null);
+          } else if (isLibraryTileSelected) {
+            setPs5View('library');
+            setSelectedIndex(0);
+            setPs5HomeFocus('ribbon');
+          } else if (selectedGame) {
+            handleLaunchOrStop(selectedGame);
+          }
+          return;
+        }
+        if (isWishlistView) {
+          if (wishlist.length === 0) {
+            navigateToStore(null);
+            return;
+          }
+          const item = wishlist[selectedIndex];
+          if (item) handleOpenWishlistItemInStore(item);
           return;
         }
         if (isPs4Layout && ps4View === 'home') {
@@ -3949,6 +4277,7 @@ export default function App() {
     ps4View,
     ps5LibraryGames,
     ps5MoreMenuOpen,
+    ps5HomeFocus,
     ps5ProfileMenuActions,
     ps5ProfileMenuIndex,
     ps5ProfileMenuOpen,
@@ -3958,6 +4287,7 @@ export default function App() {
     ps5TopItems,
     ps5View,
     quickMenuOpen,
+    updateBannerFocus,
     updateModalOpen,
     scanModalOpen,
     steamModalOpen,
@@ -3969,9 +4299,18 @@ export default function App() {
     trophyDetailGameId,
     trophyGames,
     trophySelectedIndex,
+    wishlist,
+    isWishlistView,
+    isLibraryTileSelected,
+    isPs5StoreTileSelected,
+    handleDismissUpdateBanner,
     handleLaunchOrStop,
+    handleOpenUpdateModal,
+    handleOpenWishlistItemInStore,
     handleSwitchTab,
     handleToggleFullscreen,
+    navigateToStore,
+    openGameOptions,
     toggleHomeMenu,
   ]);
 
@@ -3991,14 +4330,22 @@ export default function App() {
       }
       showToast('Jogo adicionado à biblioteca!');
     }
-    const list = await GetGames();
+    const [list, archivedList] = await Promise.all([
+      GetGames(),
+      GetArchivedGames().catch(() => []),
+    ]);
     setGames((list as Game[]) || []);
+    setArchivedGames((archivedList as Game[]) || []);
   };
 
   const handleDeleteGame = async (id: string) => {
     await DeleteGame(id);
-    const list = await GetGames();
+    const [list, archivedList] = await Promise.all([
+      GetGames(),
+      GetArchivedGames().catch(() => []),
+    ]);
     setGames((list as Game[]) || []);
+    setArchivedGames((archivedList as Game[]) || []);
     showToast('Jogo removido.');
   };
 
@@ -4069,10 +4416,17 @@ export default function App() {
     selectedGame && selectedIsRunning && startedAtMap[selectedGame.id]
       ? Math.max(0, Math.floor((nowMs - startedAtMap[selectedGame.id]) / 1000))
       : 0;
-  const backdropGame = isTrophiesView
+  const wishlistBackdropItem = isWishlistView ? wishlist[selectedIndex] || null : null;
+  const backdropGame = isWishlistView
+    ? null
+    : isTrophiesView
     ? trophyDetailGame || trophyGames[trophySelectedIndex] || selectedGame
     : selectedGame;
-  const selectedHeroImage = backdropGame
+  const selectedHeroImage = isWishlistView
+    ? wishlistBackdropItem
+      ? wishlistBackdropItem.heroUrl || wishlistBackdropItem.coverUrl || ''
+      : ''
+    : backdropGame
     ? backdropGame.heroDataUrl ||
       backdropGame.heroUrl ||
       backdropGame.coverUrl ||
@@ -6090,30 +6444,62 @@ onDeleteCapture={handleDeleteCapture}
                 <>
                   <button
                     type="button"
-                    className={`ps5-tab-btn ${ps5View === 'home' ? 'active' : ''}`}
+                    className={`ps5-tab-btn ${ps5View === 'home' ? 'active' : ''} ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'tab-home'
+                        ? 'ps5-top-focused'
+                        : ''
+                    }`}
                     onClick={() => {
                       setPs5View('home');
                       setSelectedIndex(0);
+                      setPs5HomeFocus('ribbon');
+                      setPs5TopFocus(false);
                     }}
                   >
                     Início
                   </button>
                   <button
                     type="button"
-                    className={`ps5-tab-btn ${ps5View === 'library' ? 'active' : ''}`}
+                    className={`ps5-tab-btn ${ps5View === 'library' ? 'active' : ''} ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'tab-library'
+                        ? 'ps5-top-focused'
+                        : ''
+                    }`}
                     onClick={() => {
                       setPs5View('library');
+                      setPs5LibraryTab('collection');
                       setSelectedIndex(0);
+                      setPs5HomeFocus('ribbon');
+                      setPs5TopFocus(false);
                     }}
                   >
                     Biblioteca
                   </button>
                   <button
                     type="button"
-                    className={`ps5-tab-btn ${ps5View === 'trophies' ? 'active' : ''}`}
+                    className={`ps5-tab-btn ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'tab-store'
+                        ? 'ps5-top-focused'
+                        : ''
+                    }`}
+                    onClick={() => {
+                      navigateToStore(null);
+                    }}
+                  >
+                    Loja
+                  </button>
+                  <button
+                    type="button"
+                    className={`ps5-tab-btn ${ps5View === 'trophies' ? 'active' : ''} ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'tab-trophies'
+                        ? 'ps5-top-focused'
+                        : ''
+                    }`}
                     onClick={() => {
                       setPs5View('trophies');
                       setTrophySelectedIndex(0);
+                      setPs5HomeFocus('ribbon');
+                      setPs5TopFocus(false);
                     }}
                   >
                     Troféus
@@ -6773,10 +7159,20 @@ onDeleteCapture={handleDeleteCapture}
                     className={`ps5-tab-btn ${ps5View === 'library' ? 'active' : ''}`}
                     onClick={() => {
                       setPs5View('library');
+                      setPs5LibraryTab('collection');
                       setSelectedIndex(0);
                     }}
                   >
                     Biblioteca
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    className="ps5-tab-btn"
+                    onClick={() => navigateToStore(null)}
+                  >
+                    Loja
                   </button>
                   <button
                     type="button"
@@ -7095,6 +7491,31 @@ onDeleteCapture={handleDeleteCapture}
                       onCheckPromos={() => runWishlistPromoCheck({ silent: false })}
                       onExploreStore={() => navigateToStore(null)}
                     />
+                  ) : ps5LibraryGames.length === 0 ? (
+                    <div className="ps5-lib-empty">
+                      <h3>
+                        {ps5LibraryTab === 'recent'
+                          ? 'Nenhum jogo recente ainda'
+                          : 'Nenhum jogo encontrado'}
+                      </h3>
+                      <p>
+                        {ps5LibraryTab === 'recent'
+                          ? 'Inicie um jogo da sua coleção para vê-lo aqui.'
+                          : 'Tente limpar a busca ou trocar o filtro de loja.'}
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          setPs5LibraryTab('collection');
+                          setSearch('');
+                          setLibraryStoreFilter('all');
+                          setSelectedIndex(0);
+                        }}
+                      >
+                        Ver toda a coleção
+                      </button>
+                    </div>
                   ) : (
                   <div ref={ps5LibGridRef} className="ps5-square-grid">
                     {ps5LibraryGames.map((game, idx) => {
@@ -7161,10 +7582,19 @@ onDeleteCapture={handleDeleteCapture}
                           ref={(el) => {
                             cardRefs.current[idx] = el;
                           }}
-                          className={`console-tile ${isSelected && !ps5TopFocus ? 'selected' : ''} ${
-                            isRunning ? 'running' : ''
-                          }`}
-                          onClick={() => setSelectedIndex(idx)}
+                          className={`console-tile ${
+                            isSelected &&
+                            !ps5TopFocus &&
+                            (!isPs5Layout || ps5HomeFocus === 'ribbon')
+                              ? 'selected'
+                              : isSelected && isPs5Layout
+                              ? 'is-current'
+                              : ''
+                          } ${isRunning ? 'running' : ''}`}
+                          onClick={() => {
+                            setSelectedIndex(idx);
+                            setPs5HomeFocus('ribbon');
+                          }}
                           onDoubleClick={() => handleLaunchOrStop(game)}
                           title={game.title}
                         >
@@ -7192,7 +7622,11 @@ onDeleteCapture={handleDeleteCapture}
                             cardRefs.current[filteredGames.length] = el;
                           }}
                           className={`console-tile console-tile-library ${
-                            isLibraryTileSelected && !ps5TopFocus ? 'selected' : ''
+                            isLibraryTileSelected && !ps5TopFocus && ps5HomeFocus === 'ribbon'
+                              ? 'selected'
+                              : isLibraryTileSelected
+                              ? 'is-current'
+                              : ''
                           }`}
                           onClick={() => {
                             setPs5View('library');
@@ -7226,7 +7660,11 @@ onDeleteCapture={handleDeleteCapture}
                             cardRefs.current[filteredGames.length + 1] = el;
                           }}
                           className={`console-tile console-tile-store ${
-                            isPs5StoreTileSelected && !ps5TopFocus ? 'selected' : ''
+                            isPs5StoreTileSelected && !ps5TopFocus && ps5HomeFocus === 'ribbon'
+                              ? 'selected'
+                              : isPs5StoreTileSelected
+                              ? 'is-current'
+                              : ''
                           }`}
                           onClick={() => {
                             const sIdx = filteredGames.length + 1;
@@ -7268,7 +7706,11 @@ onDeleteCapture={handleDeleteCapture}
                       <div className="hero-actions">
                         <button
                           type="button"
-                          className="btn btn-lg btn-primary console-play-btn"
+                          className={`btn btn-lg btn-primary console-play-btn ${
+                            ps5HomeFocus === 'play' && !ps5TopFocus && updateBannerFocus === null
+                              ? 'ps5-action-focused'
+                              : ''
+                          }`}
                           onClick={() => navigateToStore(null)}
                         >
                           Abrir Loja
@@ -7287,10 +7729,16 @@ onDeleteCapture={handleDeleteCapture}
                       <div className="hero-actions">
                         <button
                           type="button"
-                          className="btn btn-lg btn-primary console-play-btn"
+                          className={`btn btn-lg btn-primary console-play-btn ${
+                            ps5HomeFocus === 'play' && !ps5TopFocus && updateBannerFocus === null
+                              ? 'ps5-action-focused'
+                              : ''
+                          }`}
                           onClick={() => {
                             setPs5View('library');
+                            setPs5LibraryTab('collection');
                             setSelectedIndex(0);
+                            setPs5HomeFocus('ribbon');
                           }}
                         >
                           Abrir Biblioteca
@@ -7322,6 +7770,12 @@ onDeleteCapture={handleDeleteCapture}
                                 type="button"
                                 className={`btn btn-lg ${
                                   selectedIsRunning ? 'btn-danger' : 'btn-primary console-play-btn'
+                                } ${
+                                  ps5HomeFocus === 'play' &&
+                                  !ps5TopFocus &&
+                                  updateBannerFocus === null
+                                    ? 'ps5-action-focused'
+                                    : ''
                                 }`}
                                 onClick={() => handleLaunchOrStop(selectedGame)}
                               >
@@ -7330,7 +7784,13 @@ onDeleteCapture={handleDeleteCapture}
                               <div className="ps5-more-wrap">
                                 <button
                                   type="button"
-                                  className="ps5-more-btn"
+                                  className={`ps5-more-btn ${
+                                    ps5HomeFocus === 'more' &&
+                                    !ps5TopFocus &&
+                                    updateBannerFocus === null
+                                      ? 'ps5-action-focused'
+                                      : ''
+                                  }`}
                                   onClick={() => openGameOptions(selectedGame)}
                                   title="Mais opções (Start / O)"
                                   aria-label="Mais opções"
@@ -8062,39 +8522,53 @@ onDeleteCapture={handleDeleteCapture}
         </aside>
       )}
 
-      {updateInfo?.hasUpdate &&
-        !updateModalOpen &&
-        !introPlaying &&
-        dismissedUpdateBannerVersion !== updateInfo.latestVersion && (
-          <aside className={`update-front-banner update-banner--${effectiveTheme}`} role="status">
-            <div className="update-banner-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-              </svg>
-            </div>
-            <div className="update-banner-text">
-              <strong>Atualização disponível</strong>
-              <span>Pixelnite {updateInfo.latestVersion} pronto para baixar</span>
-            </div>
-            <button
-              type="button"
-              className="update-banner-cta"
-              onClick={handleOpenUpdateModal}
-            >
-              Ver
-            </button>
-            <button
-              type="button"
-              className="update-banner-close"
-              onClick={handleDismissUpdateBanner}
-              aria-label="Dispensar aviso"
-              title="Dispensar aviso"
-            >
-              ×
-            </button>
-          </aside>
-        )}
+      {isUpdateBannerVisible && updateInfo && (
+        <aside
+          className={`update-front-banner update-banner--${effectiveTheme} ${
+            updateBannerFocus !== null ? 'is-focused' : ''
+          }`}
+          role="status"
+        >
+          <div className="update-banner-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+          </div>
+          <div className="update-banner-text">
+            <strong>Atualização disponível</strong>
+            <span>Pixelnite {updateInfo.latestVersion} pronto para instalar</span>
+          </div>
+          <button
+            type="button"
+            className={`update-banner-cta ${
+              updateBannerFocus === 'cta' ? 'is-focused' : ''
+            }`}
+            onMouseEnter={() => setUpdateBannerFocus('cta')}
+            onClick={() => {
+              setUpdateBannerFocus(null);
+              handleOpenUpdateModal();
+            }}
+          >
+            Atualizar
+          </button>
+          <button
+            type="button"
+            className={`update-banner-close ${
+              updateBannerFocus === 'close' ? 'is-focused' : ''
+            }`}
+            onMouseEnter={() => setUpdateBannerFocus('close')}
+            onClick={() => {
+              setUpdateBannerFocus(null);
+              handleDismissUpdateBanner();
+            }}
+            aria-label="Dispensar aviso"
+            title="Dispensar aviso"
+          >
+            ×
+          </button>
+        </aside>
+      )}
 
       <UpdateModal
         isOpen={updateModalOpen}
@@ -8115,6 +8589,7 @@ onDeleteCapture={handleDeleteCapture}
         }}
         onDownload={handleDownloadUpdate}
         onOpenReleaseUrl={handleOpenUpdateReleaseUrl}
+        onOpenLink={(url) => OpenUpdateURL(url)}
         onCheckUpdates={handleManualRecheckUpdates}
         onOpenPromoOffer={handleOpenPromoNotification}
         onClearNotifications={handleClearNotifications}
@@ -8158,6 +8633,18 @@ onDeleteCapture={handleDeleteCapture}
           setHomeMenuOpen(true);
         }}
         onToggleFullscreen={handleToggleFullscreen}
+        onQuitApp={() => {
+          setQuickMenuOpen(false);
+          QuitApp();
+        }}
+        onShutdownPC={async () => {
+          setQuickMenuOpen(false);
+          try {
+            await ShutdownPC();
+          } catch (err) {
+            showToast(`Falha ao desligar computador: ${String(err)}`);
+          }
+        }}
       />
 
       <HomeMenu
@@ -8357,6 +8844,9 @@ onDeleteCapture={handleDeleteCapture}
               const ids = [...selectedBatchIds];
               const next = (await BatchUpdateGames({ gameIds: ids, deleteGames: true } as any)) as Game[];
               setGames(next || []);
+              GetArchivedGames()
+                .then((list) => setArchivedGames((list as Game[]) || []))
+                .catch(() => {});
               setSelectedBatchIds(new Set());
               setBatchMode(false);
               showToast(`${ids.length} jogo(s) removido(s).`);

@@ -28,6 +28,7 @@ interface UpdateModalProps {
   onClose: () => void;
   onDownload: () => void;
   onOpenReleaseUrl: () => void;
+  onOpenLink?: (url: string) => void;
   onCheckUpdates: () => void;
   onOpenPromoOffer?: (notif: PromoNotification) => void;
   onClearNotifications?: () => void;
@@ -77,9 +78,12 @@ function getThemeLabel(theme: UITheme): string {
   }
 }
 
-function renderInlineMarkdown(text: string): React.ReactNode[] {
+function renderInlineMarkdown(
+  text: string,
+  onOpenLink: (url: string) => void
+): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const tokenRe = /(\[[^\]]+\]\(https:\/\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -88,7 +92,21 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       parts.push(text.slice(lastIdx, match.index));
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    const linkMatch = token.match(/^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/);
+    if (linkMatch) {
+      const label = linkMatch[1];
+      const url = linkMatch[2];
+      parts.push(
+        <button
+          key={key++}
+          type="button"
+          className="un-inline-link"
+          onClick={() => onOpenLink(url)}
+        >
+          {label}
+        </button>
+      );
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(
@@ -96,6 +114,10 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
           {token.slice(1, -1)}
         </code>
       );
+    } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+      parts.push(<em key={key++}>{token.slice(1, -1)}</em>);
+    } else {
+      parts.push(token);
     }
     lastIdx = match.index + token.length;
   }
@@ -105,22 +127,39 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts;
 }
 
-const ReleaseNotesView: React.FC<{ notes: string; onOpenUrl: () => void }> = ({
-  notes,
-  onOpenUrl,
-}) => {
-  const lines = notes
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
+function splitTableRow(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+}
 
-  if (lines.length === 0) {
+function isTableSeparatorRow(row: string): boolean {
+  const cells = splitTableRow(row);
+  return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+}
+
+const ReleaseNotesView: React.FC<{
+  notes: string;
+  onOpenUrl: () => void;
+  onOpenLink?: (url: string) => void;
+}> = ({ notes, onOpenUrl, onOpenLink }) => {
+  const handleLink = (url: string) => {
+    if (onOpenLink) onOpenLink(url);
+    else onOpenUrl();
+  };
+
+  const rawLines = notes.replace(/\r\n/g, '\n').split('\n');
+  if (!rawLines.some((l) => l.trim().length > 0)) {
     return <p className="un-para">Melhorias gerais, correções e ajustes de desempenho.</p>;
   }
 
   const blocks: React.ReactNode[] = [];
   let bullets: string[] = [];
+  let ordered: string[] = [];
+  let quotes: string[] = [];
   let changelogUrl = '';
 
   const flushBullets = (keyPrefix: number) => {
@@ -129,7 +168,7 @@ const ReleaseNotesView: React.FC<{ notes: string; onOpenUrl: () => void }> = ({
       <ul key={`ul-${keyPrefix}`} className="un-list">
         {bullets.map((b, bi) => (
           <li key={bi} className="un-item">
-            {renderInlineMarkdown(b)}
+            {renderInlineMarkdown(b, handleLink)}
           </li>
         ))}
       </ul>
@@ -137,34 +176,174 @@ const ReleaseNotesView: React.FC<{ notes: string; onOpenUrl: () => void }> = ({
     bullets = [];
   };
 
-  lines.forEach((line, idx) => {
-    const changelogMatch = line.match(/full changelog\*?\*?:\s*(https:\/\/\S+)/i);
-    if (changelogMatch) {
-      changelogUrl = changelogMatch[1];
-      return;
+  const flushOrdered = (keyPrefix: number) => {
+    if (ordered.length === 0) return;
+    blocks.push(
+      <ol key={`ol-${keyPrefix}`} className="un-list un-olist">
+        {ordered.map((b, bi) => (
+          <li key={bi} className="un-item">
+            {renderInlineMarkdown(b, handleLink)}
+          </li>
+        ))}
+      </ol>
+    );
+    ordered = [];
+  };
+
+  const flushQuotes = (keyPrefix: number) => {
+    if (quotes.length === 0) return;
+    blocks.push(
+      <blockquote key={`bq-${keyPrefix}`} className="un-quote">
+        {quotes.map((q, qi) => (
+          <p key={qi} className="un-para">
+            {renderInlineMarkdown(q, handleLink)}
+          </p>
+        ))}
+      </blockquote>
+    );
+    quotes = [];
+  };
+
+  const flushAll = (keyPrefix: number) => {
+    flushBullets(keyPrefix);
+    flushOrdered(keyPrefix);
+    flushQuotes(keyPrefix);
+  };
+
+  let i = 0;
+  while (i < rawLines.length) {
+    const trimmed = rawLines[i].trim();
+
+    if (!trimmed) {
+      flushAll(i);
+      i++;
+      continue;
     }
-    if (line.startsWith('### ') || line.startsWith('## ') || line.startsWith('# ')) {
-      flushBullets(idx);
-      const cleanHeading = line.replace(/^#{1,3}\s+/, '');
+
+    // Fenced code blocks
+    if (trimmed.startsWith('```')) {
+      flushAll(i);
+      const codeLines: string[] = [];
+      i++;
+      while (i < rawLines.length && !rawLines[i].trim().startsWith('```')) {
+        codeLines.push(rawLines[i]);
+        i++;
+      }
+      if (i < rawLines.length) i++;
       blocks.push(
-        <h4 key={`h-${idx}`} className="un-heading">
-          {renderInlineMarkdown(cleanHeading)}
+        <pre key={`pre-${i}`} className="un-pre">
+          <code>{codeLines.join('\n')}</code>
+        </pre>
+      );
+      continue;
+    }
+
+    // Markdown table
+    if (
+      trimmed.startsWith('|') &&
+      i + 1 < rawLines.length &&
+      rawLines[i + 1].trim().startsWith('|') &&
+      isTableSeparatorRow(rawLines[i + 1])
+    ) {
+      flushAll(i);
+      const headers = splitTableRow(trimmed);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < rawLines.length && rawLines[i].trim().startsWith('|')) {
+        rows.push(splitTableRow(rawLines[i]));
+        i++;
+      }
+      blocks.push(
+        <div key={`tbl-${i}`} className="un-table-wrap">
+          <table className="un-table">
+            <thead>
+              <tr>
+                {headers.map((h, hi) => (
+                  <th key={hi}>{renderInlineMarkdown(h, handleLink)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri}>
+                  {headers.map((_, ci) => (
+                    <td key={ci}>{renderInlineMarkdown(r[ci] || '', handleLink)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
+    const changelogMatch = trimmed.match(/full changelog\*?\*?:\s*(https:\/\/\S+)/i);
+    if (changelogMatch) {
+      flushAll(i);
+      changelogUrl = changelogMatch[1];
+      i++;
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^([-*_])\1{2,}$/.test(trimmed)) {
+      flushAll(i);
+      blocks.push(<hr key={`hr-${i}`} className="un-hr" />);
+      i++;
+      continue;
+    }
+
+    // Headings # through ######
+    const headingMatch = trimmed.match(/^#{1,6}\s*(.+)$/);
+    if (headingMatch) {
+      flushAll(i);
+      blocks.push(
+        <h4 key={`h-${i}`} className="un-heading">
+          {renderInlineMarkdown(headingMatch[1].trim(), handleLink)}
         </h4>
       );
-      return;
+      i++;
+      continue;
     }
-    if (line.startsWith('- ') || line.startsWith('* ')) {
-      bullets.push(line.slice(2).trim());
-      return;
+
+    // Blockquote
+    if (trimmed.startsWith('>')) {
+      flushBullets(i);
+      flushOrdered(i);
+      quotes.push(trimmed.replace(/^>\s?/, ''));
+      i++;
+      continue;
     }
-    flushBullets(idx);
+
+    // Unordered list
+    if (/^[-*•]\s+/.test(trimmed)) {
+      flushOrdered(i);
+      flushQuotes(i);
+      bullets.push(trimmed.replace(/^[-*•]\s+/, '').trim());
+      i++;
+      continue;
+    }
+
+    // Ordered list
+    const orderedMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (orderedMatch) {
+      flushBullets(i);
+      flushQuotes(i);
+      ordered.push(orderedMatch[1].trim());
+      i++;
+      continue;
+    }
+
+    flushAll(i);
     blocks.push(
-      <p key={`p-${idx}`} className="un-para">
-        {renderInlineMarkdown(line)}
+      <p key={`p-${i}`} className="un-para">
+        {renderInlineMarkdown(trimmed, handleLink)}
       </p>
     );
-  });
-  flushBullets(lines.length);
+    i++;
+  }
+  flushAll(rawLines.length);
 
   if (blocks.length === 0 && changelogUrl) {
     blocks.push(
@@ -178,7 +357,11 @@ const ReleaseNotesView: React.FC<{ notes: string; onOpenUrl: () => void }> = ({
     <div className="un-root">
       {blocks}
       {changelogUrl && (
-        <button type="button" className="un-changelog-link" onClick={onOpenUrl}>
+        <button
+          type="button"
+          className="un-changelog-link"
+          onClick={() => handleLink(changelogUrl)}
+        >
           Ver comparativo completo no GitHub ↗
         </button>
       )}
@@ -203,6 +386,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   onClose,
   onDownload,
   onOpenReleaseUrl,
+  onOpenLink,
   onCheckUpdates,
   onOpenPromoOffer,
   onClearNotifications,
@@ -212,6 +396,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [focusedIdx, setFocusedIdx] = useState(0);
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const promoRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const notesScrollRef = useRef<HTMLDivElement | null>(null);
+  const modalInnerRef = useRef<HTMLDivElement | null>(null);
 
   const devMode = isDevVersion(updateInfo?.currentVersion || appVersion);
   const hasUpdate = !devMode && Boolean(updateInfo?.hasUpdate);
@@ -340,6 +526,22 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
     navHandlerRef.current = (action: string) => {
       if (downloading) return;
+      if (action === 'scroll_up' || action === 'scroll_down') {
+        const delta = action === 'scroll_down' ? 76 : -76;
+        const notesEl = notesScrollRef.current;
+        if (notesEl && notesEl.scrollHeight > notesEl.clientHeight + 2) {
+          const prevTop = notesEl.scrollTop;
+          notesEl.scrollBy({ top: delta, behavior: 'auto' });
+          if (Math.abs(notesEl.scrollTop - prevTop) > 1) {
+            return;
+          }
+        }
+        const innerEl = modalInnerRef.current;
+        if (innerEl && innerEl.scrollHeight > innerEl.clientHeight + 2) {
+          innerEl.scrollBy({ top: delta, behavior: 'auto' });
+        }
+        return;
+      }
       if (action === 'back') {
         onClose();
         return;
@@ -510,7 +712,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             </div>
           </div>
         ) : (
-          <div className="update-modal-inner">
+          <div className="update-modal-inner" ref={modalInnerRef}>
             <header className="update-modal-header">
               <div className="update-modal-brand">
                 {isPs5 ? (
@@ -621,8 +823,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
                   <div className="update-notes-card">
                     <div className="update-notes-label">Notas da versão ({latestVer})</div>
-                    <div className="update-notes-content">
-                      <ReleaseNotesView notes={releaseNotes} onOpenUrl={onOpenReleaseUrl} />
+                    <div className="update-notes-content" ref={notesScrollRef}>
+                      <ReleaseNotesView
+                        notes={releaseNotes}
+                        onOpenUrl={onOpenReleaseUrl}
+                        onOpenLink={onOpenLink}
+                      />
                     </div>
                   </div>
                 </div>
@@ -693,6 +899,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
               {(isFullscreen || inputMode !== 'keyboard') && (
                 <div className="update-modal-hints">
+                  {hasUpdate && inputMode !== 'keyboard' && (
+                    <span className="un-scroll-hint">R / Analógico Dir. · Rolar notas</span>
+                  )}
                   <PromptItem mode={inputMode} action="confirm" label="Selecionar" />
                   <PromptItem mode={inputMode} action="back" label="Fechar" />
                 </div>

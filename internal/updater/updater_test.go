@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -209,5 +210,33 @@ func TestDownloadAndApplyRejectUntrustedURL(t *testing.T) {
 	}
 	if err := ApplyZipUpdate(badURL, nil); err == nil {
 		t.Fatal("expected ApplyZipUpdate to reject untrusted URL")
+	}
+}
+
+func TestBuildApplyUpdateScript(t *testing.T) {
+	expectedHash := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	script := buildApplyUpdateScript(
+		4321,
+		`C:\Temp\pixelnite-updates\staging`,
+		`C:\Program Files\Pixelnite`,
+		`C:\Program Files\Pixelnite\pixelnite.exe`,
+		`C:\Temp\pixelnite-updates\update-package.zip`,
+		expectedHash,
+		true,
+	)
+
+	checks := []string{
+		"Stop-Process -Id $ParentPid -Force",
+		"Get-Process -Name 'Pixelnite.InputBridge'",
+		"Move-Item -LiteralPath $dest -Destination $oldPath -Force",
+		"Get-FileHash -Algorithm SHA256 -LiteralPath $TargetExe",
+		expectedHash,
+		"$WasElevated = $true",
+		"apply-update.log",
+	}
+	for _, want := range checks {
+		if !strings.Contains(script, want) {
+			t.Errorf("expected generated apply-update script to contain %q", want)
+		}
 	}
 }

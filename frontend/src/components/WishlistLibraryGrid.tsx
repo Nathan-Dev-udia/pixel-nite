@@ -59,7 +59,11 @@ export const WishlistLibraryGrid: React.FC<WishlistLibraryGridProps> = ({
           <p>
             Adicione jogos pela Loja para acompanhar preços e receber alertas automáticos de promoção.
           </p>
-          <button type="button" className="wlg-btn-primary" onClick={onExploreStore}>
+          <button
+            type="button"
+            className="wlg-btn-primary is-focused"
+            onClick={onExploreStore}
+          >
             Ir para a Loja
           </button>
         </div>

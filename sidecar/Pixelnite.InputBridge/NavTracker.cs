@@ -3,6 +3,7 @@ namespace Pixelnite.InputBridge;
 public sealed class NavTracker
 {
     private const long RepeatMs = 200;
+    private const long ScrollRepeatMs = 60;
 
     private bool _prevConfirm;
     private bool _prevBack;
@@ -14,6 +15,8 @@ public sealed class NavTracker
     private bool _prevOptions;
     private string? _lastDir;
     private long _lastDirAt;
+    private string? _lastScroll;
+    private long _lastScrollAt;
 
     public void Update(
         string? dir,
@@ -25,7 +28,8 @@ public sealed class NavTracker
         bool prevTab,
         bool nextTab,
         bool options,
-        Action<string> onAction)
+        Action<string> onAction,
+        string? rightScroll = null)
     {
         long now = Environment.TickCount64;
 
@@ -42,6 +46,21 @@ public sealed class NavTracker
         {
             _lastDir = null;
             _lastDirAt = 0;
+        }
+
+        if (rightScroll is not null)
+        {
+            if (rightScroll != _lastScroll || now - _lastScrollAt >= ScrollRepeatMs)
+            {
+                _lastScroll = rightScroll;
+                _lastScrollAt = now;
+                onAction(rightScroll);
+            }
+        }
+        else
+        {
+            _lastScroll = null;
+            _lastScrollAt = 0;
         }
 
         if (confirm && !_prevConfirm) onAction("confirm");
@@ -74,5 +93,7 @@ public sealed class NavTracker
         _prevOptions = false;
         _lastDir = null;
         _lastDirAt = 0;
+        _lastScroll = null;
+        _lastScrollAt = 0;
     }
 }

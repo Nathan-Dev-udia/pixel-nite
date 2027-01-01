@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"pixelnite/internal/metadata"
 )
 
 func TestAutomaticCompletionStatuses(t *testing.T) {
@@ -163,5 +165,140 @@ func TestExtendedGameFieldsAndBatchUpdate(t *testing.T) {
 	}
 	if len(afterDel) != 1 || afterDel[0].ID != g1.ID {
 		t.Fatalf("expected only g1 remaining, got %+v", afterDel)
+	}
+}
+
+func TestSoftDeletePreservesHistoryAndRestores(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "library.json")
+	store, err := NewStoreAt(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	g, err := store.Add(GameInput{
+		Title:          "Elden Ring",
+		ExecutablePath: `C:\Games\EldenRing\eldenring.exe`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordSession(g.ID, 7200); err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.ApplyMetadata(g.ID, metadata.GameMetadata{
+		SteamAppID:           1245620,
+		Title:                "Elden Ring",
+		AchievementsTotal:    2,
+		AchievementsUnlocked: 1,
+		Achievements: []metadata.Achievement{
+			{APIName: "ACH_1", Name: "Lord", Unlocked: true},
+			{APIName: "ACH_2", Name: "Demigod", Unlocked: false},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Soft-delete hides from List() but keeps playtime & trophies in ListArchived().
+	if err := store.Delete(g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.List()) != 0 {
+		t.Fatalf("expected empty active list after Delete, got %d", len(store.List()))
+	}
+	archived := store.ListArchived()
+	if len(archived) != 1 || archived[0].PlayTimeSeconds != 7200 || archived[0].AchievementsUnlocked != 1 || !archived[0].Removed {
+		t.Fatalf("unexpected archived record: %+v", archived)
+	}
+
+	// Reload from disk to verify persistence.
+	reloaded, err := NewStoreAt(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reloaded.List()) != 0 || len(reloaded.ListArchived()) != 1 {
+		t.Fatalf("expected soft-delete persisted across reload: active=%d archived=%d", len(reloaded.List()), len(reloaded.ListArchived()))
+	}
+
+	// UpsertSteamGame with CreateIfMissing=false must NOT restore a removed game.
+	if _, created, err := reloaded.UpsertSteamGame(SteamUpsertInput{
+		SteamAppID:      1245620,
+		Title:           "Elden Ring",
+		PlayTimeSeconds: 9000,
+		CreateIfMissing: false,
+	}); err != nil || created || len(reloaded.List()) != 0 {
+		t.Fatalf("passive UpsertSteamGame should not restore removed game: created=%v active=%d err=%v", created, len(reloaded.List()), err)
+	}
+
+	// Re-adding via Add() restores ID, playtime, and trophies.
+	restored, err := reloaded.Add(GameInput{
+		Title:          "Elden Ring",
+		ExecutablePath: `C:\Games\EldenRing\eldenring.exe`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.ID != g.ID || restored.Removed || restored.PlayTimeSeconds != 7200 || restored.AchievementsUnlocked != 1 {
+		t.Fatalf("Add() failed to restore preserved history: %+v", restored)
+	}
+
+	// Test BatchUpdate soft-delete + AddBatch restore.
+	if _, err := reloaded.BatchUpdate(BatchUpdateInput{GameIDs: []string{g.ID}, DeleteGames: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(reloaded.List()) != 0 || len(reloaded.ListArchived()) != 1 {
+		t.Fatalf("BatchUpdate DeleteGames should soft-delete: active=%d archived=%d", len(reloaded.List()), len(reloaded.ListArchived()))
+	}
+	batchAdded, err := reloaded.AddBatch([]GameInput{{Title: "Elden Ring", ExecutablePath: `C:\Games\EldenRing\eldenring.exe`}})
+	if err != nil || len(batchAdded) != 1 || batchAdded[0].PlayTimeSeconds != 7200 || batchAdded[0].AchievementsUnlocked != 1 {
+		t.Fatalf("AddBatch failed to restore preserved history: %+v err=%v", batchAdded, err)
+	}
+
+	// Test UpsertSteamGame restore with CreateIfMissing=true.
+	_ = reloaded.Delete(g.ID)
+	steamRestored, created, err := reloaded.UpsertSteamGame(SteamUpsertInput{
+		SteamAppID:      1245620,
+		Title:           "Elden Ring",
+		PlayTimeSeconds: 3600, // lower than preserved 7200 -> keep 7200
+		CreateIfMissing: true,
+	})
+	if err != nil || !created || steamRestored.PlayTimeSeconds != 7200 || steamRestored.AchievementsUnlocked != 1 {
+		t.Fatalf("UpsertSteamGame failed to restore history: %+v created=%v err=%v", steamRestored, created, err)
+	}
+
+	// Test UpsertStoreGame restore.
+	_ = reloaded.Delete(g.ID)
+	storeRestored, created, err := reloaded.UpsertStoreGame("gog", "Elden Ring", `C:\Games\EldenRing\eldenring.exe`, `C:\Games\EldenRing`)
+	if err != nil || !created || storeRestored.PlayTimeSeconds != 7200 || storeRestored.AchievementsUnlocked != 1 {
+		t.Fatalf("UpsertStoreGame failed to restore history: %+v created=%v err=%v", storeRestored, created, err)
+	}
+
+	// Test ApplyMetadata consolidation without double counting.
+	_ = reloaded.Delete(g.ID)
+	fresh, err := reloaded.Add(GameInput{
+		Title:          "ER Custom Copy",
+		ExecutablePath: `C:\Other\er_copy.exe`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	consolidated, err := reloaded.ApplyMetadata(fresh.ID, metadata.GameMetadata{
+		SteamAppID:           1245620,
+		Title:                "Elden Ring",
+		AchievementsTotal:    2,
+		AchievementsUnlocked: 0,
+		Achievements: []metadata.Achievement{
+			{APIName: "ACH_1", Name: "Lord", Unlocked: false},
+			{APIName: "ACH_2", Name: "Demigod", Unlocked: false},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if consolidated.PlayTimeSeconds != 7200 || consolidated.AchievementsUnlocked != 1 {
+		t.Fatalf("ApplyMetadata failed to inherit archived history: %+v", consolidated)
+	}
+	if len(reloaded.ListArchived()) != 0 {
+		t.Fatalf("expected consolidated archived duplicate removed, got %d", len(reloaded.ListArchived()))
 	}
 }

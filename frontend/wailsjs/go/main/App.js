@@ -102,6 +102,10 @@ export function GetAppVersion() {
   return window['go']['main']['App']['GetAppVersion']();
 }
 
+export function GetArchivedGames() {
+  return window['go']['main']['App']['GetArchivedGames']();
+}
+
 export function GetBridgeStatus() {
   return window['go']['main']['App']['GetBridgeStatus']();
 }
@@ -258,6 +262,10 @@ export function PreviewMetadataByAppID(arg1) {
   return window['go']['main']['App']['PreviewMetadataByAppID'](arg1);
 }
 
+export function QuitApp() {
+  return window['go']['main']['App']['QuitApp']();
+}
+
 export function RefreshBridgeStatus() {
   return window['go']['main']['App']['RefreshBridgeStatus']();
 }
@@ -304,6 +312,10 @@ export function SetPluginEnabled(arg1, arg2) {
 
 export function ShouldStartFullscreen() {
   return window['go']['main']['App']['ShouldStartFullscreen']();
+}
+
+export function ShutdownPC() {
+  return window['go']['main']['App']['ShutdownPC']();
 }
 
 export function StartSteamLogin() {

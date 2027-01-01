@@ -245,7 +245,8 @@ public sealed class BridgeService : IDisposable
                             type = "nav",
                             action,
                             source = "xinput"
-                        })
+                        }),
+                        nav.RightScroll
                     );
                 }
                 else
@@ -271,7 +272,7 @@ public sealed class BridgeService : IDisposable
 
             try
             {
-                int delayMs = _emulationActive ? 80 : 120;
+                int delayMs = _emulationActive ? 80 : 50;
                 await Task.Delay(delayMs, token);
             }
             catch (OperationCanceledException)
@@ -439,7 +440,8 @@ public sealed class BridgeService : IDisposable
                             type = "nav",
                             action,
                             source = "ds4"
-                        })
+                        }),
+                        ResolveDs4RightScroll(firstState)
                     );
 
                     while (!token.IsCancellationRequested)
@@ -491,7 +493,8 @@ public sealed class BridgeService : IDisposable
                                 type = "nav",
                                 action,
                                 source = "ds4"
-                            })
+                            }),
+                            ResolveDs4RightScroll(state)
                         );
                     }
                 }
@@ -706,7 +709,8 @@ public sealed class BridgeService : IDisposable
                                     type = "nav",
                                     action,
                                     source = "ds4"
-                                })
+                                }),
+                                ResolveDs4RightScroll(state)
                             );
                             ApplyToXbox360(pad, state, GetConfigSnapshot());
                             pad.SubmitReport();
@@ -838,6 +842,13 @@ public sealed class BridgeService : IDisposable
         if (s.LeftY > 192) return "down";
         if (s.LeftX < 64) return "left";
         if (s.LeftX > 192) return "right";
+        return null;
+    }
+
+    private static string? ResolveDs4RightScroll(Ds4State s)
+    {
+        if (s.RightY < 64) return "scroll_up";
+        if (s.RightY > 192) return "scroll_down";
         return null;
     }
 

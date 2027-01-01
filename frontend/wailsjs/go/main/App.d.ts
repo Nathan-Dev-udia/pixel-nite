@@ -64,6 +64,8 @@ export function FocusActiveGame():Promise<boolean>;
 
 export function GetAppVersion():Promise<string>;
 
+export function GetArchivedGames():Promise<Array<library.Game>>;
+
 export function GetBridgeStatus():Promise<inputbridge.Status>;
 
 export function GetCaptures():Promise<Array<captures.Capture>>;
@@ -142,6 +144,8 @@ export function PreviewControllerConfig(arg1:settings.ControllerSettings):Promis
 
 export function PreviewMetadataByAppID(arg1:number):Promise<metadata.GameMetadata>;
 
+export function QuitApp():Promise<void>;
+
 export function RefreshBridgeStatus():Promise<inputbridge.Status>;
 
 export function RemoveFromWishlist(arg1:string):Promise<Array<wishlist.WishlistItem>>;
@@ -165,6 +169,8 @@ export function SearchStoreDeals(arg1:string):Promise<Array<deals.GameDealGroup>
 export function SetPluginEnabled(arg1:string,arg2:boolean):Promise<void>;
 
 export function ShouldStartFullscreen():Promise<boolean>;
+
+export function ShutdownPC():Promise<void>;
 
 export function StartSteamLogin():Promise<steam.Profile>;
 

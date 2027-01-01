@@ -246,15 +246,20 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
               )}
             </div>
             <h2>{detailGame.title}</h2>
+            {detailGame.removed && (
+              <span className="trophy-badge is-archived">Removido da lista</span>
+            )}
           </div>
           <div className="ps5-td-actions">
-            <button
-              type="button"
-              className={`btn btn-sm ${isRunning ? 'btn-danger' : 'btn-primary console-play-btn'}`}
-              onClick={() => onLaunchOrStop(detailGame)}
-            >
-              {isRunning ? '■ Encerrar' : '▶ Jogar'}
-            </button>
+            {!detailGame.removed && (
+              <button
+                type="button"
+                className={`btn btn-sm ${isRunning ? 'btn-danger' : 'btn-primary console-play-btn'}`}
+                onClick={() => onLaunchOrStop(detailGame)}
+              >
+                {isRunning ? '■ Encerrar' : '▶ Jogar'}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -495,7 +500,9 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
                   </div>
                   <div className="ps5-tr-title">
                     <strong>{game.title}</strong>
-                    <span className="ps5-tr-platform">PC</span>
+                    <span className="ps5-tr-platform">
+                      PC{game.removed ? ' · Removido da lista' : ''}
+                    </span>
                   </div>
                   <div className="ps5-tr-progress">
                     {isCompleted && (
@@ -626,7 +633,9 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
 
                       <div className="ps4-tr-info">
                         <strong>{game.title}</strong>
-                        <span className="ps4-pc-badge">PC</span>
+                        <span className="ps4-pc-badge">
+                          {game.removed ? 'Removido da lista' : 'PC'}
+                        </span>
                       </div>
 
                       <div className="ps4-tr-progress">
@@ -860,6 +869,9 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
                             <TrophyTierIcon tier="platinum" size={12} /> 100%
                           </span>
                         )}
+                        {game.removed && (
+                          <span className="trophy-badge is-archived">Removido da lista</span>
+                        )}
                         {isRunning && (
                           <span className="trophy-badge is-running">● Rodando</span>
                         )}
@@ -878,16 +890,18 @@ export const TrophiesView: React.FC<TrophiesViewProps> = ({
                       >
                         Ver troféus
                       </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${isRunning ? 'btn-danger' : 'btn-secondary'}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onLaunchOrStop(game);
-                        }}
-                      >
-                        {isRunning ? '■ Encerrar' : '▶ Jogar'}
-                      </button>
+                      {!game.removed && (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isRunning ? 'btn-danger' : 'btn-secondary'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onLaunchOrStop(game);
+                          }}
+                        >
+                          {isRunning ? '■ Encerrar' : '▶ Jogar'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"

@@ -69,6 +69,8 @@ type Game struct {
 	LaunchOptions        []LaunchOption `json:"launchOptions,omitempty"`
 	PreLaunchScript      string         `json:"preLaunchScript,omitempty"`
 	PostExitScript       string         `json:"postExitScript,omitempty"`
+	Removed              bool           `json:"removed,omitempty"`
+	RemovedAt            string         `json:"removedAt,omitempty"`
 }
 
 // GameInput holds editable fields when creating or updating a game.
@@ -224,17 +226,99 @@ func (s *Store) saveLocked() error {
 	return os.Rename(tmp, s.filePath)
 }
 
-// List returns a sorted copy of all games.
+// List returns a sorted copy of all active (non-removed) games.
 func (s *Store) List() []Game {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	out := make([]Game, len(s.games))
-	copy(out, s.games)
+	out := make([]Game, 0, len(s.games))
+	for _, g := range s.games {
+		if !g.Removed {
+			out = append(out, g)
+		}
+	}
 	sort.Slice(out, func(i, j int) bool {
 		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
 	})
 	return out
+}
+
+// ListArchived returns a sorted copy of games removed from the visible library whose history is preserved.
+func (s *Store) ListArchived() []Game {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := make([]Game, 0)
+	for _, g := range s.games {
+		if g.Removed {
+			out = append(out, g)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
+	})
+	return out
+}
+
+// findRemovedMatchLocked locates an archived game matching SteamAppID, ExecutablePath, RomPath, or normalized title.
+// Caller must hold s.mu.
+func (s *Store) findRemovedMatchLocked(steamAppID int, execPath, romPath, title string) int {
+	cleanExec := strings.TrimSpace(execPath)
+	if cleanExec != "" {
+		if !strings.Contains(cleanExec, "://") && !strings.HasPrefix(strings.ToLower(cleanExec), "shell:") {
+			cleanExec = filepath.Clean(cleanExec)
+		}
+		cleanExec = strings.ToLower(cleanExec)
+	}
+	cleanRom := strings.TrimSpace(romPath)
+	if cleanRom != "" {
+		cleanRom = strings.ToLower(filepath.Clean(cleanRom))
+	}
+	normTitle := normalizeMatchTitle(title)
+
+	if steamAppID > 0 {
+		for i := range s.games {
+			if s.games[i].Removed && s.games[i].SteamAppID == steamAppID {
+				return i
+			}
+		}
+	}
+	if cleanExec != "" {
+		for i := range s.games {
+			if !s.games[i].Removed {
+				continue
+			}
+			ge := strings.TrimSpace(s.games[i].ExecutablePath)
+			if ge == "" {
+				continue
+			}
+			if !strings.Contains(ge, "://") && !strings.HasPrefix(strings.ToLower(ge), "shell:") {
+				ge = filepath.Clean(ge)
+			}
+			if strings.ToLower(ge) == cleanExec {
+				return i
+			}
+		}
+	}
+	if cleanRom != "" {
+		for i := range s.games {
+			if !s.games[i].Removed {
+				continue
+			}
+			gr := strings.TrimSpace(s.games[i].RomPath)
+			if gr != "" && strings.ToLower(filepath.Clean(gr)) == cleanRom {
+				return i
+			}
+		}
+	}
+	if normTitle != "" {
+		for i := range s.games {
+			if s.games[i].Removed && normalizeMatchTitle(s.games[i].Title) == normTitle {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // Get returns a game by ID.
@@ -250,7 +334,7 @@ func (s *Store) Get(id string) (Game, error) {
 	return Game{}, errors.New("jogo não encontrado")
 }
 
-// Add validates and persists a new game entry.
+// Add validates and persists a new game entry, restoring an archived record (hours & trophies) if matched.
 func (s *Store) Add(input GameInput) (Game, error) {
 	input.Title = strings.TrimSpace(input.Title)
 	input.ExecutablePath = strings.TrimSpace(input.ExecutablePath)
@@ -263,6 +347,38 @@ func (s *Store) Add(input GameInput) (Game, error) {
 	}
 	if strings.TrimSpace(input.WorkingDir) == "" {
 		input.WorkingDir = filepath.Dir(input.ExecutablePath)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if idx := s.findRemovedMatchLocked(0, input.ExecutablePath, input.RomPath, input.Title); idx >= 0 {
+		g := &s.games[idx]
+		g.Removed = false
+		g.RemovedAt = ""
+		g.Title = input.Title
+		g.ExecutablePath = input.ExecutablePath
+		g.WorkingDir = strings.TrimSpace(input.WorkingDir)
+		g.Args = strings.TrimSpace(input.Args)
+		g.CoverDataURL = input.CoverDataURL
+		g.HeroDataURL = input.HeroDataURL
+		g.EmulateXInput = input.EmulateXInput
+		if st := normalizeCompletionStatus(input.CompletionStatus); st != "" {
+			g.CompletionStatus = st
+			g.CompletionStatusManual = true
+		}
+		g.Tags = normalizeTags(input.Tags)
+		g.Platform = strings.TrimSpace(input.Platform)
+		g.EmulatorID = strings.TrimSpace(input.EmulatorID)
+		g.RomPath = strings.TrimSpace(input.RomPath)
+		g.LaunchOptions = normalizeLaunchOptions(input.LaunchOptions)
+		g.PreLaunchScript = strings.TrimSpace(input.PreLaunchScript)
+		g.PostExitScript = strings.TrimSpace(input.PostExitScript)
+		s.reconcileStatusesLocked(time.Now().UTC())
+		if err := s.saveLocked(); err != nil {
+			return Game{}, err
+		}
+		return *g, nil
 	}
 
 	g := Game{
@@ -285,8 +401,6 @@ func (s *Store) Add(input GameInput) (Game, error) {
 		CreatedAt:        time.Now().UTC().Format(time.RFC3339),
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.games = append(s.games, g)
 	s.reconcileStatusesLocked(time.Now().UTC())
 	if err := s.saveLocked(); err != nil {
@@ -295,13 +409,17 @@ func (s *Store) Add(input GameInput) (Game, error) {
 	return s.games[len(s.games)-1], nil
 }
 
-// AddBatch adds multiple games in a single write, skipping empty or duplicate executable paths.
+// AddBatch adds multiple games in a single write, skipping empty or duplicate active executable paths,
+// and restoring archived records (preserving playtime & trophies) when matched.
 func (s *Store) AddBatch(inputs []GameInput) ([]Game, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	existing := make(map[string]bool, len(s.games))
 	for _, g := range s.games {
+		if g.Removed {
+			continue
+		}
 		p := strings.TrimSpace(g.ExecutablePath)
 		if p != "" {
 			existing[strings.ToLower(filepath.Clean(p))] = true
@@ -331,6 +449,32 @@ func (s *Store) AddBatch(inputs []GameInput) ([]Game, error) {
 		workDir := strings.TrimSpace(input.WorkingDir)
 		if workDir == "" {
 			workDir = filepath.Dir(execPath)
+		}
+
+		if idx := s.findRemovedMatchLocked(0, execPath, input.RomPath, title); idx >= 0 {
+			g := &s.games[idx]
+			g.Removed = false
+			g.RemovedAt = ""
+			g.Title = title
+			g.ExecutablePath = execPath
+			g.WorkingDir = workDir
+			g.Args = strings.TrimSpace(input.Args)
+			g.CoverDataURL = input.CoverDataURL
+			g.HeroDataURL = input.HeroDataURL
+			g.EmulateXInput = input.EmulateXInput
+			if st := normalizeCompletionStatus(input.CompletionStatus); st != "" {
+				g.CompletionStatus = st
+				g.CompletionStatusManual = true
+			}
+			g.Tags = normalizeTags(input.Tags)
+			g.Platform = strings.TrimSpace(input.Platform)
+			g.EmulatorID = strings.TrimSpace(input.EmulatorID)
+			g.RomPath = strings.TrimSpace(input.RomPath)
+			g.LaunchOptions = normalizeLaunchOptions(input.LaunchOptions)
+			g.PreLaunchScript = strings.TrimSpace(input.PreLaunchScript)
+			g.PostExitScript = strings.TrimSpace(input.PostExitScript)
+			added = append(added, *g)
+			continue
 		}
 
 		g := Game{
@@ -444,6 +588,44 @@ func (s *Store) ApplyMetadata(id string, meta metadata.GameMetadata) (Game, erro
 				})
 			}
 			s.games[i].Achievements = achs
+
+			// Consolidate any archived duplicate matching the same SteamAppID so playtime & trophies carry over without double counting.
+			if meta.SteamAppID > 0 {
+				dupIdx := -1
+				for j := range s.games {
+					if j != i && s.games[j].Removed && s.games[j].SteamAppID == meta.SteamAppID {
+						dupIdx = j
+						break
+					}
+				}
+				if dupIdx >= 0 {
+					dup := s.games[dupIdx]
+					cur := &s.games[i]
+					if dup.PlayTimeSeconds > cur.PlayTimeSeconds {
+						cur.PlayTimeSeconds = dup.PlayTimeSeconds
+					}
+					if dup.LastPlayedAt != "" && dup.LastPlayedAt > cur.LastPlayedAt {
+						cur.LastPlayedAt = dup.LastPlayedAt
+					}
+					if len(dup.Achievements) > 0 {
+						merged, unlocked := mergeAchievements(dup.Achievements, cur.Achievements)
+						cur.Achievements = merged
+						if len(merged) > cur.AchievementsTotal {
+							cur.AchievementsTotal = len(merged)
+						}
+						if unlocked > cur.AchievementsUnlocked {
+							cur.AchievementsUnlocked = unlocked
+						}
+					} else if dup.AchievementsUnlocked > cur.AchievementsUnlocked {
+						cur.AchievementsUnlocked = dup.AchievementsUnlocked
+					}
+					s.games = append(s.games[:dupIdx], s.games[dupIdx+1:]...)
+					if dupIdx < i {
+						i--
+					}
+				}
+			}
+
 			s.reconcileStatusesLocked(time.Now().UTC())
 
 			if err := s.saveLocked(); err != nil {
@@ -558,17 +740,31 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 	matchIdx := -1
 	normInTitle := normalizeMatchTitle(in.Title)
 	for i := range s.games {
-		if s.games[i].SteamAppID == in.SteamAppID {
+		if !s.games[i].Removed && s.games[i].SteamAppID == in.SteamAppID {
 			matchIdx = i
 			break
 		}
 	}
 	if matchIdx < 0 && normInTitle != "" {
 		for i := range s.games {
-			if normalizeMatchTitle(s.games[i].Title) == normInTitle {
+			if !s.games[i].Removed && normalizeMatchTitle(s.games[i].Title) == normInTitle {
 				matchIdx = i
 				break
 			}
+		}
+	}
+
+	restored := false
+	if matchIdx < 0 {
+		if !in.CreateIfMissing {
+			return Game{}, false, nil
+		}
+		removedIdx := s.findRemovedMatchLocked(in.SteamAppID, "", "", in.Title)
+		if removedIdx >= 0 {
+			matchIdx = removedIdx
+			s.games[matchIdx].Removed = false
+			s.games[matchIdx].RemovedAt = ""
+			restored = true
 		}
 	}
 
@@ -621,11 +817,7 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 		if err := s.saveLocked(); err != nil {
 			return Game{}, false, err
 		}
-		return *g, false, nil
-	}
-
-	if !in.CreateIfMissing {
-		return Game{}, false, nil
+		return *g, restored, nil
 	}
 
 	title := strings.TrimSpace(in.Title)
@@ -676,6 +868,9 @@ func (s *Store) UpsertStoreGame(source, title, execPath, workDir string) (Game, 
 	normTitle := normalizeMatchTitle(title)
 	lowerExec := strings.ToLower(execPath)
 	for i := range s.games {
+		if s.games[i].Removed {
+			continue
+		}
 		if strings.ToLower(strings.TrimSpace(s.games[i].ExecutablePath)) == lowerExec ||
 			(normTitle != "" && normalizeMatchTitle(s.games[i].Title) == normTitle) {
 			if s.games[i].Source == "" {
@@ -689,6 +884,24 @@ func (s *Store) UpsertStoreGame(source, title, execPath, workDir string) (Game, 
 			}
 			return s.games[i], false, nil
 		}
+	}
+
+	if idx := s.findRemovedMatchLocked(0, execPath, "", title); idx >= 0 {
+		g := &s.games[idx]
+		g.Removed = false
+		g.RemovedAt = ""
+		g.ExecutablePath = execPath
+		if strings.TrimSpace(workDir) != "" {
+			g.WorkingDir = strings.TrimSpace(workDir)
+		}
+		if source != "" {
+			g.Source = source
+		}
+		s.reconcileStatusesLocked(time.Now().UTC())
+		if err := s.saveLocked(); err != nil {
+			return Game{}, false, err
+		}
+		return *g, true, nil
 	}
 
 	g := Game{
@@ -726,13 +939,13 @@ func (s *Store) BatchUpdate(input BatchUpdateInput) ([]Game, error) {
 	defer s.mu.Unlock()
 
 	if input.DeleteGames {
-		kept := make([]Game, 0, len(s.games))
-		for _, g := range s.games {
-			if !idSet[g.ID] {
-				kept = append(kept, g)
+		now := time.Now().UTC().Format(time.RFC3339)
+		for i := range s.games {
+			if idSet[s.games[i].ID] {
+				s.games[i].Removed = true
+				s.games[i].RemovedAt = now
 			}
 		}
-		s.games = kept
 	} else {
 		addTags := normalizeTags(input.AddTags)
 		removeSet := map[string]bool{}
@@ -772,22 +985,27 @@ func (s *Store) BatchUpdate(input BatchUpdateInput) ([]Game, error) {
 	if err := s.saveLocked(); err != nil {
 		return nil, err
 	}
-	out := make([]Game, len(s.games))
-	copy(out, s.games)
+	out := make([]Game, 0, len(s.games))
+	for _, g := range s.games {
+		if !g.Removed {
+			out = append(out, g)
+		}
+	}
 	sort.Slice(out, func(i, j int) bool {
 		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
 	})
 	return out, nil
 }
 
-// Delete removes a game from the library.
+// Delete soft-deletes a game from the visible library while preserving playtime and trophy history.
 func (s *Store) Delete(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for i := range s.games {
 		if s.games[i].ID == id {
-			s.games = append(s.games[:i], s.games[i+1:]...)
+			s.games[i].Removed = true
+			s.games[i].RemovedAt = time.Now().UTC().Format(time.RFC3339)
 			return s.saveLocked()
 		}
 	}
@@ -939,6 +1157,9 @@ func (s *Store) reconcileStatusesLocked(now time.Time) bool {
 
 	for i := range s.games {
 		g := &s.games[i]
+		if g.Removed {
+			continue
+		}
 		prev := g.CompletionStatus
 		if hasPlatinumAchievement(*g) {
 			g.CompletionStatus = "beaten_100"
@@ -967,7 +1188,7 @@ func (s *Store) reconcileStatusesLocked(now time.Time) bool {
 	var bestCreated time.Time
 	for i := range s.games {
 		g := &s.games[i]
-		if g.CompletionStatus != "playing" {
+		if g.Removed || g.CompletionStatus != "playing" {
 			continue
 		}
 		lp, _ := time.Parse(time.RFC3339, strings.TrimSpace(g.LastPlayedAt))
@@ -984,7 +1205,7 @@ func (s *Store) reconcileStatusesLocked(now time.Time) bool {
 		var latestBeforePlaying time.Time
 		for i := range s.games {
 			g := &s.games[i]
-			if strings.TrimSpace(g.LastPlayedAt) != "" || g.PlayTimeSeconds > 0 || g.CompletionStatusManual {
+			if g.Removed || strings.TrimSpace(g.LastPlayedAt) != "" || g.PlayTimeSeconds > 0 || g.CompletionStatusManual {
 				continue
 			}
 			if g.CompletionStatus != "" && g.CompletionStatus != "backlog" {
@@ -1003,7 +1224,7 @@ func (s *Store) reconcileStatusesLocked(now time.Time) bool {
 
 	for i := range s.games {
 		g := &s.games[i]
-		if strings.TrimSpace(g.LastPlayedAt) != "" || g.PlayTimeSeconds > 0 || g.CompletionStatusManual {
+		if g.Removed || strings.TrimSpace(g.LastPlayedAt) != "" || g.PlayTimeSeconds > 0 || g.CompletionStatusManual {
 			continue
 		}
 		if g.CompletionStatus != "" && g.CompletionStatus != "backlog" {

@@ -514,6 +514,8 @@ export namespace library {
 	    launchOptions?: LaunchOption[];
 	    preLaunchScript?: string;
 	    postExitScript?: string;
+	    removed?: boolean;
+	    removedAt?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Game(source);

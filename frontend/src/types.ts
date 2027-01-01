@@ -129,6 +129,8 @@ export interface Game {
   launchOptions?: LaunchOption[];
   preLaunchScript?: string;
   postExitScript?: string;
+  removed?: boolean;
+  removedAt?: string;
 }
 
 export interface GameInput {

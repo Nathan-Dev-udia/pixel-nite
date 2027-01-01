@@ -13,6 +13,7 @@ public readonly struct XInputNavState
     public bool PrevTab { get; init; }
     public bool NextTab { get; init; }
     public bool Options { get; init; }
+    public string? RightScroll { get; init; }
 }
 
 public sealed class XInputMonitor
@@ -154,6 +155,7 @@ public sealed class XInputMonitor
         bool prevTab = false;
         bool nextTab = false;
         bool options = false;
+        string? rightScroll = null;
 
         for (uint i = 0; i < 4; i++)
         {
@@ -169,6 +171,12 @@ public sealed class XInputMonitor
                 else if ((b & XINPUT_GAMEPAD_DPAD_DOWN) != 0 || g.sThumbLY < -STICK_THRESHOLD) dir = "down";
                 else if ((b & XINPUT_GAMEPAD_DPAD_LEFT) != 0 || g.sThumbLX < -STICK_THRESHOLD) dir = "left";
                 else if ((b & XINPUT_GAMEPAD_DPAD_RIGHT) != 0 || g.sThumbLX > STICK_THRESHOLD) dir = "right";
+            }
+
+            if (rightScroll is null)
+            {
+                if (g.sThumbRY > STICK_THRESHOLD) rightScroll = "scroll_up";
+                else if (g.sThumbRY < -STICK_THRESHOLD) rightScroll = "scroll_down";
             }
 
             if ((b & XINPUT_GAMEPAD_A) != 0) confirm = true;
@@ -192,6 +200,7 @@ public sealed class XInputMonitor
             PrevTab = prevTab,
             NextTab = nextTab,
             Options = options,
+            RightScroll = rightScroll,
         };
     }
 
