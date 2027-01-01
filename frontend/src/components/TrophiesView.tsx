@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Game } from '../types';
+import { getSquareCover } from '../utils/gameArtwork';
 import {
   computeTrophyTiers,
   getAchievementTier,
@@ -50,7 +51,7 @@ export function sortGamesForTrophies(games: Game[]): Game[] {
 }
 
 function getGameCover(game: Game): string {
-  return game.coverDataUrl || game.coverUrl || '';
+  return getSquareCover(game);
 }
 
 export const TrophiesView: React.FC<TrophiesViewProps> = ({

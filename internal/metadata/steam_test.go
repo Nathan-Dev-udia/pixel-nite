@@ -102,3 +102,48 @@ State=1
 		t.Fatalf("unexpected ids: %+v", ids)
 	}
 }
+
+func TestBuildSteamArtworkPair(t *testing.T) {
+	const fmtStr = "steam/apps/753640/${FILENAME}?t=123"
+	const base = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/753640/"
+
+	full := buildSteamArtworkPair(
+		fmtStr,
+		"h1/header.jpg", "h1/header_2x.jpg",
+		"m1/capsule_616x353.jpg", "m1/capsule_616x353_2x.jpg",
+		"hc1/hero_capsule.jpg", "hc1/hero_capsule_2x.jpg",
+		"library_600x900.jpg", "library_600x900_2x.jpg",
+		"library_hero.jpg", "library_hero_2x.jpg",
+	)
+	if full.CoverURL != base+"h1/header.jpg?t=123" {
+		t.Fatalf("unexpected CoverURL: %q", full.CoverURL)
+	}
+	if full.SquareCoverURL != base+"hc1/hero_capsule_2x.jpg?t=123" {
+		t.Fatalf("unexpected SquareCoverURL: %q", full.SquareCoverURL)
+	}
+	if full.PortraitCoverURL != base+"library_600x900_2x.jpg?t=123" {
+		t.Fatalf("unexpected PortraitCoverURL: %q", full.PortraitCoverURL)
+	}
+	if full.HeroURL != base+"library_hero_2x.jpg?t=123" {
+		t.Fatalf("unexpected HeroURL: %q", full.HeroURL)
+	}
+
+	// Fallback when hero_capsule is missing: square falls back to library_capsule_2x / library_capsule.
+	fallback := buildSteamArtworkPair(
+		fmtStr,
+		"header.jpg", "",
+		"capsule_616x353.jpg", "",
+		"", "",
+		"portrait.png", "",
+		"", "",
+	)
+	if fallback.SquareCoverURL != base+"portrait.png?t=123" {
+		t.Fatalf("expected SquareCoverURL fallback to portrait.png, got %q", fallback.SquareCoverURL)
+	}
+	if fallback.PortraitCoverURL != base+"portrait.png?t=123" {
+		t.Fatalf("expected PortraitCoverURL fallback to portrait.png, got %q", fallback.PortraitCoverURL)
+	}
+	if fallback.HeroURL != base+"capsule_616x353.jpg?t=123" {
+		t.Fatalf("expected HeroURL fallback to main capsule, got %q", fallback.HeroURL)
+	}
+}

@@ -302,3 +302,45 @@ func TestSoftDeletePreservesHistoryAndRestores(t *testing.T) {
 		t.Fatalf("expected consolidated archived duplicate removed, got %d", len(reloaded.ListArchived()))
 	}
 }
+
+func TestHasSteamAppOrTitle(t *testing.T) {
+	store, err := NewStoreAt(filepath.Join(t.TempDir(), "library.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if store.HasSteamAppOrTitle(1091500, "Cyberpunk 2077") {
+		t.Fatal("expected false before adding game")
+	}
+
+	g, _, err := store.UpsertSteamGame(SteamUpsertInput{
+		SteamAppID:      1091500,
+		Title:           "Cyberpunk 2077",
+		CreateIfMissing: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !store.HasSteamAppOrTitle(1091500, "Other Title") {
+		t.Fatal("expected true matching by SteamAppID")
+	}
+	if !store.HasSteamAppOrTitle(0, "cyberpunk-2077!") {
+		t.Fatal("expected true matching by normalized title")
+	}
+
+	// Must remain true after soft-delete so background auto-sync does not resurrect it.
+	if err := store.Delete(g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !store.HasSteamAppOrTitle(1091500, "Cyberpunk 2077") {
+		t.Fatal("expected true for soft-deleted game by SteamAppID")
+	}
+	if !store.HasSteamAppOrTitle(0, "Cyberpunk 2077") {
+		t.Fatal("expected true for soft-deleted game by title")
+	}
+
+	if store.HasSteamAppOrTitle(1245620, "Elden Ring") {
+		t.Fatal("expected false for unrelated new game")
+	}
+}

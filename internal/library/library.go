@@ -56,6 +56,8 @@ type Game struct {
 	ReleaseDate          string         `json:"releaseDate,omitempty"`
 	Genres               []string       `json:"genres,omitempty"`
 	CoverURL             string         `json:"coverUrl,omitempty"`
+	SquareCoverURL       string         `json:"squareCoverUrl,omitempty"`
+	PortraitCoverURL     string         `json:"portraitCoverUrl,omitempty"`
 	HeroURL              string         `json:"heroUrl,omitempty"`
 	AchievementsTotal    int            `json:"achievementsTotal,omitempty"`
 	AchievementsUnlocked int            `json:"achievementsUnlocked,omitempty"`
@@ -258,6 +260,24 @@ func (s *Store) ListArchived() []Game {
 		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
 	})
 	return out
+}
+
+// HasSteamAppOrTitle reports whether ANY game entry (including soft-deleted/removed ones)
+// matches the given SteamAppID or normalized title.
+func (s *Store) HasSteamAppOrTitle(steamAppID int, title string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	normTitle := normalizeMatchTitle(title)
+	for _, g := range s.games {
+		if steamAppID > 0 && g.SteamAppID == steamAppID {
+			return true
+		}
+		if normTitle != "" && normalizeMatchTitle(g.Title) == normTitle {
+			return true
+		}
+	}
+	return false
 }
 
 // findRemovedMatchLocked locates an archived game matching SteamAppID, ExecutablePath, RomPath, or normalized title.
@@ -572,6 +592,12 @@ func (s *Store) ApplyMetadata(id string, meta metadata.GameMetadata) (Game, erro
 			s.games[i].ReleaseDate = meta.ReleaseDate
 			s.games[i].Genres = meta.Genres
 			s.games[i].CoverURL = meta.CoverURL
+			if strings.TrimSpace(meta.SquareCoverURL) != "" {
+				s.games[i].SquareCoverURL = strings.TrimSpace(meta.SquareCoverURL)
+			}
+			if strings.TrimSpace(meta.PortraitCoverURL) != "" {
+				s.games[i].PortraitCoverURL = strings.TrimSpace(meta.PortraitCoverURL)
+			}
 			s.games[i].HeroURL = meta.HeroURL
 			s.games[i].AchievementsTotal = meta.AchievementsTotal
 			s.games[i].AchievementsUnlocked = meta.AchievementsUnlocked
@@ -670,6 +696,8 @@ type SteamUpsertInput struct {
 	PlayTimeSeconds      int64
 	LastPlayedAt         string
 	CoverURL             string
+	SquareCoverURL       string
+	PortraitCoverURL     string
 	HeroURL              string
 	AchievementsTotal    int
 	AchievementsUnlocked int
@@ -794,6 +822,16 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 		if inHero != "" && (curHero == "" || strings.Contains(curHero, "cdn.cloudflare.steamstatic.com")) {
 			g.HeroURL = inHero
 		}
+		inSquare := strings.TrimSpace(in.SquareCoverURL)
+		curSquare := strings.TrimSpace(g.SquareCoverURL)
+		if inSquare != "" && (curSquare == "" || strings.Contains(curSquare, "cdn.cloudflare.steamstatic.com")) {
+			g.SquareCoverURL = inSquare
+		}
+		inPortrait := strings.TrimSpace(in.PortraitCoverURL)
+		curPortrait := strings.TrimSpace(g.PortraitCoverURL)
+		if inPortrait != "" && (curPortrait == "" || strings.Contains(curPortrait, "cdn.cloudflare.steamstatic.com")) {
+			g.PortraitCoverURL = inPortrait
+		}
 		if len(in.Achievements) > 0 {
 			merged, unlocked := mergeAchievements(g.Achievements, in.Achievements)
 			g.Achievements = merged
@@ -834,6 +872,8 @@ func (s *Store) UpsertSteamGame(in SteamUpsertInput) (Game, bool, error) {
 		LastPlayedAt:         in.LastPlayedAt,
 		CreatedAt:            time.Now().UTC().Format(time.RFC3339),
 		CoverURL:             strings.TrimSpace(in.CoverURL),
+		SquareCoverURL:       strings.TrimSpace(in.SquareCoverURL),
+		PortraitCoverURL:     strings.TrimSpace(in.PortraitCoverURL),
 		HeroURL:              strings.TrimSpace(in.HeroURL),
 		AchievementsTotal:    in.AchievementsTotal,
 		AchievementsUnlocked: in.AchievementsUnlocked,

@@ -13,6 +13,7 @@ import {
 import { ButtonPrompt, PromptItem } from './ButtonPrompt';
 import { CapturesView } from './CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
+import { getPortraitCover, getPortraitCoverFallbacks } from '../utils/gameArtwork';
 import { getAchievementTier, TrophyTierIcon } from './TrophyTierIcon';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
 
@@ -127,8 +128,38 @@ function getHeroImg(g?: Game | null): string {
 
 function getCoverImg(g?: Game | null): string {
   if (!g) return '';
-  return g.coverDataUrl || g.coverUrl || g.heroDataUrl || g.heroUrl || '';
+  return getPortraitCover(g);
 }
+
+const PortraitPosterImg: React.FC<{ game: Game }> = ({ game }) => {
+  const primary = getPortraitCover(game);
+  const candidates = useMemo(() => {
+    const list: string[] = [];
+    if (primary) list.push(primary);
+    for (const fb of getPortraitCoverFallbacks(game, primary)) {
+      if (fb && !list.includes(fb)) list.push(fb);
+    }
+    return list;
+  }, [game, primary]);
+  const [idx, setIdx] = useState(0);
+
+  useEffect(() => {
+    setIdx(0);
+  }, [game.id, primary]);
+
+  const src = candidates[idx];
+  if (!src) {
+    return <div className="sd-card-fallback">{game.title.slice(0, 2).toUpperCase()}</div>;
+  }
+  return (
+    <img
+      src={src}
+      alt={game.title}
+      loading="lazy"
+      onError={() => setIdx((prev) => prev + 1)}
+    />
+  );
+};
 
 function formatPlayTime(seconds: number): string {
   if (!seconds || seconds < 60) return '< 1 min';
@@ -989,7 +1020,6 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
                 {filteredLibraryGames.map((g, idx) => {
                   const focused = idx === libIdx;
                   const isRun = runningIds.has(g.id);
-                  const img = getCoverImg(g);
                   return (
                     <button
                       key={g.id}
@@ -1001,11 +1031,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
                       onMouseEnter={() => setLibIdx(idx)}
                       onClick={() => openGamePage(g)}
                     >
-                      {img ? (
-                        <img src={img} alt={g.title} loading="lazy" />
-                      ) : (
-                        <div className="sd-card-fallback">{g.title.slice(0, 2).toUpperCase()}</div>
-                      )}
+                      <PortraitPosterImg game={g} />
                       {g.emulateXInput && (
                         <span className="sd-verified-badge" title="Compatibilidade XInput ativa">✓</span>
                       )}

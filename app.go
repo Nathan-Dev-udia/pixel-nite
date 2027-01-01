@@ -58,6 +58,7 @@ type App struct {
 	lastLaunchAt             time.Time
 	wasFullscreenBeforeYield bool
 	stopFocusWatch           context.CancelFunc
+	stopSteamWatch           context.CancelFunc
 	isDomReady               atomic.Bool
 }
 
@@ -230,6 +231,114 @@ func (a *App) ShouldStartFullscreen() bool {
 	return a.settings != nil && a.settings.Get().StartFullscreen
 }
 
+func (a *App) syncInstalledSteamGames() bool {
+	if a.store == nil || a.settings == nil {
+		return false
+	}
+	steamCfg := a.settings.Get().Steam
+	if strings.TrimSpace(steamCfg.SteamID) == "" {
+		return false
+	}
+	steamPath := steam.FindSteamPath()
+	if steamPath == "" {
+		return false
+	}
+	installedMap := steam.ScanInstalledApps(steamPath)
+	if len(installedMap) == 0 {
+		return false
+	}
+
+	newApps := make([]steam.InstalledApp, 0)
+	newAppIDs := make([]int, 0)
+	for _, inst := range installedMap {
+		if a.store.HasSteamAppOrTitle(inst.AppID, inst.Name) {
+			continue
+		}
+		newApps = append(newApps, inst)
+		newAppIDs = append(newAppIDs, inst.AppID)
+	}
+	if len(newApps) == 0 {
+		return false
+	}
+
+	localPlaytimes := steam.ReadLocalPlaytimes(steamPath, steamCfg.SteamID)
+	batchArt := metadata.FetchSteamStoreAssetsBatch(newAppIDs)
+
+	createdIDs := make([]string, 0, len(newApps))
+	for _, instApp := range newApps {
+		lp := localPlaytimes[instApp.AppID]
+		playSec := int64(lp.PlaytimeMinutes) * 60
+		lastUnix := instApp.LastPlayedUnix
+		if lp.LastPlayedUnix > lastUnix {
+			lastUnix = lp.LastPlayedUnix
+		}
+		lastPlayedISO := ""
+		if lastUnix > 0 {
+			lastPlayedISO = time.Unix(lastUnix, 0).UTC().Format(time.RFC3339)
+		}
+
+		coverURL, squareURL, portraitURL, heroURL := "", "", "", ""
+		if art, ok := batchArt[instApp.AppID]; ok && (art.CoverURL != "" || art.HeroURL != "" || art.SquareCoverURL != "" || art.PortraitCoverURL != "") {
+			coverURL = art.CoverURL
+			squareURL = art.SquareCoverURL
+			portraitURL = art.PortraitCoverURL
+			heroURL = art.HeroURL
+		} else {
+			coverURL, heroURL = steam.FastArtworkURLs(instApp.AppID)
+		}
+
+		g, created, err := a.store.UpsertSteamGame(library.SteamUpsertInput{
+			SteamAppID:       instApp.AppID,
+			Title:            instApp.Name,
+			PlayTimeSeconds:  playSec,
+			LastPlayedAt:     lastPlayedISO,
+			CoverURL:         coverURL,
+			SquareCoverURL:   squareURL,
+			PortraitCoverURL: portraitURL,
+			HeroURL:          heroURL,
+			CreateIfMissing:  true,
+		})
+		if err == nil && created {
+			createdIDs = append(createdIDs, g.ID)
+		}
+	}
+
+	if len(createdIDs) == 0 {
+		return false
+	}
+
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "library:updated", nil)
+	}
+
+	go func(ids []string) {
+		enrichedAny := false
+		for _, id := range ids {
+			if _, err := a.AutoFetchMetadata(id); err == nil {
+				enrichedAny = true
+			}
+		}
+		if enrichedAny && a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "library:updated", nil)
+		}
+	}(createdIDs)
+
+	return true
+}
+
+func (a *App) runSteamInstallWatcher(ctx context.Context) {
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.syncInstalledSteamGames()
+		}
+	}
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	go func() {
@@ -242,9 +351,10 @@ func (a *App) startup(ctx context.Context) {
 				}
 			}
 		}
+		changedInstalled := a.syncInstalledSteamGames()
 		changedPlaytime := a.syncLocalSteamPlaytimes()
 		changedArt := a.refreshStaleSteamArtwork()
-		if (changedPlaytime || changedArt) && a.ctx != nil {
+		if (changedInstalled || changedPlaytime || changedArt) && a.ctx != nil {
 			runtime.EventsEmit(a.ctx, "library:updated", nil)
 		}
 	}()
@@ -255,6 +365,11 @@ func (a *App) startup(ctx context.Context) {
 		watchCtx, watchCancel := context.WithCancel(context.Background())
 		a.stopFocusWatch = watchCancel
 		go a.runFocusWatcher(watchCtx)
+	}
+	if a.stopSteamWatch == nil {
+		steamWatchCtx, steamWatchCancel := context.WithCancel(context.Background())
+		a.stopSteamWatch = steamWatchCancel
+		go a.runSteamInstallWatcher(steamWatchCtx)
 	}
 	if a.stopHotkey == nil {
 		a.stopHotkey = captures.StartGlobalHotkey(func() {
@@ -285,7 +400,9 @@ func (a *App) refreshStaleSteamArtwork() bool {
 		}
 		if library.NeedsHashedSteamCover(g.CoverURL) ||
 			strings.TrimSpace(g.HeroURL) == "" ||
-			strings.Contains(g.HeroURL, "cdn.cloudflare.steamstatic.com") {
+			strings.Contains(g.HeroURL, "cdn.cloudflare.steamstatic.com") ||
+			strings.TrimSpace(g.SquareCoverURL) == "" ||
+			strings.TrimSpace(g.PortraitCoverURL) == "" {
 			staleIDs = append(staleIDs, g.SteamAppID)
 			staleGames = append(staleGames, g)
 		}
@@ -300,18 +417,23 @@ func (a *App) refreshStaleSteamArtwork() bool {
 	updatedAny := false
 	for _, g := range staleGames {
 		art, ok := batchArt[g.SteamAppID]
-		if !ok || (art.CoverURL == "" && art.HeroURL == "") {
+		if !ok || (art.CoverURL == "" && art.HeroURL == "" && art.SquareCoverURL == "" && art.PortraitCoverURL == "") {
 			continue
 		}
-		if art.CoverURL == g.CoverURL && art.HeroURL == g.HeroURL {
+		if art.CoverURL == g.CoverURL &&
+			art.HeroURL == g.HeroURL &&
+			art.SquareCoverURL == g.SquareCoverURL &&
+			art.PortraitCoverURL == g.PortraitCoverURL {
 			continue
 		}
 		if _, _, err := a.store.UpsertSteamGame(library.SteamUpsertInput{
-			SteamAppID:      g.SteamAppID,
-			Title:           g.Title,
-			CoverURL:        art.CoverURL,
-			HeroURL:         art.HeroURL,
-			CreateIfMissing: false,
+			SteamAppID:       g.SteamAppID,
+			Title:            g.Title,
+			CoverURL:         art.CoverURL,
+			SquareCoverURL:   art.SquareCoverURL,
+			PortraitCoverURL: art.PortraitCoverURL,
+			HeroURL:          art.HeroURL,
+			CreateIfMissing:  false,
 		}); err == nil {
 			updatedAny = true
 		}
@@ -362,6 +484,10 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.stopFocusWatch != nil {
 		a.stopFocusWatch()
 		a.stopFocusWatch = nil
+	}
+	if a.stopSteamWatch != nil {
+		a.stopSteamWatch()
+		a.stopSteamWatch = nil
 	}
 	if a.stopHotkey != nil {
 		a.stopHotkey()
@@ -1197,22 +1323,26 @@ func (a *App) SyncSteamLibrary(opts steam.SyncOptions) (steam.SyncSummary, error
 			lastPlayedISO = time.Unix(g.LastPlayedUnix, 0).UTC().Format(time.RFC3339)
 		}
 
-		coverURL, heroURL := "", ""
-		if art, ok := batchArt[g.AppID]; ok && (art.CoverURL != "" || art.HeroURL != "") {
+		coverURL, squareURL, portraitURL, heroURL := "", "", "", ""
+		if art, ok := batchArt[g.AppID]; ok && (art.CoverURL != "" || art.HeroURL != "" || art.SquareCoverURL != "" || art.PortraitCoverURL != "") {
 			coverURL = art.CoverURL
+			squareURL = art.SquareCoverURL
+			portraitURL = art.PortraitCoverURL
 			heroURL = art.HeroURL
 		} else if !existingAppIDs[g.AppID] || mode == "installed" || mode == "all" {
 			coverURL, heroURL = steam.FastArtworkURLs(g.AppID)
 		}
 
 		_, created, uErr := a.store.UpsertSteamGame(library.SteamUpsertInput{
-			SteamAppID:      g.AppID,
-			Title:           g.Name,
-			PlayTimeSeconds: int64(g.PlaytimeMinutes) * 60,
-			LastPlayedAt:    lastPlayedISO,
-			CoverURL:        coverURL,
-			HeroURL:         heroURL,
-			CreateIfMissing: mode != "update-only",
+			SteamAppID:       g.AppID,
+			Title:            g.Name,
+			PlayTimeSeconds:  int64(g.PlaytimeMinutes) * 60,
+			LastPlayedAt:     lastPlayedISO,
+			CoverURL:         coverURL,
+			SquareCoverURL:   squareURL,
+			PortraitCoverURL: portraitURL,
+			HeroURL:          heroURL,
+			CreateIfMissing:  mode != "update-only",
 		})
 		if uErr != nil {
 			continue

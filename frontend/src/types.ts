@@ -117,6 +117,8 @@ export interface Game {
   releaseDate?: string;
   genres?: string[];
   coverUrl?: string;
+  squareCoverUrl?: string;
+  portraitCoverUrl?: string;
   heroUrl?: string;
   achievementsTotal?: number;
   achievementsUnlocked?: number;

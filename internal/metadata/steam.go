@@ -43,6 +43,8 @@ type GameMetadata struct {
 	ReleaseDate          string        `json:"releaseDate"`
 	Genres               []string      `json:"genres"`
 	CoverURL             string        `json:"coverUrl"`
+	SquareCoverURL       string        `json:"squareCoverUrl,omitempty"`
+	PortraitCoverURL     string        `json:"portraitCoverUrl,omitempty"`
 	HeroURL              string        `json:"heroUrl"`
 	AchievementsTotal    int           `json:"achievementsTotal"`
 	AchievementsUnlocked int           `json:"achievementsUnlocked"`
@@ -200,7 +202,11 @@ func FetchSteamDetailsPTBR(appID int) (GameMetadata, error) {
 		dev = data.Developers[0]
 	}
 
-	coverURL, heroURL := fetchSteamStoreAssets(appID)
+	assets := fetchSteamStoreAssets(appID)
+	coverURL := assets.CoverURL
+	squareCoverURL := assets.SquareCoverURL
+	portraitCoverURL := assets.PortraitCoverURL
+	heroURL := assets.HeroURL
 	if coverURL == "" {
 		coverURL = resolveCoverURL(appID, data.HeaderImage)
 	}
@@ -247,6 +253,8 @@ func FetchSteamDetailsPTBR(appID int) (GameMetadata, error) {
 		ReleaseDate:          strings.TrimSpace(data.ReleaseDate.Date),
 		Genres:               genres,
 		CoverURL:             coverURL,
+		SquareCoverURL:       squareCoverURL,
+		PortraitCoverURL:     portraitCoverURL,
 		HeroURL:              heroURL,
 		AchievementsTotal:    total,
 		AchievementsUnlocked: unlocked,
@@ -267,9 +275,11 @@ func AutoFetchPTBR(title string) (GameMetadata, error) {
 }
 
 type SteamArtworkPair struct {
-	CoverURL  string
-	HeaderURL string
-	HeroURL   string
+	CoverURL         string
+	HeaderURL        string
+	SquareCoverURL   string
+	PortraitCoverURL string
+	HeroURL          string
 }
 
 type storeBrowseResponse struct {
@@ -279,7 +289,11 @@ type storeBrowseResponse struct {
 			Assets struct {
 				AssetURLFormat   string `json:"asset_url_format"`
 				Header           string `json:"header"`
+				Header2x         string `json:"header_2x"`
 				MainCapsule      string `json:"main_capsule"`
+				MainCapsule2x    string `json:"main_capsule_2x"`
+				HeroCapsule      string `json:"hero_capsule"`
+				HeroCapsule2x    string `json:"hero_capsule_2x"`
 				LibraryCapsule   string `json:"library_capsule"`
 				LibraryCapsule2x string `json:"library_capsule_2x"`
 				LibraryHero      string `json:"library_hero"`
@@ -287,6 +301,41 @@ type storeBrowseResponse struct {
 			} `json:"assets"`
 		} `json:"store_items"`
 	} `json:"response"`
+}
+
+func buildSteamArtworkPair(
+	assetURLFormat string,
+	header, header2x, mainCap, mainCap2x, heroCap, heroCap2x, libCap, libCap2x, libHero, libHero2x string,
+) SteamArtworkPair {
+	const base = "https://shared.fastly.steamstatic.com/store_item_assets/"
+	buildURL := func(file string) string {
+		if strings.TrimSpace(file) == "" {
+			return ""
+		}
+		return base + strings.Replace(assetURLFormat, "${FILENAME}", file, 1)
+	}
+	firstNonEmpty := func(vals ...string) string {
+		for _, v := range vals {
+			if u := buildURL(v); u != "" {
+				return u
+			}
+		}
+		return ""
+	}
+
+	headerURL := firstNonEmpty(header, header2x, mainCap, mainCap2x)
+	coverURL := firstNonEmpty(header, mainCap, header2x, mainCap2x, libCap2x, libCap)
+	portraitURL := firstNonEmpty(libCap2x, libCap, heroCap2x, heroCap)
+	squareURL := firstNonEmpty(heroCap2x, heroCap, libCap2x, libCap, mainCap, header)
+	heroURL := firstNonEmpty(libHero2x, libHero, mainCap2x, mainCap, header2x, header)
+
+	return SteamArtworkPair{
+		CoverURL:         coverURL,
+		HeaderURL:        headerURL,
+		SquareCoverURL:   squareURL,
+		PortraitCoverURL: portraitURL,
+		HeroURL:          heroURL,
+	}
 }
 
 // FetchSteamStoreAssetsBatch fetches exact hashed Steam CDN artwork URLs (header, capsule, hero)
@@ -349,52 +398,33 @@ func FetchSteamStoreAssetsBatch(appIDs []int) map[int]SteamArtworkPair {
 			if item.AppID <= 0 || item.Assets.AssetURLFormat == "" {
 				continue
 			}
-			buildURL := func(file string) string {
-				if file == "" {
-					return ""
-				}
-				return base + strings.Replace(item.Assets.AssetURLFormat, "${FILENAME}", file, 1)
-			}
-			header := buildURL(item.Assets.Header)
-			mainCap := buildURL(item.Assets.MainCapsule)
-			if header == "" {
-				header = mainCap
-			}
-			cover := header
-			if cover == "" {
-				cover = buildURL(item.Assets.LibraryCapsule2x)
-			}
-			if cover == "" {
-				cover = buildURL(item.Assets.LibraryCapsule)
-			}
-			hero := buildURL(item.Assets.LibraryHero2x)
-			if hero == "" {
-				hero = buildURL(item.Assets.LibraryHero)
-			}
-			if hero == "" {
-				hero = mainCap
-			}
-			if hero == "" {
-				hero = header
-			}
-			if cover != "" || hero != "" {
-				result[item.AppID] = SteamArtworkPair{
-					CoverURL:  cover,
-					HeaderURL: header,
-					HeroURL:   hero,
-				}
+			pair := buildSteamArtworkPair(
+				item.Assets.AssetURLFormat,
+				item.Assets.Header,
+				item.Assets.Header2x,
+				item.Assets.MainCapsule,
+				item.Assets.MainCapsule2x,
+				item.Assets.HeroCapsule,
+				item.Assets.HeroCapsule2x,
+				item.Assets.LibraryCapsule,
+				item.Assets.LibraryCapsule2x,
+				item.Assets.LibraryHero,
+				item.Assets.LibraryHero2x,
+			)
+			if pair.CoverURL != "" || pair.HeroURL != "" || pair.SquareCoverURL != "" || pair.PortraitCoverURL != "" {
+				result[item.AppID] = pair
 			}
 		}
 	}
 	return result
 }
 
-func fetchSteamStoreAssets(appID int) (string, string) {
+func fetchSteamStoreAssets(appID int) SteamArtworkPair {
 	batch := FetchSteamStoreAssetsBatch([]int{appID})
 	if pair, ok := batch[appID]; ok {
-		return pair.CoverURL, pair.HeroURL
+		return pair
 	}
-	return "", ""
+	return SteamArtworkPair{}
 }
 
 func resolveCoverURL(appID int, headerFallback string) string {

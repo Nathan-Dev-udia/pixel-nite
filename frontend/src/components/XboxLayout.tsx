@@ -12,6 +12,7 @@ import {
 import { CapturesView } from './CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
+import { SquareTileImage } from './SquareTileImage';
 
 type XboxView = 'home' | 'library' | 'trophies' | 'captures' | 'wishlist';
 type XboxHomeZone = 'top' | 'recent' | 'featured';
@@ -116,40 +117,7 @@ function formatXboxPlayTime(seconds: number): string {
 }
 
 const XboxTileImg: React.FC<{ game: Game }> = ({ game }) => {
-  const primary = getXboxTileImg(game);
-  const [src, setSrc] = useState(primary);
-  const [tried, setTried] = useState<string[]>([]);
-  const [broken, setBroken] = useState(false);
-
-  useEffect(() => {
-    setSrc(primary);
-    setTried([]);
-    setBroken(false);
-  }, [primary]);
-
-  if (!src || broken) {
-    return (
-      <div className="xb-tile-fallback">
-        <span>{game.title.slice(0, 2).toUpperCase()}</span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={game.title}
-      onError={() => {
-        const nextList = getXboxFallbacks(game, src).filter((u) => !tried.includes(u));
-        if (nextList.length > 0) {
-          setTried((prev) => [...prev, src]);
-          setSrc(nextList[0]);
-        } else {
-          setBroken(true);
-        }
-      }}
-    />
-  );
+  return <SquareTileImage game={game} />;
 };
 
 const XboxTopIcon: React.FC<{ id: string }> = ({ id }) => {

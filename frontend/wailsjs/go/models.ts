@@ -501,6 +501,8 @@ export namespace library {
 	    releaseDate?: string;
 	    genres?: string[];
 	    coverUrl?: string;
+	    squareCoverUrl?: string;
+	    portraitCoverUrl?: string;
 	    heroUrl?: string;
 	    achievementsTotal?: number;
 	    achievementsUnlocked?: number;
@@ -541,6 +543,8 @@ export namespace library {
 	        this.releaseDate = source["releaseDate"];
 	        this.genres = source["genres"];
 	        this.coverUrl = source["coverUrl"];
+	        this.squareCoverUrl = source["squareCoverUrl"];
+	        this.portraitCoverUrl = source["portraitCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.achievementsTotal = source["achievementsTotal"];
 	        this.achievementsUnlocked = source["achievementsUnlocked"];
@@ -667,6 +671,8 @@ export namespace metadata {
 	    releaseDate: string;
 	    genres: string[];
 	    coverUrl: string;
+	    squareCoverUrl?: string;
+	    portraitCoverUrl?: string;
 	    heroUrl: string;
 	    achievementsTotal: number;
 	    achievementsUnlocked: number;
@@ -685,6 +691,8 @@ export namespace metadata {
 	        this.releaseDate = source["releaseDate"];
 	        this.genres = source["genres"];
 	        this.coverUrl = source["coverUrl"];
+	        this.squareCoverUrl = source["squareCoverUrl"];
+	        this.portraitCoverUrl = source["portraitCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.achievementsTotal = source["achievementsTotal"];
 	        this.achievementsUnlocked = source["achievementsUnlocked"];
@@ -1233,6 +1241,8 @@ export namespace wishlist {
 	    id: string;
 	    title: string;
 	    coverUrl: string;
+	    squareCoverUrl?: string;
+	    portraitCoverUrl?: string;
 	    heroUrl: string;
 	    steamAppId: number;
 	    addedAt: string;
@@ -1257,6 +1267,8 @@ export namespace wishlist {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.coverUrl = source["coverUrl"];
+	        this.squareCoverUrl = source["squareCoverUrl"];
+	        this.portraitCoverUrl = source["portraitCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.steamAppId = source["steamAppId"];
 	        this.addedAt = source["addedAt"];
@@ -1346,6 +1358,8 @@ export namespace wishlist {
 	    id: string;
 	    title: string;
 	    coverUrl: string;
+	    squareCoverUrl?: string;
+	    portraitCoverUrl?: string;
 	    heroUrl: string;
 	    steamAppId: number;
 	    priceBrl: number;
@@ -1366,6 +1380,8 @@ export namespace wishlist {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.coverUrl = source["coverUrl"];
+	        this.squareCoverUrl = source["squareCoverUrl"];
+	        this.portraitCoverUrl = source["portraitCoverUrl"];
 	        this.heroUrl = source["heroUrl"];
 	        this.steamAppId = source["steamAppId"];
 	        this.priceBrl = source["priceBrl"];

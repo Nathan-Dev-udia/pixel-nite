@@ -3471,15 +3471,21 @@ kbd,
   aspect-ratio: 16 / 10;
   background: #0a1220;
   overflow: hidden;
+  isolation: isolate;
+  transform: translateZ(0);
 }
 
 .nx-card-media img {
+  position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center 20%;
   display: block;
   transition: transform 0.25s ease;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 .nx-game-card:hover .nx-card-media img,
@@ -3501,8 +3507,12 @@ kbd,
 
 .nx-card-scrim {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(8, 13, 22, 0.22) 0%, transparent 45%, rgba(15, 23, 38, 0.92) 100%);
+  top: 0;
+  left: -1px;
+  right: -1px;
+  bottom: -2px;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(8, 13, 22, 0.22) 0%, transparent 42%, rgba(15, 23, 38, 0.78) 82%, #0f1726 98%, #0f1726 100%);
   pointer-events: none;
 }
 
@@ -3510,6 +3520,7 @@ kbd,
   position: absolute;
   top: 9px;
   left: 9px;
+  z-index: 2;
   padding: 3px 8px;
   border-radius: 5px;
   font-size: 9.5px;
@@ -3538,6 +3549,9 @@ kbd,
 }
 
 .nx-card-footer {
+  position: relative;
+  z-index: 2;
+  margin-top: -1px;
   padding: 10px 12px 11px;
   display: flex;
   flex-direction: column;
@@ -11420,6 +11434,58 @@ kbd,
 .settings-checkbox-icon {
   width: 14px;
   height: 14px;
+}
+
+.tile-art-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0f19;
+}
+
+.tile-art-frame > img.tile-art-blur {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  object-fit: cover !important;
+  filter: blur(18px) saturate(1.25) brightness(0.62);
+  transform: scale(1.06);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tile-art-frame > img.tile-art-main {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover !important;
+  object-position: center 18% !important;
+}
+
+.tile-art-frame > img.tile-art-main.is-wide {
+  object-fit: contain !important;
+  object-position: center center !important;
+  padding: 6px;
+}
+
+.ps5-square-scrim,
+.ps5-square-label,
+.xb-card-scrim,
+.xb-card-bottom,
+.console-tile .badge {
+  z-index: 2;
+}
+
+.ps5-tr-icon img,
+.ps4-tr-thumb img,
+.ps5-td-icon img {
+  object-fit: cover;
+  object-position: center 18%;
 }
 
 /* PS5 Topbar controller focus ring & floating label */

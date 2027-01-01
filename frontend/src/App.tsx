@@ -111,6 +111,8 @@ import { PixelniteStoreEmblem } from './components/StoreBrandIcon';
 import { StoreDealsView } from './components/StoreDealsView';
 import { UpdateModal } from './components/UpdateModal';
 import { WishlistLibraryGrid } from './components/WishlistLibraryGrid';
+import { SquareTileImage } from './components/SquareTileImage';
+import { getHeroArtwork, getLandscapeCover, getLandscapeCoverFallbacks, getSquareCover } from './utils/gameArtwork';
 import { CapturesView } from './components/CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './components/TrophiesView';
 import { computeTrophyTiers, TrophyTierIcon } from './components/TrophyTierIcon';
@@ -246,34 +248,11 @@ function formatLastPlayed(iso?: string, isRunning?: boolean): string {
 }
 
 function getGameCardImage(game: Game): string {
-  if (game.coverDataUrl) return game.coverDataUrl;
-  if (
-    game.coverUrl &&
-    !game.coverUrl.includes('cdn.cloudflare.steamstatic.com') &&
-    !game.coverUrl.includes('library_600x900') &&
-    !game.coverUrl.includes('library_capsule')
-  ) {
-    return game.coverUrl;
-  }
-  if (game.steamAppId && game.steamAppId > 0) {
-    return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${game.steamAppId}/header.jpg`;
-  }
-  return game.coverUrl || game.heroDataUrl || game.heroUrl || '';
+  return getLandscapeCover(game);
 }
 
 function getGameCardFallbacks(game: Game, currentSrc: string): string[] {
-  const candidates = [
-    game.coverUrl || '',
-    game.heroDataUrl || '',
-    game.heroUrl || '',
-    game.steamAppId && game.steamAppId > 0
-      ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${game.steamAppId}/header.jpg`
-      : '',
-    game.steamAppId && game.steamAppId > 0
-      ? `https://cdn.akamai.steamstatic.com/steam/apps/${game.steamAppId}/header.jpg`
-      : '',
-  ].filter(Boolean);
-  return candidates.filter((u, idx) => u !== currentSrc && candidates.indexOf(u) === idx);
+  return getLandscapeCoverFallbacks(game, currentSrc);
 }
 
 function formatPlayTime(seconds: number): string {
@@ -4426,13 +4405,7 @@ export default function App() {
     ? wishlistBackdropItem
       ? wishlistBackdropItem.heroUrl || wishlistBackdropItem.coverUrl || ''
       : ''
-    : backdropGame
-    ? backdropGame.heroDataUrl ||
-      backdropGame.heroUrl ||
-      backdropGame.coverUrl ||
-      backdropGame.coverDataUrl ||
-      ''
-    : '';
+    : getHeroArtwork(backdropGame);
   const selectedCover = selectedGame ? getGameCover(selectedGame) : '';
 
   return (
@@ -4909,16 +4882,6 @@ onDeleteCapture={handleDeleteCapture}
                               onClick={() => handleLaunchOrStop(selectedGame)}
                             >
                               {selectedIsRunning ? '▶ RETOMAR JOGO' : '▶ JOGAR AGORA'}
-                            </button>
-                            <button
-                              type="button"
-                              className="nx-secondary-btn"
-                              disabled={fetchingMetaId === selectedGame.id}
-                              onClick={() => handleAutoFetchMetadata(selectedGame)}
-                            >
-                              {fetchingMetaId === selectedGame.id
-                                ? 'BUSCANDO...'
-                                : 'BAIXAR INFO PT-BR'}
                             </button>
                             <button
                               type="button"
@@ -5975,13 +5938,7 @@ onDeleteCapture={handleDeleteCapture}
                         title={game.title}
                       >
                         <div className="ps4-tile-media">
-                          {cover ? (
-                            <img src={cover} alt={game.title} />
-                          ) : (
-                            <div className="cover-placeholder">
-                              <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                            </div>
-                          )}
+                          <SquareTileImage game={game} />
                           {isRunning && (
                             <span className="badge badge-running">
                               {formatDurationClock(liveSec)}
@@ -6293,11 +6250,7 @@ onDeleteCapture={handleDeleteCapture}
                             }}
                           >
                             <div className="ps4-lib-card-art">
-                              {cover ? (
-                                <img src={cover} alt={game.title} />
-                              ) : (
-                                <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                              )}
+                              <SquareTileImage game={game} />
                             </div>
                             <div className="ps4-lib-card-info">
                               <strong>{game.title}</strong>
@@ -7324,11 +7277,7 @@ onDeleteCapture={handleDeleteCapture}
                               onClick={() => handleLaunchOrStop(g)}
                             >
                               <div className="ps5-pg-thumb">
-                                {cover ? (
-                                  <img src={cover} alt={g.title} />
-                                ) : (
-                                  <span>{g.title.slice(0, 2).toUpperCase()}</span>
-                                )}
+                                <SquareTileImage game={g} />
                               </div>
                               <div className="ps5-pg-info">
                                 <strong>{g.title}</strong>
@@ -7539,13 +7488,7 @@ onDeleteCapture={handleDeleteCapture}
                           onClick={() => setSelectedIndex(idx)}
                           onDoubleClick={() => handleLaunchOrStop(game)}
                         >
-                          {cover ? (
-                            <img src={cover} alt={game.title} />
-                          ) : (
-                            <div className="cover-placeholder">
-                              <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                            </div>
-                          )}
+                          <SquareTileImage game={game} />
                           <div className="ps5-square-scrim" />
                           <div className="ps5-square-label">
                             <span className="ps5-square-status">
@@ -7598,13 +7541,7 @@ onDeleteCapture={handleDeleteCapture}
                           onDoubleClick={() => handleLaunchOrStop(game)}
                           title={game.title}
                         >
-                          {cover ? (
-                            <img src={cover} alt={game.title} />
-                          ) : (
-                            <div className="cover-placeholder">
-                              <span>{game.title.slice(0, 2).toUpperCase()}</span>
-                            </div>
-                          )}
+                          <SquareTileImage game={game} />
                           {isRunning && (
                             <span className="badge badge-running">
                               {formatDurationClock(liveSec)}

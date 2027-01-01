@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
+import { SquareTileImage } from './SquareTileImage';
 
 type SwitchView = 'home' | 'all_software' | 'album' | 'profile' | 'trophies' | 'wishlist';
 type SwitchHomeZone = 'top' | 'games' | 'dock';
@@ -122,40 +123,7 @@ function formatCaptureDate(iso: string): string {
 }
 
 const SwitchTileImage: React.FC<{ game: Game }> = ({ game }) => {
-  const primary = getSwitchTileImg(game);
-  const [src, setSrc] = useState(primary);
-  const [tried, setTried] = useState<string[]>([]);
-  const [broken, setBroken] = useState(false);
-
-  useEffect(() => {
-    setSrc(primary);
-    setTried([]);
-    setBroken(false);
-  }, [primary]);
-
-  if (!src || broken) {
-    return (
-      <div className="sw-tile-fallback">
-        <span>{game.title.slice(0, 2).toUpperCase()}</span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={game.title}
-      onError={() => {
-        const nextList = getSwitchFallbacks(game, src).filter((u) => !tried.includes(u));
-        if (nextList.length > 0) {
-          setTried((prev) => [...prev, src]);
-          setSrc(nextList[0]);
-        } else {
-          setBroken(true);
-        }
-      }}
-    />
-  );
+  return <SquareTileImage game={game} />;
 };
 
 const JoyConPairIcon: React.FC = () => (
