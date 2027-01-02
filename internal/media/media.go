@@ -46,9 +46,21 @@ type LaunchResult struct {
 	Message    string `json:"message"`
 }
 
-// defaultCatalog defines built-in media entries. Add Spotify, Ondapixel, etc. here.
+// defaultCatalog defines built-in media entries. Add Spotify, etc. here.
 func defaultCatalog() []AppInfo {
 	return []AppInfo{
+		{
+			ID:              "ondapixel",
+			Name:            "Media Pixel",
+			Subtitle:        "Seus filmes e séries locais com capas e player nativo",
+			Category:        "streaming",
+			AccentColor:     "#0EA5E9",
+			Installed:       true,
+			InstallSource:   "builtin",
+			InstallDetail:   "Integrado nativamente ao Pixelnite — 100% navegável pelo controle",
+			CanLaunch:       true,
+			SupportsGamepad: true,
+		},
 		{
 			ID:              "netflix",
 			Name:            "Netflix",

@@ -56,6 +56,11 @@ func detectCatalogApps(base []AppInfo) []AppInfo {
 
 	for i := range out {
 		switch out[i].ID {
+		case "ondapixel":
+			out[i].Installed = true
+			out[i].InstallSource = "builtin"
+			out[i].CanLaunch = true
+			out[i].InstallDetail = "Integrado nativamente ao Pixelnite — 100% navegável pelo controle"
 		case "netflix":
 			if aumid := detectNetflixStoreAUMID(); aumid != "" {
 				out[i].Installed = true

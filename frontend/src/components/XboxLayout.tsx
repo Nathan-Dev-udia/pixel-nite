@@ -13,6 +13,7 @@ import { CapturesView } from './CapturesView';
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
 import { SquareTileImage } from './SquareTileImage';
+import { getGridColumnCount, scrollElementIntoView } from '../utils/scrollFocus';
 
 type XboxView = 'home' | 'library' | 'trophies' | 'captures' | 'wishlist';
 type XboxHomeZone = 'top' | 'recent' | 'featured';
@@ -302,7 +303,9 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
   useEffect(() => {
     if (view !== 'library') return;
     const el = libRefs.current[libIdx];
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (el) {
+      scrollElementIntoView(el, { isFirstRow: libIdx < getGridColumnCount(el.parentElement, 6) });
+    }
   }, [view, libIdx]);
 
   const activateTopAction = useCallback(

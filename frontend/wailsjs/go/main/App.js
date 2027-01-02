@@ -242,6 +242,66 @@ export function LaunchMediaApp(arg1) {
   return window['go']['main']['App']['LaunchMediaApp'](arg1);
 }
 
+export function OndaAddMediaFolderPath(arg1, arg2) {
+  return window['go']['main']['App']['OndaAddMediaFolderPath'](arg1, arg2);
+}
+
+export function OndaBrowseFolders(arg1) {
+  return window['go']['main']['App']['OndaBrowseFolders'](arg1);
+}
+
+export function OndaGetLibrary() {
+  return window['go']['main']['App']['OndaGetLibrary']();
+}
+
+export function OndaListSubtitles(arg1) {
+  return window['go']['main']['App']['OndaListSubtitles'](arg1);
+}
+
+export function OndaPickMediaFolder(arg1) {
+  return window['go']['main']['App']['OndaPickMediaFolder'](arg1);
+}
+
+export function OndaProbeMediaTracks(arg1) {
+  return window['go']['main']['App']['OndaProbeMediaTracks'](arg1);
+}
+
+export function OndaRemoveMediaFolder(arg1, arg2) {
+  return window['go']['main']['App']['OndaRemoveMediaFolder'](arg1, arg2);
+}
+
+export function OndaRescanMovieMetadata(arg1) {
+  return window['go']['main']['App']['OndaRescanMovieMetadata'](arg1);
+}
+
+export function OndaSaveEpisodeProgress(arg1, arg2, arg3) {
+  return window['go']['main']['App']['OndaSaveEpisodeProgress'](arg1, arg2, arg3);
+}
+
+export function OndaSaveEpisodeThumbnail(arg1, arg2) {
+  return window['go']['main']['App']['OndaSaveEpisodeThumbnail'](arg1, arg2);
+}
+
+export function OndaSaveMovieProgress(arg1, arg2, arg3) {
+  return window['go']['main']['App']['OndaSaveMovieProgress'](arg1, arg2, arg3);
+}
+
+export function OndaScanLibrary() {
+  return window['go']['main']['App']['OndaScanLibrary']();
+}
+
+export function OndaSearchTMDBMovies(arg1, arg2) {
+  return window['go']['main']['App']['OndaSearchTMDBMovies'](arg1, arg2);
+}
+
+export function OndaSetTMDBApiKey(arg1) {
+  return window['go']['main']['App']['OndaSetTMDBApiKey'](arg1);
+}
+
+export function OndaUpdateMovieMetadata(arg1, arg2) {
+  return window['go']['main']['App']['OndaUpdateMovieMetadata'](arg1, arg2);
+}
+
 export function OpenCapturesFolder() {
   return window['go']['main']['App']['OpenCapturesFolder']();
 }

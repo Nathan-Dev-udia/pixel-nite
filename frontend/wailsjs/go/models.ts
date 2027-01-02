@@ -823,6 +823,373 @@ export namespace metadata {
 
 }
 
+export namespace ondapixel {
+	
+	export class AudioTrackInfo {
+	    id: string;
+	    trackNumber: number;
+	    audioIndex: number;
+	    label: string;
+	    language: string;
+	    codec: string;
+	    channels: number;
+	    isDefault: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AudioTrackInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.trackNumber = source["trackNumber"];
+	        this.audioIndex = source["audioIndex"];
+	        this.label = source["label"];
+	        this.language = source["language"];
+	        this.codec = source["codec"];
+	        this.channels = source["channels"];
+	        this.isDefault = source["isDefault"];
+	    }
+	}
+	export class Episode {
+	    id: number;
+	    series_id: number;
+	    season_number: number;
+	    episode_number: number;
+	    title: string;
+	    overview: string;
+	    still_path: string;
+	    file_path: string;
+	    duration: number;
+	    current_time: number;
+	    updated_at: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Episode(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.series_id = source["series_id"];
+	        this.season_number = source["season_number"];
+	        this.episode_number = source["episode_number"];
+	        this.title = source["title"];
+	        this.overview = source["overview"];
+	        this.still_path = source["still_path"];
+	        this.file_path = source["file_path"];
+	        this.duration = source["duration"];
+	        this.current_time = source["current_time"];
+	        this.updated_at = source["updated_at"];
+	    }
+	}
+	export class FolderEntry {
+	    name: string;
+	    path: string;
+	    hasSubdirs: boolean;
+	    kind: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FolderEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.hasSubdirs = source["hasSubdirs"];
+	        this.kind = source["kind"];
+	    }
+	}
+	export class FolderListing {
+	    currentPath: string;
+	    parentPath: string;
+	    isRoot: boolean;
+	    entries: FolderEntry[];
+	
+	    static createFrom(source: any = {}) {
+	        return new FolderListing(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.currentPath = source["currentPath"];
+	        this.parentPath = source["parentPath"];
+	        this.isRoot = source["isRoot"];
+	        this.entries = this.convertValues(source["entries"], FolderEntry);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Season {
+	    season_number: number;
+	    episodes: Episode[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Season(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.season_number = source["season_number"];
+	        this.episodes = this.convertValues(source["episodes"], Episode);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Series {
+	    id: number;
+	    tmdb_id: number;
+	    title: string;
+	    overview: string;
+	    poster_path: string;
+	    backdrop_path: string;
+	    rating: number;
+	    genres: string;
+	    release_year: string;
+	    cast: string;
+	    seasons: Season[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Series(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.tmdb_id = source["tmdb_id"];
+	        this.title = source["title"];
+	        this.overview = source["overview"];
+	        this.poster_path = source["poster_path"];
+	        this.backdrop_path = source["backdrop_path"];
+	        this.rating = source["rating"];
+	        this.genres = source["genres"];
+	        this.release_year = source["release_year"];
+	        this.cast = source["cast"];
+	        this.seasons = this.convertValues(source["seasons"], Season);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Movie {
+	    id: number;
+	    title: string;
+	    file_path: string;
+	    overview: string;
+	    poster_path: string;
+	    current_time: number;
+	    duration: number;
+	    updated_at: string;
+	    cast: string;
+	    rating: number;
+	    release_date: string;
+	    genres: string;
+	    budget: number;
+	    revenue: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Movie(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.file_path = source["file_path"];
+	        this.overview = source["overview"];
+	        this.poster_path = source["poster_path"];
+	        this.current_time = source["current_time"];
+	        this.duration = source["duration"];
+	        this.updated_at = source["updated_at"];
+	        this.cast = source["cast"];
+	        this.rating = source["rating"];
+	        this.release_date = source["release_date"];
+	        this.genres = source["genres"];
+	        this.budget = source["budget"];
+	        this.revenue = source["revenue"];
+	    }
+	}
+	export class LibrarySnapshot {
+	    movies: Movie[];
+	    series: Series[];
+	    movieFolders: string[];
+	    seriesFolders: string[];
+	    hasTmdbKey: boolean;
+	    tmdbKeySource: string;
+	    streamBaseUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LibrarySnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.movies = this.convertValues(source["movies"], Movie);
+	        this.series = this.convertValues(source["series"], Series);
+	        this.movieFolders = source["movieFolders"];
+	        this.seriesFolders = source["seriesFolders"];
+	        this.hasTmdbKey = source["hasTmdbKey"];
+	        this.tmdbKeySource = source["tmdbKeySource"];
+	        this.streamBaseUrl = source["streamBaseUrl"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SubtitleTrack {
+	    id: string;
+	    label: string;
+	    language: string;
+	    path: string;
+	    trackNumber: number;
+	    source: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SubtitleTrack(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.language = source["language"];
+	        this.path = source["path"];
+	        this.trackNumber = source["trackNumber"];
+	        this.source = source["source"];
+	    }
+	}
+	export class MediaTracksInfo {
+	    audioTracks: AudioTrackInfo[];
+	    subtitles: SubtitleTrack[];
+	    videoWidth: number;
+	    videoHeight: number;
+	    videoCodec: string;
+	    ffmpegAvailable: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MediaTracksInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.audioTracks = this.convertValues(source["audioTracks"], AudioTrackInfo);
+	        this.subtitles = this.convertValues(source["subtitles"], SubtitleTrack);
+	        this.videoWidth = source["videoWidth"];
+	        this.videoHeight = source["videoHeight"];
+	        this.videoCodec = source["videoCodec"];
+	        this.ffmpegAvailable = source["ffmpegAvailable"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	
+	export class TMDBSearchResult {
+	    id: number;
+	    title: string;
+	    original_title: string;
+	    release_date: string;
+	    poster_path: string;
+	    overview: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TMDBSearchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.original_title = source["original_title"];
+	        this.release_date = source["release_date"];
+	        this.poster_path = source["poster_path"];
+	        this.overview = source["overview"];
+	    }
+	}
+
+}
+
 export namespace plugins {
 	
 	export class GlobalScripts {

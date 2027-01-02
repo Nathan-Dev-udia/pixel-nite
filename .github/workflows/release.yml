@@ -88,7 +88,15 @@ jobs:
           $cfg | ConvertTo-Json -Depth 10 | Set-Content wails.json -Encoding UTF8
 
       - name: Build Pixelnite & Installer (Windows amd64)
-        run: wails build -clean -nsis -platform windows/amd64 -ldflags "-X main.AppVersion=${{ env.APP_VERSION }}"
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        shell: pwsh
+        run: |
+          $ldflags = "-X main.AppVersion=${{ env.APP_VERSION }}"
+          if (-not [string]::IsNullOrWhiteSpace($env:TMDB_API_KEY)) {
+            $ldflags += " -X pixelnite/internal/ondapixel.DefaultTMDBAPIKey=$env:TMDB_API_KEY"
+          }
+          wails build -clean -nsis -platform windows/amd64 -ldflags "$ldflags"
 
       - name: Package release bundle
         shell: pwsh

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PromptItem } from './ButtonPrompt';
+import { MediaPixelLogo } from './MediaPixelLogo';
 import { InputMode, MediaAppInfo, MediaLaunchResult, MediaSessionState, UITheme } from '../types';
 
 export interface MediaHubViewProps {
@@ -10,6 +11,7 @@ export interface MediaHubViewProps {
   navHandlerRef?: React.MutableRefObject<((action: string) => void) | null>;
   onLoadApps: (forceRefresh: boolean) => Promise<MediaAppInfo[]>;
   onLaunchMedia: (appId: string) => Promise<MediaLaunchResult | null>;
+  onOpenOndaPixel: () => void;
   onFocusMedia: () => Promise<boolean>;
   onCloseMedia: () => Promise<void>;
   onOpenStorePage: (appId: string) => Promise<void>;
@@ -55,6 +57,9 @@ function getMediaShortcuts(mode: InputMode): MediaShortcut[] {
 }
 
 const MediaAppLogo: React.FC<{ appId: string; name: string }> = ({ appId, name }) => {
+  if (appId === 'ondapixel') {
+    return <MediaPixelLogo size={64} className="media-hub-logo-svg" />;
+  }
   if (appId === 'netflix') {
     return (
       <svg className="media-hub-logo-svg" viewBox="0 0 64 64" aria-hidden="true">
@@ -74,6 +79,7 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
   navHandlerRef,
   onLoadApps,
   onLaunchMedia,
+  onOpenOndaPixel,
   onFocusMedia,
   onCloseMedia,
   onOpenStorePage,
@@ -121,7 +127,17 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
       onSelect: () => void;
     }> = [];
 
-    if (isSelectedActive) {
+    if (selectedApp.installSource === 'builtin' && selectedApp.id === 'ondapixel') {
+      list.push({
+        id: 'launch-builtin',
+        label: 'Abrir Media Pixel',
+        primary: true,
+        disabled: busy,
+        onSelect: () => {
+          onOpenOndaPixel();
+        },
+      });
+    } else if (isSelectedActive) {
       list.push({
         id: 'focus',
         label: `Voltar para ${selectedApp.name}`,
@@ -168,7 +184,7 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
     }
 
     return list;
-  }, [busy, isSelectedActive, onCloseMedia, onFocusMedia, onLaunchMedia, onOpenStorePage, selectedApp]);
+  }, [busy, isSelectedActive, onCloseMedia, onFocusMedia, onLaunchMedia, onOpenOndaPixel, onOpenStorePage, selectedApp]);
 
   useEffect(() => {
     if (actionIdx >= actionButtons.length) {
@@ -278,6 +294,8 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
               const selected = idx === selectedIdx;
               const badgeText = active
                 ? 'Em execução'
+                : app.installSource === 'builtin'
+                ? 'Nativo'
                 : app.installed
                 ? 'App instalado'
                 : app.installSource === 'edge_app'
@@ -313,7 +331,17 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
                   </div>
                   <div className="media-hub-card-meta">
                     <strong className="media-hub-card-name">{app.name}</strong>
-                    <span className={`media-hub-badge ${active ? 'is-live' : app.installed ? 'is-installed' : ''}`}>
+                    <span
+                      className={`media-hub-badge ${
+                        active
+                          ? 'is-live'
+                          : app.installSource === 'builtin'
+                          ? 'is-builtin'
+                          : app.installed
+                          ? 'is-installed'
+                          : ''
+                      }`}
+                    >
                       {badgeText}
                     </span>
                   </div>
@@ -361,18 +389,27 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
               </div>
             </div>
 
-            {selectedApp.supportsGamepad && (
-              <aside className="media-hub-legend" aria-label="Atalhos do controle no modo mídia">
-                <h3>Controle no Modo Mídia</h3>
-                <div className="media-hub-legend-grid">
-                  {shortcuts.map((sc) => (
-                    <div key={sc.keys} className="media-hub-shortcut">
-                      <span className="media-hub-key">{sc.keys}</span>
-                      <span className="media-hub-desc">{sc.label}</span>
-                    </div>
-                  ))}
-                </div>
+            {selectedApp.installSource === 'builtin' ? (
+              <aside className="media-hub-legend" aria-label="Navegação nativa pelo controle">
+                <h3>Navegação Nativa</h3>
+                <p className="media-hub-detail-status">
+                  Navegação 100% nativa pelo controle — D-Pad, confirmar, voltar, seletor de pastas e controles de vídeo integrados.
+                </p>
               </aside>
+            ) : (
+              selectedApp.supportsGamepad && (
+                <aside className="media-hub-legend" aria-label="Atalhos do controle no modo mídia">
+                  <h3>Controle no Modo Mídia</h3>
+                  <div className="media-hub-legend-grid">
+                    {shortcuts.map((sc) => (
+                      <div key={sc.keys} className="media-hub-shortcut">
+                        <span className="media-hub-key">{sc.keys}</span>
+                        <span className="media-hub-desc">{sc.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </aside>
+              )
             )}
           </div>
         )}

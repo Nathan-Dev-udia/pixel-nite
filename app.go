@@ -25,6 +25,7 @@ import (
 	"pixelnite/internal/library"
 	"pixelnite/internal/media"
 	"pixelnite/internal/metadata"
+	"pixelnite/internal/ondapixel"
 	"pixelnite/internal/plugins"
 	"pixelnite/internal/scanner"
 	"pixelnite/internal/settings"
@@ -48,6 +49,7 @@ type App struct {
 	emulators       *emulators.Store
 	plugins         *plugins.Manager
 	media           *media.Manager
+	ondapixel       *ondapixel.Store
 	bridge          *inputbridge.Manager
 	launcher        *launcher.Manager
 	stopHotkey       func()
@@ -99,6 +101,7 @@ func NewApp() *App {
 		wishlist:  wishlistStore,
 		emulators: emulatorsStore,
 		plugins:   pluginsMgr,
+		ondapixel: ondapixel.NewStore(),
 	}
 	app.media = media.NewManager(func(st media.SessionState) {
 		if app.ctx != nil {
@@ -557,6 +560,9 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.stopHotkey != nil {
 		a.stopHotkey()
 		a.stopHotkey = nil
+	}
+	if a.ondapixel != nil {
+		a.ondapixel.ShutdownStreamServer(ctx)
 	}
 	if a.bridge != nil {
 		a.bridge.Shutdown()
@@ -2222,4 +2228,171 @@ func (a *App) OpenMediaStorePage(appID string) error {
 		return errors.New("gerenciador de mídia indisponível")
 	}
 	return a.media.OpenStorePage(appID)
+}
+
+func (a *App) serveOndaPixelThumb(w http.ResponseWriter, r *http.Request) {
+	if a.ondapixel == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "método não permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	fileName := r.URL.Query().Get("file")
+	fullPath, err := a.ondapixel.ThumbFilePath(fileName)
+	if err != nil {
+		http.Error(w, "arquivo inválido", http.StatusBadRequest)
+		return
+	}
+	info, err := os.Stat(fullPath)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000")
+	w.Header().Set("Content-Type", "image/jpeg")
+	http.ServeFile(w, r, fullPath)
+}
+
+// OndaGetLibrary lazily loads and returns the embedded OndaPixel Media library snapshot.
+func (a *App) OndaGetLibrary() (ondapixel.LibrarySnapshot, error) {
+	if a.ondapixel == nil {
+		return ondapixel.LibrarySnapshot{}, errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.Snapshot()
+}
+
+// OndaScanLibrary scans configured movie and series folders on demand.
+func (a *App) OndaScanLibrary() (bool, error) {
+	if a.ondapixel == nil {
+		return false, errors.New("OndaPixel Media indisponível")
+	}
+	changed, err := a.ondapixel.ScanAll()
+	if changed && a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "ondapixel:updated", nil)
+	}
+	return changed, err
+}
+
+// OndaBrowseFolders lists subdirectories for the gamepad-navigable folder browser.
+func (a *App) OndaBrowseFolders(dirPath string) (ondapixel.FolderListing, error) {
+	return ondapixel.BrowseFolders(dirPath)
+}
+
+// OndaPickMediaFolder opens the native OS directory picker and registers the folder.
+func (a *App) OndaPickMediaFolder(mediaType string) (string, error) {
+	if a.ondapixel == nil {
+		return "", errors.New("OndaPixel Media indisponível")
+	}
+	title := "Selecione a pasta de filmes"
+	if strings.EqualFold(mediaType, "series") {
+		title = "Selecione a pasta de séries"
+	}
+	folderPath, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: title,
+	})
+	if err != nil || strings.TrimSpace(folderPath) == "" {
+		return "", err
+	}
+	if err := a.ondapixel.AddFolder(mediaType, folderPath); err != nil {
+		return "", err
+	}
+	return folderPath, nil
+}
+
+// OndaAddMediaFolderPath registers a folder selected via the gamepad folder browser.
+func (a *App) OndaAddMediaFolderPath(mediaType, folderPath string) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.AddFolder(mediaType, folderPath)
+}
+
+// OndaRemoveMediaFolder removes a registered movie or series folder.
+func (a *App) OndaRemoveMediaFolder(mediaType, folderPath string) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.RemoveFolder(mediaType, folderPath)
+}
+
+// OndaSetTMDBApiKey saves or clears the optional TMDB API key in ondapixel-media.json.
+func (a *App) OndaSetTMDBApiKey(apiKey string) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.SetTMDBApiKey(apiKey)
+}
+
+// OndaSaveMovieProgress persists playback position for a local movie.
+func (a *App) OndaSaveMovieProgress(id int, currentTime, duration float64) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.SaveMovieProgress(id, int64(currentTime), int64(duration))
+}
+
+// OndaSaveEpisodeProgress persists playback position for a local series episode.
+func (a *App) OndaSaveEpisodeProgress(id int, currentTime, duration float64) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.SaveEpisodeProgress(id, int64(currentTime), int64(duration))
+}
+
+// OndaSaveEpisodeThumbnail saves a captured JPEG/PNG video frame for an episode.
+func (a *App) OndaSaveEpisodeThumbnail(episodeID int, dataURL string) (string, error) {
+	if a.ondapixel == nil {
+		return "", errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.SaveEpisodeThumbnail(episodeID, dataURL)
+}
+
+// OndaListSubtitles discovers external .srt/.vtt subtitles paired with a registered video file.
+func (a *App) OndaListSubtitles(videoPath string) ([]ondapixel.SubtitleTrack, error) {
+	if a.ondapixel == nil {
+		return nil, errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.ListSubtitles(videoPath)
+}
+
+// OndaProbeMediaTracks inspects external subtitles plus embedded MKV audio, subtitles, and video resolution/codec.
+func (a *App) OndaProbeMediaTracks(videoPath string) (ondapixel.MediaTracksInfo, error) {
+	if a.ondapixel == nil {
+		return ondapixel.MediaTracksInfo{}, errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.ProbeMediaTracks(videoPath)
+}
+
+// OndaSearchTMDBMovies searches TMDB movie candidates for manual metadata correction.
+func (a *App) OndaSearchTMDBMovies(query, year string) ([]ondapixel.TMDBSearchResult, error) {
+	if a.ondapixel == nil {
+		return nil, errors.New("OndaPixel Media indisponível")
+	}
+	return a.ondapixel.SearchTMDBMovieCandidates(query, year)
+}
+
+// OndaUpdateMovieMetadata binds a movie to a specific TMDB movie ID while preserving progress.
+func (a *App) OndaUpdateMovieMetadata(movieID, tmdbID int) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	err := a.ondapixel.UpdateMovieMetadataByTMDBID(movieID, tmdbID)
+	if err == nil && a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "ondapixel:updated", nil)
+	}
+	return err
+}
+
+// OndaRescanMovieMetadata re-identifies a movie from its filename and parent folder via TMDB.
+func (a *App) OndaRescanMovieMetadata(movieID int) error {
+	if a.ondapixel == nil {
+		return errors.New("OndaPixel Media indisponível")
+	}
+	err := a.ondapixel.RescanMovieMetadata(movieID)
+	if err == nil && a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "ondapixel:updated", nil)
+	}
+	return err
 }

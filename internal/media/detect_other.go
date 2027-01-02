@@ -8,6 +8,13 @@ func detectCatalogApps(base []AppInfo) []AppInfo {
 	out := make([]AppInfo, len(base))
 	copy(out, base)
 	for i := range out {
+		if out[i].ID == "ondapixel" {
+			out[i].Installed = true
+			out[i].InstallSource = "builtin"
+			out[i].CanLaunch = true
+			out[i].InstallDetail = "Integrado nativamente ao Pixelnite — 100% navegável pelo controle"
+			continue
+		}
 		out[i].Installed = false
 		out[i].InstallSource = "none"
 		out[i].CanLaunch = false

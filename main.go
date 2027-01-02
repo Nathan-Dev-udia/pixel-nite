@@ -26,8 +26,16 @@ func main() {
 		if existingArgs != "" {
 			flag = existingArgs + " " + flag
 		}
-		_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", flag)
+		existingArgs = flag
 	}
+	if !strings.Contains(existingArgs, "AudioVideoTracks") {
+		flag := "--enable-blink-features=AudioVideoTracks"
+		if existingArgs != "" {
+			flag = existingArgs + " " + flag
+		}
+		existingArgs = flag
+	}
+	_ = os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", existingArgs)
 
 	// Create an instance of the app structure
 	app := NewApp()
@@ -50,6 +58,10 @@ func main() {
 					}
 					if strings.HasPrefix(r.URL.Path, "/local-media/captures/") {
 						app.serveCapture(w, r)
+						return
+					}
+					if r.URL.Path == "/local-media/ondapixel/thumb" {
+						app.serveOndaPixelThumb(w, r)
 						return
 					}
 					next.ServeHTTP(w, r)

@@ -46,8 +46,18 @@ func TestManagerListAppsCaching(t *testing.T) {
 	}
 
 	apps := m.ListApps(false)
-	if len(apps) == 0 || apps[0].ID != "netflix" {
-		t.Fatalf("expected netflix entry in catalog, got %+v", apps)
+	hasOnda := false
+	hasNetflix := false
+	for _, a := range apps {
+		if a.ID == "ondapixel" {
+			hasOnda = true
+		}
+		if a.ID == "netflix" {
+			hasNetflix = true
+		}
+	}
+	if !hasOnda || !hasNetflix {
+		t.Fatalf("expected ondapixel and netflix entries in catalog, got %+v", apps)
 	}
 	if calls != 1 {
 		t.Fatalf("expected 1 detect call, got %d", calls)

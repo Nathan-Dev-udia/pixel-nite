@@ -12,6 +12,7 @@ import {inputbridge} from '../models';
 import {emulators} from '../models';
 import {plugins} from '../models';
 import {stores} from '../models';
+import {ondapixel} from '../models';
 import {metadata} from '../models';
 import {scanner} from '../models';
 
@@ -134,6 +135,36 @@ export function LaunchGame(arg1:string):Promise<void>;
 export function LaunchGameWithOption(arg1:string,arg2:string):Promise<void>;
 
 export function LaunchMediaApp(arg1:string):Promise<media.LaunchResult>;
+
+export function OndaAddMediaFolderPath(arg1:string,arg2:string):Promise<void>;
+
+export function OndaBrowseFolders(arg1:string):Promise<ondapixel.FolderListing>;
+
+export function OndaGetLibrary():Promise<ondapixel.LibrarySnapshot>;
+
+export function OndaListSubtitles(arg1:string):Promise<Array<ondapixel.SubtitleTrack>>;
+
+export function OndaPickMediaFolder(arg1:string):Promise<string>;
+
+export function OndaProbeMediaTracks(arg1:string):Promise<ondapixel.MediaTracksInfo>;
+
+export function OndaRemoveMediaFolder(arg1:string,arg2:string):Promise<void>;
+
+export function OndaRescanMovieMetadata(arg1:number):Promise<void>;
+
+export function OndaSaveEpisodeProgress(arg1:number,arg2:number,arg3:number):Promise<void>;
+
+export function OndaSaveEpisodeThumbnail(arg1:number,arg2:string):Promise<string>;
+
+export function OndaSaveMovieProgress(arg1:number,arg2:number,arg3:number):Promise<void>;
+
+export function OndaScanLibrary():Promise<boolean>;
+
+export function OndaSearchTMDBMovies(arg1:string,arg2:string):Promise<Array<ondapixel.TMDBSearchResult>>;
+
+export function OndaSetTMDBApiKey(arg1:string):Promise<void>;
+
+export function OndaUpdateMovieMetadata(arg1:number,arg2:number):Promise<void>;
 
 export function OpenCapturesFolder():Promise<void>;
 

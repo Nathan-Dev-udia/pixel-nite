@@ -16,6 +16,7 @@ import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { getPortraitCover, getPortraitCoverFallbacks } from '../utils/gameArtwork';
 import { getAchievementTier, TrophyTierIcon } from './TrophyTierIcon';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
+import { getGridColumnCount, scrollElementIntoView } from '../utils/scrollFocus';
 
 type DeckView = 'home' | 'library' | 'trophies' | 'captures' | 'wishlist' | 'game' | 'properties';
 type DeckHomeShelfTab = 'news' | 'trophies' | 'deals';
@@ -403,7 +404,10 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
     if (view === 'home' && homeZone === 'recent') {
       recentRefs.current[recentIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     } else if (view === 'library' && (libTab === 'all' || libTab === 'recent')) {
-      libCardRefs.current[libIdx]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const el = libCardRefs.current[libIdx];
+      if (el) {
+        scrollElementIntoView(el, { isFirstRow: libIdx < getGridColumnCount(el.parentElement, 5) });
+      }
     }
   }, [homeZone, libIdx, libTab, recentIdx, view]);
 

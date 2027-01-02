@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appIcon from './assets/images/app-icon.png';
 import { playUiSound, UiSoundKind, unlockUiAudio } from './utils/uiSounds';
+import { getGridColumnCount, scrollElementIntoView } from './utils/scrollFocus';
 import {
   AddGame,
   ApplyMetadataByAppID,
@@ -118,6 +119,8 @@ import { StoreSyncModal } from './components/StoreSyncModal';
 import { PixelniteStoreEmblem } from './components/StoreBrandIcon';
 import { StoreDealsView } from './components/StoreDealsView';
 import { MediaHubView } from './components/MediaHubView';
+
+const OndaPixelMediaView = lazy(() => import('./components/ondapixel/OndaPixelMediaView'));
 import { UpdateModal } from './components/UpdateModal';
 import { WishlistLibraryGrid } from './components/WishlistLibraryGrid';
 import { SquareTileImage } from './components/SquareTileImage';
@@ -345,6 +348,7 @@ export default function App() {
   const [ps4View, setPs4View] = useState<'home' | 'library' | 'trophies' | 'captures'>('home');
   const [storeOpen, setStoreOpen] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [ondaPixelOpen, setOndaPixelOpen] = useState(false);
   const [activeMedia, setActiveMedia] = useState<MediaSessionState | null>(null);
   const [ps4Area, setPs4Area] = useState<'content' | 'function'>('content');
   const [ps4FuncIndex, setPs4FuncIndex] = useState(5);
@@ -440,6 +444,8 @@ export default function App() {
   const updateModalNavRef = useRef<((action: string) => void) | null>(null);
   const storeDealsNavRef = useRef<((action: string) => void) | null>(null);
   const mediaHubNavRef = useRef<((action: string) => void) | null>(null);
+  const ondaPixelNavRef = useRef<((action: string) => void) | null>(null);
+  const ondaPlayerActiveRef = useRef(false);
   const gameModalNavRef = useRef<((action: string) => void) | null>(null);
   const steamDeckNavRef = useRef<((action: string) => void) | null>(null);
   const steamDeckSidebarRef = useRef<(() => void) | null>(null);
@@ -690,14 +696,16 @@ export default function App() {
         }
         return;
       }
-      if (norm === 'up' || norm === 'down' || norm === 'left' || norm === 'right') {
-        playSfxRef.current('nav');
-      } else if (norm === 'confirm') {
-        playSfxRef.current('confirm');
-      } else if (norm === 'back') {
-        playSfxRef.current('back');
-      } else if (norm === 'prev_tab' || norm === 'next_tab' || norm === 'options') {
-        playSfxRef.current('tab');
+      if (!ondaPlayerActiveRef.current) {
+        if (norm === 'up' || norm === 'down' || norm === 'left' || norm === 'right') {
+          playSfxRef.current('nav');
+        } else if (norm === 'confirm') {
+          playSfxRef.current('confirm');
+        } else if (norm === 'back') {
+          playSfxRef.current('back');
+        } else if (norm === 'prev_tab' || norm === 'next_tab' || norm === 'options') {
+          playSfxRef.current('tab');
+        }
       }
       // Do not play navigation SFX for continuous right-stick scroll_up / scroll_down events.
       navHandlerRef.current(actionRaw);
@@ -1293,10 +1301,26 @@ export default function App() {
   useEffect(() => {
     if (isTrophiesView || isPs4Captures) return;
     const el = cardRefs.current[selectedIndex];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    if (!el) return;
+    const isVerticalGrid =
+      isDefaultLayout || isPs5Library || isPs4Library || activeTheme.layout === 'grid';
+    if (isVerticalGrid) {
+      const cols = getGridColumnCount(el.parentElement, 5);
+      scrollElementIntoView(el, { isFirstRow: selectedIndex < cols, inline: 'nearest' });
+      return;
     }
-  }, [selectedIndex, ps5View, ps4View, isTrophiesView, isPs4Captures]);
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }, [
+    selectedIndex,
+    ps5View,
+    ps4View,
+    isTrophiesView,
+    isPs4Captures,
+    isDefaultLayout,
+    isPs5Library,
+    isPs4Library,
+    activeTheme.layout,
+  ]);
 
   const selectedGame =
     isWishlistView || (isPs5Layout && ps5View === 'profile')
@@ -2949,6 +2973,7 @@ export default function App() {
     setHomeMenuOpen(false);
     setUpdateModalOpen(false);
     setMediaOpen(false);
+    setOndaPixelOpen(false);
     setPs5MoreMenuOpen(false);
     setPs5ProfileMenuOpen(false);
     setPs5TopFocus(false);
@@ -3584,6 +3609,23 @@ export default function App() {
         }
         return;
       }
+      if (ondaPixelOpen && ondaPixelNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back' ||
+          action === 'edit' ||
+          action === 'metadata' ||
+          action === 'prev_tab' ||
+          action === 'next_tab'
+        ) {
+          ondaPixelNavRef.current(action);
+        }
+        return;
+      }
       if (isMediaView && mediaHubNavRef.current) {
         if (
           action === 'up' ||
@@ -3960,9 +4002,11 @@ export default function App() {
       isPs4LibraryTileSelected,
       isPs5Layout,
       isPs5Library,
+      isMediaView,
       isStoreView,
       isTrophiesView,
       isWishlistView,
+      ondaPixelOpen,
       handleOpenWishlistItemInStore,
       handleRemoveFromWishlist,
       wishlist,
@@ -4023,7 +4067,7 @@ export default function App() {
       if (!sidecarAvailable) {
         setInputMode('xbox');
         if (introPlayingRef.current) return;
-        playSfxRef.current('nav');
+        if (!ondaPlayerActiveRef.current) playSfxRef.current('nav');
         handleNavAction(dir);
       }
     },
@@ -4034,7 +4078,7 @@ export default function App() {
         setIntroPlaying(false);
         return;
       }
-      playSfxRef.current('confirm');
+      if (!ondaPlayerActiveRef.current) playSfxRef.current('confirm');
       handleNavAction('confirm');
     },
     onBack: () => {
@@ -4044,7 +4088,7 @@ export default function App() {
         setIntroPlaying(false);
         return;
       }
-      playSfxRef.current('back');
+      if (!ondaPlayerActiveRef.current) playSfxRef.current('back');
       handleNavAction('back');
     },
     onEdit: () => {
@@ -4422,6 +4466,43 @@ export default function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
+      if (ondaPixelOpen && ondaPixelNavRef.current) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          ondaPixelNavRef.current('back');
+          return;
+        }
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          ondaPixelNavRef.current(e.shiftKey ? 'prev_tab' : 'next_tab');
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          ondaPixelNavRef.current('right');
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          ondaPixelNavRef.current('left');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          ondaPixelNavRef.current('down');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          ondaPixelNavRef.current('up');
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          ondaPixelNavRef.current('confirm');
+          return;
+        }
+      }
       if (isMediaView && mediaHubNavRef.current) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -4625,7 +4706,10 @@ export default function App() {
     isPs4LibraryTileSelected,
     isPs5Layout,
     isPs5Library,
+    isMediaView,
+    isStoreView,
     isTrophiesView,
+    ondaPixelOpen,
     launchingGame,
     modalOpen,
     ps4Area,
@@ -8785,7 +8869,33 @@ onDeleteCapture={handleDeleteCapture}
         </>
       )}
 
-      {mediaOpen && !introPlaying && (
+      {ondaPixelOpen && !introPlaying && (
+        <div
+          className={`opm-screen-overlay opm-theme--${effectiveTheme}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Media Pixel"
+        >
+          <Suspense fallback={<div className="opm-lazy-loading">Carregando Media Pixel...</div>}>
+            <OndaPixelMediaView
+              theme={effectiveTheme}
+              inputMode={inputMode}
+              isFullscreen={isFullscreen}
+              navHandlerRef={ondaPixelNavRef}
+              onPlayerActiveChange={(active) => {
+                ondaPlayerActiveRef.current = active;
+              }}
+              onBack={() => {
+                ondaPlayerActiveRef.current = false;
+                setOndaPixelOpen(false);
+              }}
+              onToast={showToast}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {mediaOpen && !ondaPixelOpen && !introPlaying && (
         <div
           className={`media-screen-overlay media-screen--${effectiveTheme}`}
           role="dialog"
@@ -8809,6 +8919,7 @@ onDeleteCapture={handleDeleteCapture}
                 return null;
               }
             }}
+            onOpenOndaPixel={() => setOndaPixelOpen(true)}
             onFocusMedia={async () => {
               const ok = await FocusActiveMedia();
               if (!ok) showToast('Não foi possível focar a janela de mídia.');

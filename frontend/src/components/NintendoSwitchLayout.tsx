@@ -12,6 +12,7 @@ import {
 import { sortGamesForTrophies, TrophiesView } from './TrophiesView';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
 import { SquareTileImage } from './SquareTileImage';
+import { getGridColumnCount, scrollElementIntoView } from '../utils/scrollFocus';
 
 type SwitchView = 'home' | 'all_software' | 'album' | 'profile' | 'trophies' | 'wishlist';
 type SwitchHomeZone = 'top' | 'games' | 'dock';
@@ -369,7 +370,9 @@ export const NintendoSwitchLayout: React.FC<NintendoSwitchLayoutProps> = ({
   useEffect(() => {
     if (view !== 'all_software') return;
     const el = allRefs.current[allIdx];
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (el) {
+      scrollElementIntoView(el, { isFirstRow: allIdx < getGridColumnCount(el.parentElement, 6) });
+    }
   }, [view, allIdx]);
 
   useEffect(() => {
