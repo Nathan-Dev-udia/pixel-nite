@@ -14,6 +14,7 @@ import {
   ClearNotifications,
   ClearScriptLogs,
   CloseActiveGame,
+  CloseActiveMedia,
   CompareStoreGameOffers,
   ConnectSteamAccount,
   CopyCaptureToClipboard,
@@ -26,6 +27,8 @@ import {
   DownloadUpdate,
   FetchAllMetadata,
   FocusActiveGame,
+  FocusActiveMedia,
+  GetActiveMediaSession,
   GetAppVersion,
   GetArchivedGames,
   GetBridgeStatus,
@@ -36,6 +39,7 @@ import {
   GetFeaturedStoreDeals,
   GetGames,
   GetGlobalScripts,
+  GetMediaApps,
   GetPlugins,
   GetPromoNotifications,
   GetRunningGameIDs,
@@ -57,7 +61,9 @@ import {
   IsFullscreen,
   LaunchGame,
   LaunchGameWithOption,
+  LaunchMediaApp,
   OpenCapturesFolder,
+  OpenMediaStorePage,
   OpenPluginsFolder,
   OpenStoreOffer,
   OpenUpdateURL,
@@ -111,6 +117,7 @@ import { SteamModal } from './components/SteamModal';
 import { StoreSyncModal } from './components/StoreSyncModal';
 import { PixelniteStoreEmblem } from './components/StoreBrandIcon';
 import { StoreDealsView } from './components/StoreDealsView';
+import { MediaHubView } from './components/MediaHubView';
 import { UpdateModal } from './components/UpdateModal';
 import { WishlistLibraryGrid } from './components/WishlistLibraryGrid';
 import { SquareTileImage } from './components/SquareTileImage';
@@ -137,6 +144,9 @@ import {
   InputMode,
   IntroVideoFit,
   LightbarMode,
+  MediaAppInfo,
+  MediaLaunchResult,
+  MediaSessionState,
   NavEventPayload,
   PromoCheckResult,
   PromoNotification,
@@ -334,6 +344,8 @@ export default function App() {
   const [ps5LibrarySort, setPs5LibrarySort] = useState<'recent' | 'title' | 'playtime'>('recent');
   const [ps4View, setPs4View] = useState<'home' | 'library' | 'trophies' | 'captures'>('home');
   const [storeOpen, setStoreOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [activeMedia, setActiveMedia] = useState<MediaSessionState | null>(null);
   const [ps4Area, setPs4Area] = useState<'content' | 'function'>('content');
   const [ps4FuncIndex, setPs4FuncIndex] = useState(5);
   const [ps4OptionsOpen, setPs4OptionsOpen] = useState(false);
@@ -427,6 +439,7 @@ export default function App() {
   const quickMenuNavRef = useRef<((action: string) => void) | null>(null);
   const updateModalNavRef = useRef<((action: string) => void) | null>(null);
   const storeDealsNavRef = useRef<((action: string) => void) | null>(null);
+  const mediaHubNavRef = useRef<((action: string) => void) | null>(null);
   const gameModalNavRef = useRef<((action: string) => void) | null>(null);
   const steamDeckNavRef = useRef<((action: string) => void) | null>(null);
   const steamDeckSidebarRef = useRef<(() => void) | null>(null);
@@ -652,6 +665,17 @@ export default function App() {
       showNextTrophy();
     });
 
+    EventsOn('media:state', (st: MediaSessionState) => {
+      setActiveMedia(st || null);
+      if (st?.active) {
+        setCanReturnToGame(true);
+      }
+    });
+
+    GetActiveMediaSession()
+      .then((st) => setActiveMedia((st as MediaSessionState) || null))
+      .catch(() => {});
+
     EventsOn('controller:nav', (payload: NavEventPayload | string) => {
       const actionRaw = typeof payload === 'string' ? payload : payload.action;
       if (typeof payload === 'string') {
@@ -710,6 +734,7 @@ export default function App() {
       EventsOff('updater:progress');
       EventsOff('library:updated');
       EventsOff('trophy:unlocked');
+      EventsOff('media:state');
       if (trophyToastTimerRef.current !== null) {
         window.clearTimeout(trophyToastTimerRef.current);
         trophyToastTimerRef.current = null;
@@ -797,7 +822,7 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [runningIds.size, isWindowFocused]);
 
-  const isLowPowerGameMode = runningIds.size > 0 && !isWindowFocused;
+  const isLowPowerGameMode = (runningIds.size > 0 || Boolean(activeMedia?.active)) && !isWindowFocused;
 
   const playSfx = useCallback(
     (kind: UiSoundKind) => {
@@ -851,6 +876,7 @@ export default function App() {
 
   const isCapturesView = isDefaultLayout && sidebarFilter === 'captures';
   const isStoreView = storeOpen;
+  const isMediaView = mediaOpen;
   const isWishlistView =
     (isDefaultLayout && sidebarFilter === 'wishlist') ||
     (isPs5Layout && ps5View === 'library' && ps5LibraryTab === 'wishlist') ||
@@ -2341,6 +2367,11 @@ export default function App() {
         action: () => navigateToStore(null),
       },
       {
+        id: 'media',
+        label: 'Mídia',
+        action: () => setMediaOpen(true),
+      },
+      {
         id: 'power',
         label: isFullscreen ? 'Modo Janela' : 'Tela Cheia',
         action: () => handleToggleFullscreen(),
@@ -2362,6 +2393,7 @@ export default function App() {
         | 'tab-home'
         | 'tab-library'
         | 'tab-store'
+        | 'tab-media'
         | 'tab-trophies'
         | 'search'
         | 'notifications'
@@ -2399,6 +2431,15 @@ export default function App() {
         label: 'Loja',
         action: () => {
           navigateToStore(null);
+        },
+      },
+      {
+        id: 'tab-media',
+        label: 'Mídia',
+        action: () => {
+          setPs5TopFocus(false);
+          setPs5ProfileMenuOpen(false);
+          setMediaOpen(true);
         },
       },
       {
@@ -2907,6 +2948,7 @@ export default function App() {
     setQuickMenuOpen(false);
     setHomeMenuOpen(false);
     setUpdateModalOpen(false);
+    setMediaOpen(false);
     setPs5MoreMenuOpen(false);
     setPs5ProfileMenuOpen(false);
     setPs5TopFocus(false);
@@ -3539,6 +3581,19 @@ export default function App() {
               : activeGame || selectedGame;
             openGameOptions(target);
           }
+        }
+        return;
+      }
+      if (isMediaView && mediaHubNavRef.current) {
+        if (
+          action === 'up' ||
+          action === 'down' ||
+          action === 'left' ||
+          action === 'right' ||
+          action === 'confirm' ||
+          action === 'back'
+        ) {
+          mediaHubNavRef.current(action);
         }
         return;
       }
@@ -4367,6 +4422,38 @@ export default function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
+      if (isMediaView && mediaHubNavRef.current) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          mediaHubNavRef.current('back');
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          mediaHubNavRef.current('right');
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          mediaHubNavRef.current('left');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          mediaHubNavRef.current('down');
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          mediaHubNavRef.current('up');
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          mediaHubNavRef.current('confirm');
+          return;
+        }
+      }
       if (isStoreView && storeDealsNavRef.current) {
         if (e.key === 'Tab') {
           e.preventDefault();
@@ -4794,6 +4881,13 @@ export default function App() {
                   onClick={() => navigateToStore(null)}
                 >
                   LOJA
+                </button>
+                <button
+                  type="button"
+                  className="nx-nav-btn"
+                  onClick={() => setMediaOpen(true)}
+                >
+                  MÍDIA
                 </button>
                 <button
                   type="button"
@@ -5775,6 +5869,7 @@ onDeleteCapture={handleDeleteCapture}
           onAutoFetchMetadata={handleAutoFetchMetadata}
           onFetchAllMetadata={handleFetchAllMetadata}
           onOpenStore={() => navigateToStore(null)}
+          onOpenMedia={() => setMediaOpen(true)}
           onOpenSettings={() => setHomeMenuOpen(true)}
           onOpenControllerSettings={handleOpenControllerSettings}
           onOpenNotifications={handleOpenUpdateModal}
@@ -5825,6 +5920,7 @@ onDeleteCapture={handleDeleteCapture}
           fetchingMetaId={fetchingMetaId}
           fetchingAll={fetchingAll}
           onOpenStore={() => navigateToStore(null)}
+          onOpenMedia={() => setMediaOpen(true)}
           onOpenSettings={() => setHomeMenuOpen(true)}
           onOpenControllerSettings={handleOpenControllerSettings}
           onOpenNotifications={handleOpenUpdateModal}
@@ -5864,6 +5960,7 @@ onDeleteCapture={handleDeleteCapture}
           navHandlerRef={xboxNavRef}
           onLaunchGame={handleLaunchOrStop}
           onOpenStore={() => navigateToStore(null)}
+          onOpenMedia={() => setMediaOpen(true)}
           onOpenSettings={() => setHomeMenuOpen(true)}
           onOpenControllerSettings={handleOpenControllerSettings}
           onOpenNotifications={handleOpenUpdateModal}
@@ -5937,6 +6034,21 @@ onDeleteCapture={handleDeleteCapture}
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M6 7h12l1 12H5L6 7z" />
                       <path d="M9 7a3 3 0 0 1 6 0" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="ps4-top-glyph-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMediaOpen(true);
+                    }}
+                    title="Mídia"
+                    aria-label="Abrir Mídia"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="2" y="4" width="20" height="16" rx="3" />
+                      <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
                     </svg>
                   </button>
                 </div>
@@ -6085,6 +6197,8 @@ onDeleteCapture={handleDeleteCapture}
                             ? 'Ajuste visual, controle, tela cheia e sistema'
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'store'
                             ? 'Pesquise jogos e compare preços na Steam, Nuuvem, Epic e GOG'
+                            : ps4FunctionItems[ps4FuncIndex]?.id === 'media'
+                            ? 'Netflix e apps de streaming em tela cheia com navegação pelo controle'
                             : ps4FunctionItems[ps4FuncIndex]?.id === 'power'
                             ? isFullscreen
                               ? 'Alternar para modo janela (F11)'
@@ -6161,6 +6275,12 @@ onDeleteCapture={handleDeleteCapture}
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M6 7h12l1 12H5L6 7z" />
                                 <path d="M9 7a3 3 0 0 1 6 0" />
+                              </svg>
+                            )}
+                            {item.id === 'media' && (
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <rect x="2" y="4" width="20" height="16" rx="3" />
+                                <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
                               </svg>
                             )}
                             {item.id === 'power' && (
@@ -6765,6 +6885,19 @@ onDeleteCapture={handleDeleteCapture}
                   </button>
                   <button
                     type="button"
+                    className={`ps5-tab-btn ${
+                      ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'tab-media'
+                        ? 'ps5-top-focused'
+                        : ''
+                    }`}
+                    onClick={() => {
+                      setMediaOpen(true);
+                    }}
+                  >
+                    Mídia
+                  </button>
+                  <button
+                    type="button"
                     className={`ps5-tab-btn ${ps5View === 'trophies' ? 'active' : ''} ${
                       ps5TopFocus && ps5TopItems[ps5TopIndex]?.id === 'tab-trophies'
                         ? 'ps5-top-focused'
@@ -6816,6 +6949,7 @@ onDeleteCapture={handleDeleteCapture}
           onAutoFetchMetadata={handleAutoFetchMetadata}
           onFetchAllMetadata={handleFetchAllMetadata}
           onOpenStore={() => navigateToStore(null)}
+          onOpenMedia={() => setMediaOpen(true)}
           onOpenSettings={() => setHomeMenuOpen(true)}
           onOpenControllerSettings={handleOpenControllerSettings}
           onOpenNotifications={handleOpenUpdateModal}
@@ -6866,6 +7000,7 @@ onDeleteCapture={handleDeleteCapture}
           fetchingMetaId={fetchingMetaId}
           fetchingAll={fetchingAll}
           onOpenStore={() => navigateToStore(null)}
+          onOpenMedia={() => setMediaOpen(true)}
           onOpenSettings={() => setHomeMenuOpen(true)}
           onOpenControllerSettings={handleOpenControllerSettings}
           onOpenNotifications={handleOpenUpdateModal}
@@ -6905,6 +7040,7 @@ onDeleteCapture={handleDeleteCapture}
           navHandlerRef={xboxNavRef}
           onLaunchGame={handleLaunchOrStop}
           onOpenStore={() => navigateToStore(null)}
+          onOpenMedia={() => setMediaOpen(true)}
           onOpenSettings={() => setHomeMenuOpen(true)}
           onOpenControllerSettings={handleOpenControllerSettings}
           onOpenNotifications={handleOpenUpdateModal}
@@ -6947,6 +7083,13 @@ onDeleteCapture={handleDeleteCapture}
                   >
                     Troféus
                   </button>
+                  <button
+                    type="button"
+                    className="ps5-tab-btn"
+                    onClick={() => setMediaOpen(true)}
+                  >
+                    Mídia
+                  </button>
                   <span className="ps5-count">{filteredGames.length} na biblioteca</span>
                 </>
               ) : (
@@ -6970,6 +7113,13 @@ onDeleteCapture={handleDeleteCapture}
                     }}
                   >
                     Troféus
+                  </button>
+                  <button
+                    type="button"
+                    className="ps5-tab-btn"
+                    onClick={() => setMediaOpen(true)}
+                  >
+                    Mídia
                   </button>
                   <span className="ps5-count">{filteredGames.length} na biblioteca</span>
                 </>
@@ -7470,6 +7620,15 @@ onDeleteCapture={handleDeleteCapture}
                   <button
                     type="button"
                     role="tab"
+                    aria-selected={false}
+                    className="ps5-tab-btn"
+                    onClick={() => setMediaOpen(true)}
+                  >
+                    Mídia
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
                     aria-selected={ps5View === 'trophies'}
                     className={`ps5-tab-btn ${ps5View === 'trophies' ? 'active' : ''}`}
                     onClick={() => {
@@ -7519,6 +7678,15 @@ onDeleteCapture={handleDeleteCapture}
                     }}
                   >
                     Troféus
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    className="ps5-tab-btn"
+                    onClick={() => setMediaOpen(true)}
+                  >
+                    Mídia
                   </button>
                   <span className="ps5-count">{filteredGames.length} jogo(s)</span>
                 </div>
@@ -8617,6 +8785,55 @@ onDeleteCapture={handleDeleteCapture}
         </>
       )}
 
+      {mediaOpen && !introPlaying && (
+        <div
+          className={`media-screen-overlay media-screen--${effectiveTheme}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mídia"
+        >
+          <MediaHubView
+            theme={effectiveTheme}
+            inputMode={inputMode}
+            isFullscreen={isFullscreen}
+            activeSession={activeMedia}
+            navHandlerRef={mediaHubNavRef}
+            onLoadApps={async (forceRefresh) => ((await GetMediaApps(forceRefresh)) as MediaAppInfo[]) || []}
+            onLaunchMedia={async (appId) => {
+              try {
+                const res = (await LaunchMediaApp(appId)) as MediaLaunchResult;
+                if (res?.message) showToast(res.message);
+                return res;
+              } catch (err) {
+                showToast(`Erro ao abrir mídia: ${String(err)}`);
+                return null;
+              }
+            }}
+            onFocusMedia={async () => {
+              const ok = await FocusActiveMedia();
+              if (!ok) showToast('Não foi possível focar a janela de mídia.');
+              return Boolean(ok);
+            }}
+            onCloseMedia={async () => {
+              try {
+                await CloseActiveMedia();
+                showToast('App de mídia fechado.');
+              } catch (err) {
+                showToast(`Erro ao fechar mídia: ${String(err)}`);
+              }
+            }}
+            onOpenStorePage={async (appId) => {
+              try {
+                await OpenMediaStorePage(appId);
+              } catch (err) {
+                showToast(`Erro ao abrir Microsoft Store: ${String(err)}`);
+              }
+            }}
+            onBack={() => setMediaOpen(false)}
+          />
+        </div>
+      )}
+
       {storeOpen && !introPlaying && (
         <div
           className={`store-screen-overlay store-screen--${effectiveTheme}`}
@@ -8886,6 +9103,7 @@ onDeleteCapture={handleDeleteCapture}
         inputMode={inputMode}
         clockText={clockText}
         activeGame={activeGame}
+        activeMediaName={activeMedia?.active ? activeMedia.appName : ''}
         liveSeconds={
           activeGame && startedAtMap[activeGame.id]
             ? Math.max(0, Math.floor((nowMs - startedAtMap[activeGame.id]) / 1000))
@@ -8902,6 +9120,15 @@ onDeleteCapture={handleDeleteCapture}
           if (activeGame) {
             handleStopGame(activeGame);
             setQuickMenuOpen(false);
+          }
+        }}
+        onCloseActiveMedia={async () => {
+          setQuickMenuOpen(false);
+          try {
+            await CloseActiveMedia();
+            showToast('App de mídia fechado.');
+          } catch (err) {
+            showToast(`Erro ao fechar mídia: ${String(err)}`);
           }
         }}
         onCaptureScreen={() => {

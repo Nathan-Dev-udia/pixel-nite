@@ -39,6 +39,7 @@ export interface XboxLayoutProps {
   navHandlerRef: React.MutableRefObject<((action: string) => void) | null>;
   onLaunchGame: (game: Game) => void;
   onOpenStore: () => void;
+  onOpenMedia: () => void;
   onOpenSettings: () => void;
   onOpenControllerSettings: () => void;
   onOpenNotifications: () => void;
@@ -59,6 +60,7 @@ export interface XboxLayoutProps {
 const TOP_ACTIONS: Array<{ id: string; label: string }> = [
   { id: 'library', label: 'Meus jogos e apps' },
   { id: 'store', label: 'Loja' },
+  { id: 'media', label: 'Mídia' },
   { id: 'captures', label: 'Capturas' },
   { id: 'search', label: 'Buscar' },
   { id: 'settings', label: 'Configurações' },
@@ -138,6 +140,13 @@ const XboxTopIcon: React.FC<{ id: string }> = ({ id }) => {
           <path d="M16 10a4 4 0 0 1-8 0" />
         </svg>
       );
+    case 'media':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3" />
+          <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
+        </svg>
+      );
     case 'captures':
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -182,6 +191,7 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
   navHandlerRef,
   onLaunchGame,
   onOpenStore,
+  onOpenMedia,
   onOpenSettings,
   onOpenControllerSettings,
   onOpenNotifications,
@@ -305,6 +315,9 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
         case 'store':
           onOpenStore();
           break;
+        case 'media':
+          onOpenMedia();
+          break;
         case 'captures':
           setView('captures');
           break;
@@ -318,7 +331,7 @@ export const XboxLayout: React.FC<XboxLayoutProps> = ({
           break;
       }
     },
-    [onOpenStore, onOpenSettings]
+    [onOpenStore, onOpenMedia, onOpenSettings]
   );
 
   const activateFeatured = useCallback(

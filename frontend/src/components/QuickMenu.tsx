@@ -18,6 +18,7 @@ interface QuickMenuProps {
   inputMode: InputMode;
   clockText: string;
   activeGame: Game | null;
+  activeMediaName?: string;
   liveSeconds: number;
   canReturnToGame: boolean;
   isFullscreen: boolean;
@@ -27,6 +28,7 @@ interface QuickMenuProps {
   onClose: () => void;
   onResumeGame: () => void;
   onStopActiveGame: () => void;
+  onCloseActiveMedia?: () => void;
   onCaptureScreen: () => void;
   onGoHome: () => void;
   onOpenControllerSettings: () => void;
@@ -51,6 +53,7 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
   inputMode,
   clockText,
   activeGame,
+  activeMediaName,
   liveSeconds,
   canReturnToGame,
   isFullscreen,
@@ -60,6 +63,7 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
   onClose,
   onResumeGame,
   onStopActiveGame,
+  onCloseActiveMedia,
   onCaptureScreen,
   onGoHome,
   onOpenControllerSettings,
@@ -77,8 +81,12 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
     if (activeGame || canReturnToGame) {
       list.push({
         id: 'resume',
-        label: 'Voltar para o jogo',
-        sublabel: activeGame ? activeGame.title : 'Janela anterior',
+        label: activeGame
+          ? 'Voltar para o jogo'
+          : activeMediaName
+          ? `Voltar para ${activeMediaName}`
+          : 'Voltar para o jogo',
+        sublabel: activeGame ? activeGame.title : activeMediaName || 'Janela anterior',
         primary: true,
         onSelect: onResumeGame,
       });
@@ -90,6 +98,14 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
         sublabel: 'Fecha o processo em execução',
         danger: true,
         onSelect: onStopActiveGame,
+      });
+    } else if (activeMediaName && onCloseActiveMedia) {
+      list.push({
+        id: 'stop-media',
+        label: `Encerrar ${activeMediaName}`,
+        sublabel: 'Fecha a janela de mídia',
+        danger: true,
+        onSelect: onCloseActiveMedia,
       });
     }
     list.push(
@@ -150,10 +166,12 @@ export const QuickMenu: React.FC<QuickMenuProps> = ({
     return list;
   }, [
     activeGame,
+    activeMediaName,
     canReturnToGame,
     confirmShutdown,
     isFullscreen,
     onCaptureScreen,
+    onCloseActiveMedia,
     onGoHome,
     onOpenControllerSettings,
     onOpenSettings,

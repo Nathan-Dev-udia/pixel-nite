@@ -29,6 +29,7 @@ public sealed class BridgeService : IDisposable
 
     private readonly Action<object> _emit;
     private readonly XInputMonitor _xinput = new();
+    private readonly MediaInputController _mediaInput = new();
     private readonly NavTracker _ds4Nav = new();
     private readonly NavTracker _xinputNav = new();
     private readonly HomeButtonTracker _ds4Home = new();
@@ -48,6 +49,7 @@ public sealed class BridgeService : IDisposable
     private ControllerTelemetry? _latestDs4Telemetry;
     private bool _prevDs4PsPressed;
     private bool _emulationActive;
+    private volatile bool _mediaModeActive;
     private string _lastTelemetryJson = string.Empty;
     private ControllerConfig _config = new();
     private bool _lightbarDirty = true;
@@ -115,8 +117,20 @@ public sealed class BridgeService : IDisposable
         }
     }
 
+    public void SetMediaMode(bool enabled)
+    {
+        _mediaModeActive = enabled;
+        if (!enabled)
+        {
+            _mediaInput.Reset();
+            _ds4Nav.Reset();
+            _xinputNav.Reset();
+        }
+    }
+
     public void Start(string gameId)
     {
+        SetMediaMode(false);
         Stop();
 
         lock (_gate)
@@ -222,32 +236,50 @@ public sealed class BridgeService : IDisposable
         {
             try
             {
+                bool mediaTick = false;
                 if (!_emulationActive)
                 {
-                    var nav = _xinput.PollNavState();
-                    _xinputHome.Update(nav.Home, type => _emit(new
+                    if (_mediaModeActive)
                     {
-                        type,
-                        source = "xinput"
-                    }));
-                    _xinputNav.Update(
-                        nav.Direction,
-                        nav.Confirm,
-                        nav.Back,
-                        nav.Edit,
-                        nav.Metadata,
-                        nav.Home,
-                        nav.PrevTab,
-                        nav.NextTab,
-                        nav.Options,
-                        action => _emit(new
+                        mediaTick = true;
+                        bool connected = _xinput.PollRawState(out var raw);
+                        _xinputHome.Update(raw.Guide, type => _emit(new
                         {
-                            type = "nav",
-                            action,
+                            type,
                             source = "xinput"
-                        }),
-                        nav.RightScroll
-                    );
+                        }));
+                        if (connected)
+                        {
+                            _mediaInput.UpdateXInput(raw, GetConfigSnapshot());
+                        }
+                    }
+                    else
+                    {
+                        var nav = _xinput.PollNavState();
+                        _xinputHome.Update(nav.Home, type => _emit(new
+                        {
+                            type,
+                            source = "xinput"
+                        }));
+                        _xinputNav.Update(
+                            nav.Direction,
+                            nav.Confirm,
+                            nav.Back,
+                            nav.Edit,
+                            nav.Metadata,
+                            nav.Home,
+                            nav.PrevTab,
+                            nav.NextTab,
+                            nav.Options,
+                            action => _emit(new
+                            {
+                                type = "nav",
+                                action,
+                                source = "xinput"
+                            }),
+                            nav.RightScroll
+                        );
+                    }
                 }
                 else
                 {
@@ -264,20 +296,25 @@ public sealed class BridgeService : IDisposable
                     lastTelemetryTick = now;
                     EmitTelemetryIfChanged(force: false);
                 }
-            }
-            catch
-            {
-                // Keep monitoring even if a transient API error occurs
-            }
 
-            try
-            {
-                int delayMs = _emulationActive ? 80 : 50;
+                int delayMs = _emulationActive ? 80 : (mediaTick ? 16 : 50);
                 await Task.Delay(delayMs, token);
             }
             catch (OperationCanceledException)
             {
                 break;
+            }
+            catch
+            {
+                // Keep monitoring even if a transient API error occurs
+                try
+                {
+                    await Task.Delay(50, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
     }
@@ -477,25 +514,32 @@ public sealed class BridgeService : IDisposable
                                 source = "ds4"
                             }));
                         }
-                        string? ds4Dir = ResolveDs4Direction(state);
-                        _ds4Nav.Update(
-                            ds4Dir,
-                            state.Cross,
-                            state.Circle,
-                            state.Square,
-                            state.Triangle,
-                            state.Ps,
-                            state.L1,
-                            state.R1,
-                            state.Options,
-                            action => _emit(new
-                            {
-                                type = "nav",
-                                action,
-                                source = "ds4"
-                            }),
-                            ResolveDs4RightScroll(state)
-                        );
+                        if (_mediaModeActive)
+                        {
+                            _mediaInput.UpdateDs4(state, GetConfigSnapshot());
+                        }
+                        else
+                        {
+                            string? ds4Dir = ResolveDs4Direction(state);
+                            _ds4Nav.Update(
+                                ds4Dir,
+                                state.Cross,
+                                state.Circle,
+                                state.Square,
+                                state.Triangle,
+                                state.Ps,
+                                state.L1,
+                                state.R1,
+                                state.Options,
+                                action => _emit(new
+                                {
+                                    type = "nav",
+                                    action,
+                                    source = "ds4"
+                                }),
+                                ResolveDs4RightScroll(state)
+                            );
+                        }
                     }
                 }
             }

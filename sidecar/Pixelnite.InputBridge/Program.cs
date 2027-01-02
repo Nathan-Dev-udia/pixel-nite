@@ -48,6 +48,10 @@ while ((line = Console.In.ReadLine()) is not null)
             case "stop":
                 bridge.Stop();
                 break;
+            case "media_mode":
+                bool enabled = root.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True;
+                bridge.SetMediaMode(enabled);
+                break;
             case "config":
                 if (root.TryGetProperty("config", out var cfgEl))
                 {

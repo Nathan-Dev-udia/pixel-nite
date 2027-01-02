@@ -50,6 +50,10 @@ export function CloseActiveGame() {
   return window['go']['main']['App']['CloseActiveGame']();
 }
 
+export function CloseActiveMedia() {
+  return window['go']['main']['App']['CloseActiveMedia']();
+}
+
 export function CompareStoreGameOffers(arg1, arg2) {
   return window['go']['main']['App']['CompareStoreGameOffers'](arg1, arg2);
 }
@@ -98,6 +102,14 @@ export function FocusActiveGame() {
   return window['go']['main']['App']['FocusActiveGame']();
 }
 
+export function FocusActiveMedia() {
+  return window['go']['main']['App']['FocusActiveMedia']();
+}
+
+export function GetActiveMediaSession() {
+  return window['go']['main']['App']['GetActiveMediaSession']();
+}
+
 export function GetAppVersion() {
   return window['go']['main']['App']['GetAppVersion']();
 }
@@ -136,6 +148,10 @@ export function GetGames() {
 
 export function GetGlobalScripts() {
   return window['go']['main']['App']['GetGlobalScripts']();
+}
+
+export function GetMediaApps(arg1) {
+  return window['go']['main']['App']['GetMediaApps'](arg1);
 }
 
 export function GetPlugins() {
@@ -222,8 +238,16 @@ export function LaunchGameWithOption(arg1, arg2) {
   return window['go']['main']['App']['LaunchGameWithOption'](arg1, arg2);
 }
 
+export function LaunchMediaApp(arg1) {
+  return window['go']['main']['App']['LaunchMediaApp'](arg1);
+}
+
 export function OpenCapturesFolder() {
   return window['go']['main']['App']['OpenCapturesFolder']();
+}
+
+export function OpenMediaStorePage(arg1) {
+  return window['go']['main']['App']['OpenMediaStorePage'](arg1);
 }
 
 export function OpenPluginsFolder() {

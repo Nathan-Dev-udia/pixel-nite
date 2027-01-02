@@ -23,6 +23,7 @@ import (
 	"pixelnite/internal/inputbridge"
 	"pixelnite/internal/launcher"
 	"pixelnite/internal/library"
+	"pixelnite/internal/media"
 	"pixelnite/internal/metadata"
 	"pixelnite/internal/plugins"
 	"pixelnite/internal/scanner"
@@ -46,6 +47,7 @@ type App struct {
 	wishlist        *wishlist.Store
 	emulators       *emulators.Store
 	plugins         *plugins.Manager
+	media           *media.Manager
 	bridge          *inputbridge.Manager
 	launcher        *launcher.Manager
 	stopHotkey       func()
@@ -98,6 +100,11 @@ func NewApp() *App {
 		emulators: emulatorsStore,
 		plugins:   pluginsMgr,
 	}
+	app.media = media.NewManager(func(st media.SessionState) {
+		if app.ctx != nil {
+			runtime.EventsEmit(app.ctx, "media:state", st)
+		}
+	})
 	app.bridge = inputbridge.NewManager(
 		func(st inputbridge.Status) {
 			if app.ctx != nil {
@@ -112,6 +119,10 @@ func NewApp() *App {
 		func(evt inputbridge.HomeEvent) {
 			if app.ctx == nil {
 				return
+			}
+			app.bridge.SetMediaMode(false)
+			if app.media != nil {
+				app.media.SetControllerMode(false)
 			}
 			selfFocused := launcher.IsSelfForeground()
 			if !selfFocused {
@@ -469,6 +480,29 @@ func (a *App) runFocusWatcher(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			// Keep media controller mode strictly tied to the active media window foreground state.
+			if a.media != nil {
+				if mh := a.media.ActiveHwnd(); mh != 0 {
+					if !launcher.IsReturnableWindowAlive(mh) {
+						if a.bridge != nil {
+							a.bridge.SetMediaMode(false)
+						}
+						a.media.ClearActive()
+						if a.ctx != nil && (runtime.WindowIsMinimised(a.ctx) || !launcher.IsSelfForeground()) &&
+							(a.launcher == nil || len(a.launcher.RunningIDs()) == 0) {
+							a.restoreSelfWindow()
+						}
+					} else {
+						fg := launcher.GetForegroundWindowHandle()
+						isMediaFg := fg != 0 && (fg == mh || (launcher.GetWindowPID(fg) == launcher.GetWindowPID(mh) && !launcher.IsSelfForeground() && !launcher.IsShellOrSystemWindow(fg)))
+						if a.bridge != nil {
+							a.bridge.SetMediaMode(isMediaFg)
+						}
+						a.media.SetControllerMode(isMediaFg)
+					}
+				}
+			}
+
 			// Check if a previously tracked external game window closed (e.g. Steam/Epic URI launch).
 			a.windowMu.Lock()
 			prev := a.lastExternalHwnd
@@ -687,6 +721,9 @@ func (a *App) CloseActiveGame() error {
 	}
 	hwnd := a.resolveReturnableGameHwnd()
 	if hwnd == 0 {
+		if a.media != nil && a.media.HasActiveWindow() {
+			return a.CloseActiveMedia()
+		}
 		return errors.New("nenhum jogo em execução encontrado")
 	}
 	err := launcher.CloseWindowProcess(hwnd)
@@ -700,21 +737,27 @@ func (a *App) GetRunningGameIDs() []string {
 	return a.launcher.RunningIDs()
 }
 
-// HasReturnableGame reports whether there is a running game or remembered foreground game window.
+// HasReturnableGame reports whether there is a running game, active media window, or remembered foreground game window.
 func (a *App) HasReturnableGame() bool {
 	if a.launcher != nil && a.launcher.ActiveGamePID() > 0 {
 		return true
 	}
-	return a.resolveReturnableGameHwnd() != 0
+	if a.resolveReturnableGameHwnd() != 0 {
+		return true
+	}
+	return a.media != nil && a.media.HasActiveWindow()
 }
 
-// FocusActiveGame restores and focuses the currently running game window (or the last external window).
+// FocusActiveGame restores and focuses the currently running game window (or the last external / active media window).
 func (a *App) FocusActiveGame() bool {
 	targetHwnd := a.resolveReturnableGameHwnd()
 	if targetHwnd == 0 {
 		a.windowMu.Lock()
 		a.lastExternalHwnd = 0
 		a.windowMu.Unlock()
+		if a.media != nil && a.media.HasActiveWindow() {
+			return a.FocusActiveMedia()
+		}
 		return false
 	}
 
@@ -2090,4 +2133,93 @@ func (a *App) TestTrophyNotification() {
 	if !launcher.IsSelfForeground() {
 		launcher.ShowTrophyOverlay(cfg.Theme, evt.GameTitle, evt.Name, evt.Tier, evt.IconURL)
 	}
+}
+
+// GetMediaApps lazily detects and returns configured media apps (e.g., Netflix).
+func (a *App) GetMediaApps(forceRefresh bool) []media.AppInfo {
+	if a.media == nil {
+		return []media.AppInfo{}
+	}
+	return a.media.ListApps(forceRefresh)
+}
+
+// GetActiveMediaSession returns the current active media session state.
+func (a *App) GetActiveMediaSession() media.SessionState {
+	if a.media == nil {
+		return media.SessionState{}
+	}
+	return a.media.ActiveSession()
+}
+
+// LaunchMediaApp starts a media app in fullscreen mode, minimizes Pixelnite, and enables controller media mode.
+func (a *App) LaunchMediaApp(appID string) (media.LaunchResult, error) {
+	if a.media == nil {
+		return media.LaunchResult{}, errors.New("gerenciador de mídia indisponível")
+	}
+	wasFs := a.ctx != nil && runtime.WindowIsFullscreen(a.ctx)
+	res, err := a.media.Launch(appID)
+	if err != nil {
+		return media.LaunchResult{}, err
+	}
+	a.windowMu.Lock()
+	if wasFs {
+		a.wasFullscreenBeforeYield = true
+	}
+	a.windowMu.Unlock()
+	if a.ctx != nil {
+		runtime.WindowMinimise(a.ctx)
+	}
+	if a.bridge != nil {
+		a.bridge.SetMediaMode(true)
+	}
+	return res, nil
+}
+
+// FocusActiveMedia brings the active media window back to the foreground and re-enables controller media mode.
+func (a *App) FocusActiveMedia() bool {
+	if a.media == nil {
+		return false
+	}
+	hwnd := a.media.ActiveHwnd()
+	if hwnd == 0 || !launcher.IsReturnableWindowAlive(hwnd) {
+		return false
+	}
+	wasFs := a.ctx != nil && runtime.WindowIsFullscreen(a.ctx)
+	a.windowMu.Lock()
+	a.wasFullscreenBeforeYield = wasFs
+	a.windowMu.Unlock()
+
+	launcher.BringWindowToForeground(hwnd)
+	if a.ctx != nil {
+		runtime.WindowMinimise(a.ctx)
+	}
+	ok := launcher.FocusExternalWindowAndYieldSelf(hwnd)
+	time.Sleep(60 * time.Millisecond)
+	if launcher.GetForegroundWindowHandle() != hwnd {
+		ok = launcher.BringWindowToForeground(hwnd) || ok
+	}
+	if a.bridge != nil {
+		a.bridge.SetMediaMode(true)
+	}
+	a.media.SetControllerMode(true)
+	return ok
+}
+
+// CloseActiveMedia disables controller media mode and closes the active media window gracefully.
+func (a *App) CloseActiveMedia() error {
+	if a.bridge != nil {
+		a.bridge.SetMediaMode(false)
+	}
+	if a.media == nil {
+		return nil
+	}
+	return a.media.CloseActive()
+}
+
+// OpenMediaStorePage opens the Microsoft Store product page for a media app.
+func (a *App) OpenMediaStorePage(appID string) error {
+	if a.media == nil {
+		return errors.New("gerenciador de mídia indisponível")
+	}
+	return a.media.OpenStorePage(appID)
 }

@@ -2,6 +2,27 @@ using System.Runtime.InteropServices;
 
 namespace Pixelnite.InputBridge;
 
+public readonly struct XInputRawState
+{
+    public bool Connected { get; init; }
+    public short ThumbLX { get; init; }
+    public short ThumbLY { get; init; }
+    public short ThumbRX { get; init; }
+    public short ThumbRY { get; init; }
+    public bool DPadUp { get; init; }
+    public bool DPadDown { get; init; }
+    public bool DPadLeft { get; init; }
+    public bool DPadRight { get; init; }
+    public bool A { get; init; }
+    public bool B { get; init; }
+    public bool X { get; init; }
+    public bool Y { get; init; }
+    public bool LB { get; init; }
+    public bool RB { get; init; }
+    public bool Start { get; init; }
+    public bool Guide { get; init; }
+}
+
 public readonly struct XInputNavState
 {
     public string? Direction { get; init; }
@@ -202,6 +223,42 @@ public sealed class XInputMonitor
             Options = options,
             RightScroll = rightScroll,
         };
+    }
+
+    public bool PollRawState(out XInputRawState raw)
+    {
+        for (uint i = 0; i < 4; i++)
+        {
+            if (!TryGetState(i, out var state))
+                continue;
+
+            var g = state.Gamepad;
+            ushort b = g.wButtons;
+            raw = new XInputRawState
+            {
+                Connected = true,
+                ThumbLX = g.sThumbLX,
+                ThumbLY = g.sThumbLY,
+                ThumbRX = g.sThumbRX,
+                ThumbRY = g.sThumbRY,
+                DPadUp = (b & XINPUT_GAMEPAD_DPAD_UP) != 0,
+                DPadDown = (b & XINPUT_GAMEPAD_DPAD_DOWN) != 0,
+                DPadLeft = (b & XINPUT_GAMEPAD_DPAD_LEFT) != 0,
+                DPadRight = (b & XINPUT_GAMEPAD_DPAD_RIGHT) != 0,
+                A = (b & XINPUT_GAMEPAD_A) != 0,
+                B = (b & XINPUT_GAMEPAD_B) != 0,
+                X = (b & XINPUT_GAMEPAD_X) != 0,
+                Y = (b & XINPUT_GAMEPAD_Y) != 0,
+                LB = (b & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0,
+                RB = (b & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0,
+                Start = (b & XINPUT_GAMEPAD_START) != 0,
+                Guide = (b & XINPUT_GAMEPAD_GUIDE) != 0,
+            };
+            return true;
+        }
+
+        raw = default;
+        return false;
     }
 
     public bool IsGuideButtonDown()

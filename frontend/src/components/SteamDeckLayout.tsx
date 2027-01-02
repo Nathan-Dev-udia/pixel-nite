@@ -17,21 +17,22 @@ import { getPortraitCover, getPortraitCoverFallbacks } from '../utils/gameArtwor
 import { getAchievementTier, TrophyTierIcon } from './TrophyTierIcon';
 import { WishlistLibraryGrid } from './WishlistLibraryGrid';
 
-type DeckView = 'home' | 'library' | 'trophies' | 'media' | 'wishlist' | 'game' | 'properties';
+type DeckView = 'home' | 'library' | 'trophies' | 'captures' | 'wishlist' | 'game' | 'properties';
 type DeckHomeShelfTab = 'news' | 'trophies' | 'deals';
 type DeckLibraryTab = 'all' | 'recent' | 'trophies' | 'wishlist';
 type DeckGameTab = 'activity' | 'achievements' | 'media' | 'info';
 type DeckPropSection = 'general' | 'controller' | 'launch' | 'metadata' | 'manage';
 
 const DECK_SIDEBAR_ITEMS: Array<{
-  id: 'home' | 'library' | 'store' | 'trophies' | 'media' | 'wishlist' | 'settings' | 'power';
+  id: 'home' | 'library' | 'store' | 'media' | 'trophies' | 'captures' | 'wishlist' | 'settings' | 'power';
   label: string;
 }> = [
   { id: 'home', label: 'Início' },
   { id: 'library', label: 'Biblioteca' },
   { id: 'store', label: 'Loja' },
-  { id: 'trophies', label: 'Troféus' },
   { id: 'media', label: 'Mídia' },
+  { id: 'trophies', label: 'Troféus' },
+  { id: 'captures', label: 'Capturas' },
   { id: 'wishlist', label: 'Lista de Desejos' },
   { id: 'settings', label: 'Configurações' },
   { id: 'power', label: 'Energia / Tela' },
@@ -105,6 +106,7 @@ export interface SteamDeckLayoutProps {
   onAutoFetchMetadata: (game: Game) => void;
   onFetchAllMetadata: () => void;
   onOpenStore: () => void;
+  onOpenMedia: () => void;
   onOpenSettings: () => void;
   onOpenControllerSettings: () => void;
   onOpenNotifications: () => void;
@@ -236,6 +238,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
   onAutoFetchMetadata,
   onFetchAllMetadata,
   onOpenStore,
+  onOpenMedia,
   onOpenSettings,
   onOpenControllerSettings,
   onOpenNotifications,
@@ -427,12 +430,15 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
         case 'store':
           onOpenStore();
           break;
+        case 'media':
+          onOpenMedia();
+          break;
         case 'trophies':
           setTrophyDetailId(null);
           setView('trophies');
           break;
-        case 'media':
-          setView('media');
+        case 'captures':
+          setView('captures');
           break;
         case 'wishlist':
           setView('wishlist');
@@ -445,7 +451,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
           break;
       }
     },
-    [onOpenSettings, onOpenStore, onToggleFullscreen]
+    [onOpenMedia, onOpenSettings, onOpenStore, onToggleFullscreen]
   );
 
   const getCurrentContextGame = useCallback((): Game | null => {
@@ -670,7 +676,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
         return;
       }
 
-      if (st.view === 'media' || st.view === 'wishlist') {
+      if (st.view === 'captures' || st.view === 'wishlist') {
         if (action === 'back') setView('home');
         return;
       }
@@ -1431,7 +1437,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
           </div>
         )}
 
-        {view === 'media' && (
+        {view === 'captures' && (
           <div className="sd-subview-pad">
             <CapturesView
               captures={captures}
@@ -1473,7 +1479,7 @@ export const SteamDeckLayout: React.FC<SteamDeckLayoutProps> = ({
                   (item.id === 'home' && view === 'home') ||
                   (item.id === 'library' && view === 'library') ||
                   (item.id === 'trophies' && view === 'trophies') ||
-                  (item.id === 'media' && view === 'media') ||
+                  (item.id === 'captures' && view === 'captures') ||
                   (item.id === 'wishlist' && view === 'wishlist');
                 const focused = idx === sidebarIdx;
                 return (

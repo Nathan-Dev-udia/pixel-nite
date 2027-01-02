@@ -643,6 +643,89 @@ export namespace library {
 
 }
 
+export namespace media {
+	
+	export class AppInfo {
+	    id: string;
+	    name: string;
+	    subtitle: string;
+	    category: string;
+	    accentColor: string;
+	    installed: boolean;
+	    installSource: string;
+	    installDetail: string;
+	    canLaunch: boolean;
+	    supportsGamepad: boolean;
+	    aumid: string;
+	    webUrl: string;
+	    storeUrl: string;
+	    windowTitleHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.subtitle = source["subtitle"];
+	        this.category = source["category"];
+	        this.accentColor = source["accentColor"];
+	        this.installed = source["installed"];
+	        this.installSource = source["installSource"];
+	        this.installDetail = source["installDetail"];
+	        this.canLaunch = source["canLaunch"];
+	        this.supportsGamepad = source["supportsGamepad"];
+	        this.aumid = source["aumid"];
+	        this.webUrl = source["webUrl"];
+	        this.storeUrl = source["storeUrl"];
+	        this.windowTitleHint = source["windowTitleHint"];
+	    }
+	}
+	export class LaunchResult {
+	    appId: string;
+	    appName: string;
+	    launchMode: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LaunchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.appId = source["appId"];
+	        this.appName = source["appName"];
+	        this.launchMode = source["launchMode"];
+	        this.message = source["message"];
+	    }
+	}
+	export class SessionState {
+	    active: boolean;
+	    appId: string;
+	    appName: string;
+	    launchMode: string;
+	    controllerMode: boolean;
+	    windowAlive: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SessionState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.active = source["active"];
+	        this.appId = source["appId"];
+	        this.appName = source["appName"];
+	        this.launchMode = source["launchMode"];
+	        this.controllerMode = source["controllerMode"];
+	        this.windowAlive = source["windowAlive"];
+	    }
+	}
+
+}
+
 export namespace metadata {
 	
 	export class Achievement {

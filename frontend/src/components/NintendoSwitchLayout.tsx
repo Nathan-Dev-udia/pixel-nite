@@ -46,6 +46,7 @@ export interface NintendoSwitchLayoutProps {
   fetchingMetaId: string;
   fetchingAll: boolean;
   onOpenStore: () => void;
+  onOpenMedia: () => void;
   onOpenSettings: () => void;
   onOpenControllerSettings: () => void;
   onOpenNotifications: () => void;
@@ -65,6 +66,7 @@ const DOCK_ITEMS: Array<{ id: string; label: string }> = [
   { id: 'trophies', label: 'Troféus' },
   { id: 'news', label: 'Notícias' },
   { id: 'store', label: 'Loja' },
+  { id: 'media', label: 'Mídia' },
   { id: 'album', label: 'Álbum' },
   { id: 'controllers', label: 'Controles' },
   { id: 'settings', label: 'Configurações do Sistema' },
@@ -167,6 +169,13 @@ const DockIconSvg: React.FC<{ id: string }> = ({ id }) => {
           <path d="M16 10a4 4 0 0 1-8 0" />
         </svg>
       );
+    case 'media':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3" />
+          <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
+        </svg>
+      );
     case 'album':
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -224,6 +233,7 @@ export const NintendoSwitchLayout: React.FC<NintendoSwitchLayoutProps> = ({
   fetchingMetaId,
   fetchingAll,
   onOpenStore,
+  onOpenMedia,
   onOpenSettings,
   onOpenControllerSettings,
   onOpenNotifications,
@@ -418,6 +428,9 @@ export const NintendoSwitchLayout: React.FC<NintendoSwitchLayoutProps> = ({
         case 'store':
           onOpenStore();
           break;
+        case 'media':
+          onOpenMedia();
+          break;
         case 'album':
           setAlbumIdx(0);
           setView('album');
@@ -433,7 +446,7 @@ export const NintendoSwitchLayout: React.FC<NintendoSwitchLayoutProps> = ({
           break;
       }
     },
-    [onOpenNotifications, onOpenStore, onOpenControllerSettings, onOpenSettings, onToggleFullscreen]
+    [onOpenNotifications, onOpenStore, onOpenMedia, onOpenControllerSettings, onOpenSettings, onToggleFullscreen]
   );
 
   const stateRef = useRef({

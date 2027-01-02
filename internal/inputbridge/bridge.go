@@ -75,10 +75,11 @@ type ControllerConfig struct {
 }
 
 type command struct {
-	Action string            `json:"action"` // "start" | "stop" | "config"
-	GameID string            `json:"gameId,omitempty"`
-	Target string            `json:"target,omitempty"` // "xbox360"
-	Config *ControllerConfig `json:"config,omitempty"`
+	Action  string            `json:"action"` // "start" | "stop" | "config" | "media_mode"
+	GameID  string            `json:"gameId,omitempty"`
+	Target  string            `json:"target,omitempty"` // "xbox360"
+	Enabled *bool             `json:"enabled,omitempty"`
+	Config  *ControllerConfig `json:"config,omitempty"`
 }
 
 // Manager supervises the optional input-bridge sidecar process (DS4 HID -> ViGEmBus + telemetry).
@@ -90,6 +91,7 @@ type Manager struct {
 	controllers         []ControllerTelemetry
 	controllerConfig    ControllerConfig
 	hasControllerConfig bool
+	mediaModeEnabled    bool
 	onStatusFunc        func(Status)
 	onTelemetryFunc     func([]ControllerTelemetry)
 	onHomeFunc          func(HomeEvent)
@@ -206,6 +208,38 @@ func (m *Manager) Refresh() Status {
 	return snapshot
 }
 
+// SetMediaMode enables or disables gamepad-to-mouse/media-keys mode in the sidecar.
+// It does not require ViGEmBus and deduplicates repeated calls with the same state.
+func (m *Manager) SetMediaMode(enabled bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if enabled {
+		if m.mediaModeEnabled && m.stdin != nil {
+			return
+		}
+		if !m.status.SidecarAvailable {
+			return
+		}
+		if err := m.ensureSidecarLocked(); err != nil {
+			return
+		}
+	} else {
+		if !m.mediaModeEnabled {
+			return
+		}
+	}
+
+	m.mediaModeEnabled = enabled
+	if m.stdin != nil {
+		en := enabled
+		_ = m.sendLocked(command{
+			Action:  "media_mode",
+			Enabled: &en,
+		})
+	}
+}
+
 // StartForGame enables virtual Xbox 360 emulation for a launched game.
 // If the driver or sidecar is missing, it updates status cleanly without blocking game launch.
 func (m *Manager) StartForGame(gameID string) {
@@ -227,6 +261,7 @@ func (m *Manager) StartForGame(gameID string) {
 		return
 	}
 
+	m.mediaModeEnabled = false
 	_ = m.sendLocked(command{
 		Action: "start",
 		GameID: gameID,
@@ -323,6 +358,7 @@ func (m *Manager) ensureSidecarLocked() error {
 			m.cmd = nil
 			m.stdin = nil
 			m.status.ActiveGameID = ""
+			m.mediaModeEnabled = false
 		}
 		m.mu.Unlock()
 	}()

@@ -507,3 +507,36 @@ export interface Capture {
   height: number;
   createdAt: string;
 }
+
+export interface MediaAppInfo {
+  id: string;
+  name: string;
+  subtitle: string;
+  category: 'streaming' | 'music' | 'custom' | string;
+  accentColor: string;
+  installed: boolean;
+  installSource: 'msstore' | 'edge_app' | 'browser' | 'exe' | 'none' | string;
+  installDetail: string;
+  canLaunch: boolean;
+  supportsGamepad: boolean;
+  aumid: string;
+  webUrl: string;
+  storeUrl: string;
+  windowTitleHint: string;
+}
+
+export interface MediaSessionState {
+  active: boolean;
+  appId: string;
+  appName: string;
+  launchMode: 'msstore' | 'edge_fullscreen' | 'browser' | string;
+  controllerMode: boolean;
+  windowAlive: boolean;
+}
+
+export interface MediaLaunchResult {
+  appId: string;
+  appName: string;
+  launchMode: string;
+  message: string;
+}

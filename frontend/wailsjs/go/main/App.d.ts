@@ -7,6 +7,7 @@ import {wishlist} from '../models';
 import {deals} from '../models';
 import {steam} from '../models';
 import {settings} from '../models';
+import {media} from '../models';
 import {inputbridge} from '../models';
 import {emulators} from '../models';
 import {plugins} from '../models';
@@ -38,6 +39,8 @@ export function ClearScriptLogs():Promise<void>;
 
 export function CloseActiveGame():Promise<void>;
 
+export function CloseActiveMedia():Promise<void>;
+
 export function CompareStoreGameOffers(arg1:number,arg2:string):Promise<deals.GameDealGroup>;
 
 export function ConnectSteamAccount(arg1:string,arg2:string):Promise<steam.Profile>;
@@ -62,6 +65,10 @@ export function FetchAllMetadata():Promise<Array<library.Game>>;
 
 export function FocusActiveGame():Promise<boolean>;
 
+export function FocusActiveMedia():Promise<boolean>;
+
+export function GetActiveMediaSession():Promise<media.SessionState>;
+
 export function GetAppVersion():Promise<string>;
 
 export function GetArchivedGames():Promise<Array<library.Game>>;
@@ -81,6 +88,8 @@ export function GetFeaturedStoreDeals():Promise<Array<deals.GameDealGroup>>;
 export function GetGames():Promise<Array<library.Game>>;
 
 export function GetGlobalScripts():Promise<plugins.GlobalScripts>;
+
+export function GetMediaApps(arg1:boolean):Promise<Array<media.AppInfo>>;
 
 export function GetPlugins():Promise<Array<plugins.PluginInfo>>;
 
@@ -124,7 +133,11 @@ export function LaunchGame(arg1:string):Promise<void>;
 
 export function LaunchGameWithOption(arg1:string,arg2:string):Promise<void>;
 
+export function LaunchMediaApp(arg1:string):Promise<media.LaunchResult>;
+
 export function OpenCapturesFolder():Promise<void>;
+
+export function OpenMediaStorePage(arg1:string):Promise<void>;
 
 export function OpenPluginsFolder():Promise<void>;
 
