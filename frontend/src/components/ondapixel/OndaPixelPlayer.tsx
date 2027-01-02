@@ -92,6 +92,14 @@ const SUB_POS_Y_DEFAULT = 5;
 
 const SUB_POS_STEP = 2;
 
+const MAX_VOLUME = 2;
+
+function volumeToGain(vol: number): number {
+  if (vol <= 0) return 0;
+  if (vol <= 1) return vol;
+  return 1 + (vol - 1) * 2.5;
+}
+
 const LEGACY_SIZE_MAP: Record<SubSize, number> = {
   small: 30,
   medium: 40,
@@ -370,6 +378,8 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
 
   const [prefs, setPrefs] = useState<PlayerVisualPrefs>(() => loadPlayerPrefs(prefKey));
   const { subFontSize, subBg, aspectMode, subPosX, subPosY, balanceAudio } = prefs;
+  const balanceAudioRef = useRef(balanceAudio);
+  balanceAudioRef.current = balanceAudio;
 
   const audioGraphRef = useRef<{
     ctx: AudioContext;
@@ -911,11 +921,19 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
       limiter.connect(wetGain);
       wetGain.connect(outputGain);
 
-      outputGain.connect(ctx.destination);
+      const outputLimiter = ctx.createDynamicsCompressor();
+      outputLimiter.threshold.value = -1;
+      outputLimiter.knee.value = 6;
+      outputLimiter.ratio.value = 16;
+      outputLimiter.attack.value = 0.002;
+      outputLimiter.release.value = 0.08;
 
-      dryGain.gain.value = 1;
-      wetGain.gain.value = 0;
-      outputGain.gain.value = v.muted ? 0 : v.volume;
+      outputGain.connect(outputLimiter);
+      outputLimiter.connect(ctx.destination);
+
+      dryGain.gain.value = balanceAudioRef.current ? 0 : 1;
+      wetGain.gain.value = balanceAudioRef.current ? 1 : 0;
+      outputGain.gain.value = v.muted ? 0 : volumeToGain(v.volume);
 
       // Keep element at full gain so compression does not depend on user volume.
       v.volume = 1;
@@ -943,7 +961,7 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
   useEffect(() => {
     const graph = audioGraphRef.current;
     if (!graph) return;
-    const target = isMuted ? 0 : volume;
+    const target = isMuted ? 0 : volumeToGain(volume);
     graph.outputGain.gain.setTargetAtTime(target, graph.ctx.currentTime, 0.02);
   }, [isMuted, volume]);
 
@@ -965,20 +983,33 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
 
   const applyVolume = useCallback(
     (next: number) => {
-      const clamped = Math.max(0, Math.min(1, Math.round(next * 20) / 20));
+      let clamped = Math.max(0, Math.min(MAX_VOLUME, Math.round(next * 20) / 20));
+      let graph = audioGraphRef.current;
+      if (clamped > 1 && !graph) {
+        graph = ensureAudioGraph();
+        if (!graph) {
+          clamped = 1;
+        }
+      }
       const muted = clamped === 0;
       setVolume(clamped);
       setIsMuted(muted);
-      const graph = audioGraphRef.current;
       if (graph) {
-        graph.outputGain.gain.setTargetAtTime(muted ? 0 : clamped, graph.ctx.currentTime, 0.02);
+        if (graph.ctx.state === 'suspended') {
+          void graph.ctx.resume().catch(() => {});
+        }
+        graph.outputGain.gain.setTargetAtTime(
+          muted ? 0 : volumeToGain(clamped),
+          graph.ctx.currentTime,
+          0.02
+        );
       } else if (videoRef.current) {
         videoRef.current.volume = clamped;
         videoRef.current.muted = muted;
       }
       flashVolume();
     },
-    [flashVolume]
+    [ensureAudioGraph, flashVolume]
   );
 
   const togglePlay = useCallback(() => {
@@ -1043,7 +1074,11 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
       setVolume(0.2);
     }
     if (graph) {
-      graph.outputGain.gain.setTargetAtTime(nextMuted ? 0 : nextVol, graph.ctx.currentTime, 0.02);
+      graph.outputGain.gain.setTargetAtTime(
+        nextMuted ? 0 : volumeToGain(nextVol),
+        graph.ctx.currentTime,
+        0.02
+      );
     } else {
       v.muted = nextMuted;
       if (!nextMuted && v.volume === 0) {
@@ -1328,6 +1363,10 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
     <div
       className={`opm-player ${effectiveShowControls ? 'controls-visible' : 'controls-hidden'}`}
       onMouseMove={revealControls}
+      onWheel={(e) => {
+        if (tracksPanelOpen || Math.abs(e.deltaY) < 1) return;
+        applyVolume(volume + (e.deltaY < 0 ? 0.05 : -0.05));
+      }}
       onClick={() => {
         if (tracksPanelOpen) {
           setEditingSubSize(false);
@@ -1822,8 +1861,15 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
       )}
 
       {showVolToast && (
-        <div className="opm-player-vol-toast">
-          {isMuted || volume === 0 ? 'Mudo' : `Volume ${Math.round(volume * 100)}%`}
+        <div className={`opm-player-vol-toast ${!isMuted && volume > 1 ? 'is-boost' : ''}`}>
+          <span>{isMuted || volume === 0 ? 'Mudo' : `Volume ${Math.round(volume * 100)}%`}</span>
+          <div className="opm-vol-toast-bar" aria-hidden="true">
+            <div
+              className="opm-vol-toast-fill"
+              style={{ width: `${isMuted ? 0 : Math.min(100, (volume / MAX_VOLUME) * 100)}%` }}
+            />
+            <span className="opm-vol-toast-mark" />
+          </div>
         </div>
       )}
 
@@ -1866,9 +1912,23 @@ export const OndaPixelPlayer: React.FC<OndaPixelPlayerProps> = ({
             <button type="button" className="opm-player-btn" onClick={() => skip(15)}>
               +15s
             </button>
-            <button type="button" className="opm-player-btn" onClick={toggleMute}>
+            <button
+              type="button"
+              className={`opm-player-btn ${!isMuted && volume > 1 ? 'is-boost' : ''}`}
+              onClick={toggleMute}
+            >
               {isMuted || volume === 0 ? 'Sem som' : `${Math.round(volume * 100)}%`}
             </button>
+            <input
+              type="range"
+              className={`opm-vol-slider ${!isMuted && volume > 1 ? 'is-boost' : ''}`}
+              min={0}
+              max={200}
+              step={5}
+              value={isMuted ? 0 : Math.round(volume * 100)}
+              onChange={(e) => applyVolume(Number(e.target.value) / 100)}
+              aria-label="Volume"
+            />
             <button type="button" className="opm-player-btn" onClick={toggleTracksPanel}>
               Opções
             </button>
